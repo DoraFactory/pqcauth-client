@@ -15,7 +15,7 @@
 
 自动化使用合成密钥和公开向量。页面流程通过模拟钱包/节点执行真实页面处理函数，不等于真实浏览器签名或链上入块。
 
-CI 配置为 Linux Node 22/24 运行同一 `npm run check`，具体执行结果以仓库 Actions 对应提交为准。
+CI 配置为 Linux Node 22/24 运行同一 `npm run check`。迁移提交 `1dfe929` 的两组检查均成功：[Actions 记录](https://github.com/DoraFactory/pqcauth-client/actions/runs/42185330678)。随后将 CI Actions 更新为已核实的 Node 24 运行时版本、固定完整提交 SHA，并固定 Ubuntu 24.04；后续提交结果以各自 Actions 记录为准。
 
 ## 迁移前的 Chrome/Keplr 人工联调证据
 
