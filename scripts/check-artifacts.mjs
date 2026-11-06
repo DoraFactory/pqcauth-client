@@ -1,0 +1,55 @@
+// Offline migration checks: packaged assets, shared-code boundaries and local HTTP allowlist.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import net from 'node:net';
+import { once } from 'node:events';
+const root = new URL('../', import.meta.url);
+const read = p => readFile(new URL(p, root), 'utf8');
+const manifest = JSON.parse(await read('apps/extension/dist/manifest.json'));
+assert.equal(manifest.manifest_version, 3);
+for (const name of ['app.js', manifest.background.service_worker, ...manifest.content_scripts.flatMap(x => x.js)]) {
+  const js = await read('apps/extension/dist/' + name);
+  assert(js.length > 100);
+  assert(!/from\s*['"]@dorafactory\//.test(js), `Unbundled workspace import in ${name}`);
+}
+for (const file of ['browser-app.js', 'pqc-bundle.js']) {
+  const js = await read('apps/playground/dist/' + file);
+  assert(!/from\s*['"]@dorafactory\//.test(js));
+}
+assert(!(await read('packages/sdk/src/index.js')).includes('core/backup'), 'SDK must not depend on the vault');
+assert((await read('apps/extension/src/core.js')).includes('@dorafactory/pqcauth-core/protocol'));
+assert((await read('apps/playground/browser-entry.js')).includes('@dorafactory/pqcauth-core/protocol'));
+// Allocate a temporary loopback port; never touch the user's running 8787/8790 services.
+const reservation = net.createServer(); reservation.listen(0, '127.0.0.1'); await once(reservation, 'listening');
+const port = reservation.address().port; await new Promise(resolve => reservation.close(resolve));
+const child = spawn(process.execPath, ['apps/playground/testnet-server.mjs'], {
+  cwd: root, env: { ...process.env, PQC_TEST_PORT: String(port) }, stdio: ['ignore','pipe','pipe'],
+});
+let errors = ''; child.stderr.on('data', chunk => { errors += chunk; });
+try {
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { cleanup(); reject(new Error('Local server startup timeout')); }, 10000);
+    const cleanup = () => { clearTimeout(timer); child.off('error', fail); child.off('exit', failExit); child.stdout.off('data', ready); };
+    const fail = error => { cleanup(); reject(error); };
+    const failExit = code => fail(new Error(`Local server exited ${code}: ${errors}`));
+    const ready = () => { cleanup(); resolve(); };
+    child.on('error', fail); child.on('exit', failExit); child.stdout.on('data', ready);
+  });
+  const origin = `http://127.0.0.1:${port}`;
+  for (const route of ['/', '/browser-app.js', '/pqc-bundle.js', '/browser.css']) {
+    const response = await fetch(origin + route);
+    assert.equal(response.status, 200, route); assert(response.headers.get('content-security-policy'));
+    assert((await response.text()).length > 0);
+  }
+  for (const route of ['/package.json', '/../../LICENSE', '/helper.py', '/client-core.js', '/rest/private']) {
+    assert.equal((await fetch(origin + route)).status, 404, route);
+  }
+  assert.equal((await fetch(origin + '/api/config', { headers: { Origin: 'https://evil.invalid' } })).status, 403);
+  assert.equal((await fetch(origin + '/rest/cosmos/tx/v1beta1/txs', {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: '{}',
+  })).status, 403);
+  console.log('PASS packaged applications, shared imports and loopback HTTP boundaries (no chain requests)');
+} finally {
+  if (child.exitCode === null && child.signalCode === null) { const stopped = once(child, 'exit'); child.kill(); await stopped; }
+}

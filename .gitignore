@@ -1,0 +1,14 @@
+node_modules/
+dist/
+artifacts/
+coverage/
+.DS_Store
+.env
+.env.*
+!.env.example
+*.log
+*.key
+*.pem
+*.keystore
+pqcauth-*-signing-*.json
+pqcauth-*-recovery-*.json

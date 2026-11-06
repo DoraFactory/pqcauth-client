@@ -1,0 +1,18 @@
+{
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "name": "@dorafactory/pqcauth-core",
+  "exports": {
+    "./protocol": "./src/protocol.js",
+    "./bytes": "./src/bytes.js",
+    "./backup": "./src/backup.js"
+  },
+  "scripts": {
+    "check:vectors": "node tests/check-vectors.mjs"
+  },
+  "devDependencies": {
+    "@noble/post-quantum": "0.7.1"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "name": "pqcauth-client",
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "tools/*"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "check:vectors": "npm run check:vectors -w @dorafactory/pqcauth-core",
+    "check": "npm run build && npm test && npm run check:vectors && node scripts/check-artifacts.mjs",
+    "start": "npm run start -w @dorafactory/pqcauth-playground",
+    "bridge": "npm run bridge -w @dorafactory/pqcauth-extension"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

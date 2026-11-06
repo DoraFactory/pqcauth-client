@@ -1,0 +1,11 @@
+{
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "name": "@dorafactory/pqcauth-sdk",
+  "exports": "./src/index.js",
+  "dependencies": {
+    "@dorafactory/pqcauth-core": "0.1.0"
+  }
+}
