@@ -19,21 +19,21 @@ async function bridgeTab() {
     bridgeId = undefined;
   }
   const health = await fetch(CONFIG.bridge, { signal: AbortSignal.timeout(3000), redirect: 'error' });
-  if (!health.ok || health.headers.get('X-PQC-Bridge') !== '1') throw new Error('请先在插件目录运行 npm run bridge（端口 8790）；它独立于原网页服务。');
+  if (!health.ok || health.headers.get('X-PQC-Bridge') !== '1') throw new Error('Run npm run bridge first (port 8790); it is independent of the original web service.');
   const existing = (await chrome.tabs.query({})).find(t => isBridgeUrl(t.url));
   const tab = existing || await chrome.tabs.create({ url: CONFIG.bridge, active: false });
   bridgeId = tab.id;
   for (let i = 0; i < 50; i++) {
     const current = await chrome.tabs.get(tab.id);
-    if (!isBridgeUrl(current.url || current.pendingUrl)) throw new Error('桥接页地址发生变化');
+    if (!isBridgeUrl(current.url || current.pendingUrl)) throw new Error('Bridge page URL changed');
     if (current.status === 'complete') return current;
     await delay(100);
   }
-  throw new Error('桥接页加载超时');
+  throw new Error('Bridge page load timed out');
 }
 async function bridge(request) {
   validateRequest(request);
-  if (busy) throw new Error('另一个 Keplr 请求正在等待处理');
+  if (busy) throw new Error('Another Keplr request is pending');
   busy = true;
   try {
     const tab = await bridgeTab();
@@ -44,10 +44,10 @@ async function bridge(request) {
       if (ready) break;
       await delay(100);
     }
-    if (!ready) throw new Error('桥接脚本未就绪，请刷新桥接标签页后重试');
+    if (!ready) throw new Error('Bridge script is not ready; refresh the bridge tab and try again');
     const response = await chrome.tabs.sendMessage(tab.id, { channel: CHANNEL, id: crypto.randomUUID(), request }, { frameId: 0 });
-    if (!isBridgeUrl((await chrome.tabs.get(tab.id)).url)) throw new Error('请求期间桥接页发生导航');
-    if (!response?.ok) throw new Error(response?.error || '桥接没有返回结果');
+    if (!isBridgeUrl((await chrome.tabs.get(tab.id)).url)) throw new Error('Bridge page navigated during the request');
+    if (!response?.ok) throw new Error(response?.error || 'The bridge returned no result');
     return response.value;
   } finally { busy = false; }
 }
@@ -57,10 +57,10 @@ async function directProbe() {
   try {
     const result = await Promise.race([
       chrome.runtime.sendMessage(CONFIG.keplrId, { type: 'pqcauth-connectivity-probe', nonce: crypto.randomUUID() }),
-      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('外部消息接口 3 秒内没有响应')), 3000); }),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('External messaging did not respond within 3 seconds')), 3000); }),
     ]);
     return { transport: 'runtime.sendMessage(extensionId)', receivedResponse: true, responseType: typeof result, elapsedMs: Date.now() - started,
-      note: '收到消息响应不等于具备签名 API，仍需验证受支持协议。' };
+      note: 'A message response does not prove signing API support; the supported protocol still needs verification.' };
   } catch (e) {
     return { transport: 'runtime.sendMessage(extensionId)', receivedResponse: false, error: e.message, elapsedMs: Date.now() - started };
   } finally { clearTimeout(timer); }
@@ -72,7 +72,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     return;
   }
   if (!isUiSender(sender, chrome.runtime.id)) return;
-  const task = message.op === 'directProbe' ? directProbe() : message.op === 'bridge' ? bridge(message.request) : Promise.reject(new Error('未知操作'));
+  const task = message.op === 'directProbe' ? directProbe() : message.op === 'bridge' ? bridge(message.request) : Promise.reject(new Error('Unknown operation'));
   task.then(value => reply({ ok: true, value }), error => reply({ ok: false, error: error.message }));
   return true;
 });

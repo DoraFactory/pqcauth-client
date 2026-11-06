@@ -2,12 +2,12 @@
   "manifest_version": 3,
   "name": "Dora PQC Auth Lab",
   "version": "0.1.0",
-  "description": "独立 PQC 签名与 Keplr 连接验证。仅测试网，不广播交易。",
+  "description": "Independent PQC signing and Keplr connectivity lab. Testnet only; no transaction broadcasting.",
   "minimum_chrome_version": "120",
   "permissions": ["storage"],
   "host_permissions": ["https://vota-testnet-rest.dorafactory.org/*", "http://127.0.0.1/*"],
   "background": { "service_worker": "worker.js", "type": "module" },
-  "action": { "default_title": "打开 PQC Auth" },
+  "action": { "default_title": "Open PQC Auth" },
   "content_scripts": [
     { "matches": ["http://127.0.0.1/pqc-keplr-bridge*"], "js": ["relay.js"], "run_at": "document_start" },
     { "matches": ["http://127.0.0.1/pqc-keplr-bridge*"], "js": ["keplr-page.js"], "run_at": "document_start", "world": "MAIN" }

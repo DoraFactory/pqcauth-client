@@ -11,7 +11,7 @@ if (window.top === window && isBridgeUrl(location.href)) {
       if (event.source !== window || event.origin !== location.origin || d?.channel !== CHANNEL || d.kind !== 'result' || d.id !== id) return;
       cleanup(); reply(d.response);
     };
-    const timer = setTimeout(() => { cleanup(); reply({ ok: false, error: 'Keplr 请求超时，请先关闭未完成的 Keplr 确认窗口；不会自动重试。' }); }, 120000);
+    const timer = setTimeout(() => { cleanup(); reply({ ok: false, error: 'Keplr request timed out. Close any outstanding Keplr confirmation window first; there is no automatic retry.' }); }, 120000);
     window.addEventListener('message', receive);
     window.postMessage({ channel: CHANNEL, kind: 'request', id, request: message.request }, location.origin);
     return true;

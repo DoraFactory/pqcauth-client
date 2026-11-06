@@ -1,32 +1,32 @@
-# 来源与迁移记录
+# Source and migration record
 
-日期：2026-11-06。
+Date: 2026-11-06.
 
-源仓库：[DoraFactory/doravota](https://github.com/DoraFactory/doravota)，迁移时 checkout HEAD 为 `a291420502485931e5e4662e65e4d4fda9892b01`。本次源客户端位于本地未跟踪的 `tools/pqcauth-web-signer` 与 `tools/pqcauth-extension`，**不能声称这些文件已存在于该 commit**；下面记录关键源文件 SHA-256 作为本次输入快照标识。
+Source repository: [DoraFactory/doravota](https://github.com/DoraFactory/doravota). The checkout HEAD at migration was `a291420502485931e5e4662e65e4d4fda9892b01`. The source clients were local untracked directories, `tools/pqcauth-web-signer` and `tools/pqcauth-extension`; **these files must not be claimed to exist in that commit**. SHA-256 hashes below identify the input snapshot.
 
-目标链协议为 Dora Vota v1.1.0，应用配置固定节点 commit `7cd976b85de27f43fc06cc434299567f30ef23ca`。协议编码依据该版本的 `x/pqcauth/types/signing.go`、`canonical_tx.go` 与 ML-DSA 验证约定。原始仓库及本次仓库均使用 Apache-2.0。
+The target protocol is Dora Vota v1.1.0. Application configuration pins node commit `7cd976b85de27f43fc06cc434299567f30ef23ca`. Protocol encoding follows that version's `x/pqcauth/types/signing.go`, `canonical_tx.go`, and ML-DSA verification convention. Both source and destination repositories use Apache-2.0.
 
-## 迁移映射
+## Migration map
 
-| 原始内容 | 当前位置 |
+| Original content | Current location |
 | --- | --- |
-| 网页 `pqc.js`、插件 `src/protocol.js` | `packages/core/src/protocol.js`，保留插件增加的 timeout height 参数，默认零编码与原网页一致 |
-| 网页 `client-core.js` | 拆分为 core 字节/备份模块和 sdk 无密钥交易工具；网页保留薄导出层 |
-| 插件重复 PBKDF2/AES-GCM 解密 | 改为调用共享 core 备份模块；继续独立检查角色与链上公钥 |
-| 网页界面、受限服务与流程测试 | `apps/playground`，构建到 dist 后服务；不再服务源码 |
-| 插件源码、临时桥接、测试 | `apps/extension`，独立构建到 dist |
-| 两份重复公开 Go 向量 | 合并为 `fixtures/go-v1.1.0` |
-| 备份 CLI 与测试 | `tools/backup-cli` |
+| Web `pqc.js`, extension `src/protocol.js` | `packages/core/src/protocol.js`; preserves the extension's timeout-height parameter, whose zero default encodes identically to the original web implementation |
+| Web `client-core.js` | Split into core byte/backup modules and keyless SDK transaction utilities; the page retains a thin re-export |
+| Duplicated extension PBKDF2/AES-GCM decryption | Shared core backup module; independent role and on-chain public-key checks remain |
+| Web UI, restricted server, and flow tests | `apps/playground`, built into dist before serving; source files are no longer served |
+| Extension source, temporary bridge, and tests | `apps/extension`, independently built into dist |
+| Two copies of public Go vectors | Consolidated in `fixtures/go-v1.1.0` |
+| Backup CLI and tests | `tools/backup-cli` |
 
-未迁入：旧 `index.html` / Python helper / setup / gas 比较工具、node_modules、构建 bundle、真实备份、浏览器配置、个人诊断记录、链数据、CLI 二进制。旧 IMPLEMENTATION-PLAN 未作为现行计划复制，现行范围以 architecture.md 与 README 为准。
+Not migrated: old `index.html`, Python helper, setup and gas-comparison tools, node_modules, built bundles, real backups, browser profiles, personal diagnostics, chain data, or CLI binaries. The old IMPLEMENTATION-PLAN was not copied as a current plan; architecture.md and README define the current scope.
 
-仅在新仓库组织副本。原链仓库的原型、运行中的服务、用户未提交更改及已安装插件保持原状。新路径加载插件可能改变扩展 ID；网页同 origin 会复用原本存储，换端口则隔离。迁移密钥必须通过用户主动导出/导入的加密备份。
+Only copies were organized in the new repository. Prototypes in the chain repository, running services, user changes, and installed extensions were left untouched. Loading from a new path may change the extension ID; the same web origin reuses storage, while another port isolates it. Migrate keys only through user-initiated encrypted backup export/import.
 
-## 源文件指纹
+## Source fingerprints
 
-路径相对源仓库的 `tools/`。
+Paths are relative to `tools/` in the source repository.
 
-| 文件 | SHA-256 |
+| File | SHA-256 |
 | --- | --- |
 | `pqcauth-web-signer/pqc.js` | `5d74c5ebe63723c9d9d93b849b9b68cf5ca72490aa10cc04236d979af8355b9f` |
 | `pqcauth-web-signer/client-core.js` | `377efe4bdf12b8c31e960b5474a8e1b09ec1b7801c07af8ad71f5aaa24698894` |

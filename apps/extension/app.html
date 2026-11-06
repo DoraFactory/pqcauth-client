@@ -1,19 +1,19 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Dora PQC Auth Lab</title><link rel="stylesheet" href="app.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Dora PQC Auth Lab</title><link rel="stylesheet" href="app.css"></head>
 <body><main>
-<header><div class="mark">D</div><div><p class="eyebrow">DORA VOTA · 独立浏览器插件</p><h1>PQC Auth <span>Lab</span></h1></div><span class="badge">仅长期测试网</span></header>
-<p class="intro">经典账户留在 Keplr，PQC 密钥留在这里。先验证连接，再验证签名。</p>
-<div id="notice" role="status">准备就绪。本版本不广播交易，也不修改链上账户。</div>
-<section><div class="section-head"><h2><span>01</span>连接 Keplr</h2><button id="lock" class="quiet">锁定并断开</button></div>
-<p>分别验证插件直连和最小桥接。桥接只传递公开账户信息与待签交易。</p>
-<div class="buttons"><button id="direct">检测插件直连</button><button id="connect" class="primary">连接 Keplr（本地桥接）</button><button id="refresh">刷新账户状态</button></div>
-<div class="result" id="connection">尚未检测</div>
-<div class="account"><p class="eyebrow">当前 DORA 账户</p><strong id="address">未连接</strong><p id="balance">连接后显示余额与保护状态</p><p id="policy"></p></div></section>
-<section><h2><span>02</span>PQC 密钥</h2><p>导入已注册账户的加密「日常签名备份」。不需要 Keplr 助记词，也不需要恢复密钥。</p>
-<div class="fields"><label>加密日常备份<input id="backup" type="file" accept=".json,application/json"></label><label>备份密码<input id="password" type="password" autocomplete="off" placeholder="仅在插件内解密"></label></div>
-<div class="buttons"><button id="import" class="primary">导入并核对链上公钥</button><button id="unlock">解锁已保存密钥</button><button id="selftest">运行离线 PQC 自检</button></div><p id="vault">尚未加载密钥。加密备份仅保存在本插件中。</p></section>
-<section><h2><span>03</span>签名联调</h2><p>调用 Keplr 的 Direct 接口并在插件内验签。测试交易发给自己，超时高度固定为 1，已过期；本版本没有广播功能。</p>
-<div class="buttons"><button id="classic">测试 Keplr Direct</button><button id="hybrid" class="primary">测试 PQC + Keplr 双签</button></div><p>Keplr 确认页面可能展示金额与费用，仅用于检验签名流程；不会实际扣款。请保持费用与备注不变。</p><div id="sign-result" class="result">等待测试</div></section>
-<section><div class="section-head"><h2><span>04</span>验证记录</h2><button id="export" class="quiet">导出诊断记录</button></div><pre id="log">没有记录</pre><p class="footnote">记录不含备份、密码或私钥。测试版尚未提供注册、轮换、恢复和真实转账。</p></section>
-<footer>所有代码随插件打包 · 无远程脚本 · PQC 私钥不进入桥接页</footer>
-</main><dialog id="confirm"><h2>确认签名联调</h2><pre id="summary"></pre><div class="buttons"><button id="cancel">取消</button><button id="approve" class="primary">继续，唤起 Keplr</button></div></dialog><script src="app.js"></script></body></html>
+<header><div class="mark">D</div><div><p class="eyebrow">DORA VOTA · INDEPENDENT BROWSER EXTENSION</p><h1>PQC Auth <span>Lab</span></h1></div><span class="badge">Long-term testnet only</span></header>
+<p class="intro">Your classical account stays in Keplr; your PQC key stays here. Test connectivity, then signing.</p>
+<div id="notice" role="status">Ready. This version does not broadcast transactions or modify on-chain accounts.</div>
+<section><div class="section-head"><h2><span>01</span>Connect Keplr</h2><button id="lock" class="quiet">Lock and disconnect</button></div>
+<p>Test direct extension connectivity and the minimal bridge separately. The bridge carries only public account information and transactions to sign.</p>
+<div class="buttons"><button id="direct">Probe direct connection</button><button id="connect" class="primary">Connect Keplr (local bridge)</button><button id="refresh">Refresh account status</button></div>
+<div class="result" id="connection">Not tested yet</div>
+<div class="account"><p class="eyebrow">CURRENT DORA ACCOUNT</p><strong id="address">Not connected</strong><p id="balance">Balance and protection status appear after connecting</p><p id="policy"></p></div></section>
+<section><h2><span>02</span>PQC key</h2><p>Import the registered account's encrypted signing backup. No Keplr mnemonic or recovery key is needed.</p>
+<div class="fields"><label>Encrypted signing backup<input id="backup" type="file" accept=".json,application/json"></label><label>Backup password<input id="password" type="password" autocomplete="off" placeholder="Decrypted only inside the extension"></label></div>
+<div class="buttons"><button id="import" class="primary">Import and match on-chain key</button><button id="unlock">Unlock saved key</button><button id="selftest">Run offline PQC self-test</button></div><p id="vault">No key loaded. Encrypted backups are stored only in this extension.</p></section>
+<section><h2><span>03</span>Signing integration test</h2><p>Call Keplr Direct and verify inside the extension. The test transaction sends to yourself and has timeout height 1 (already expired). This version has no broadcast feature.</p>
+<div class="buttons"><button id="classic">Test Keplr Direct</button><button id="hybrid" class="primary">Test PQC + Keplr hybrid signing</button></div><p>Keplr may show an amount and fee to test the signing flow; no funds will be deducted. Keep fees and memo unchanged.</p><div id="sign-result" class="result">Waiting for test</div></section>
+<section><div class="section-head"><h2><span>04</span>Verification records</h2><button id="export" class="quiet">Export diagnostics</button></div><pre id="log">No records</pre><p class="footnote">Records exclude backups, passwords, and private keys. Registration, rotation, recovery, and real transfers are not available in this test version.</p></section>
+<footer>All code bundled locally · No remote scripts · PQC private keys never enter the bridge page</footer>
+</main><dialog id="confirm"><h2>Confirm signing test</h2><pre id="summary"></pre><div class="buttons"><button id="cancel">Cancel</button><button id="approve" class="primary">Continue to Keplr</button></div></dialog><script src="app.js"></script></body></html>

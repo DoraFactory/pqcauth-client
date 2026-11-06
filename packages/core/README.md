@@ -1,11 +1,11 @@
 # @dorafactory/pqcauth-core
 
-实验性、未发布的 ESM JavaScript workspace。
+Experimental, unpublished ESM JavaScript workspace.
 
-- `/protocol`：v1.1.0 固定消息与签名文档编码；显式传入 ML-DSA 实现的签名 helpers。不是通用 protobuf 解码器，不要用于未解析的任意消息。
-- `/bytes`：编码、哈希和旧 v2 存储键兼容工具。
-- `/backup`：v2 PBKDF2/AES-GCM 密钥备份与带会话检查的存储 helper。只有签名器/原型持钥界面应调用它；交易协调 SDK 不依赖它。
+- `/protocol`: v1.1.0 fixed-message and signing-document encoders; signing helpers take an explicit ML-DSA implementation. Not a general protobuf decoder; do not use it for arbitrary unparsed messages.
+- `/bytes`: encoding, hashing, and compatibility with existing v2 storage keys.
+- `/backup`: v2 PBKDF2/AES-GCM key backups and session-guarded storage helpers. Only signers or prototype key-holding interfaces should use this module; the transaction SDK does not depend on it.
 
-没有网络或全局浏览器存储访问。`saveNewSeed` 使用调用方显式传入的存储和会话对象。协议金额/序号请使用整数十进制字符串或 bigint，避免 Number 精度损失。
+No network or global browser-storage access. `saveNewSeed` uses explicitly supplied storage and session objects. Use integer decimal strings or bigint for protocol amounts and sequences to avoid Number precision loss.
 
-`npm run check:vectors` 在根目录运行原有 Go v1.1.0 公开签名向量。未声明兼容所有 Cosmos 消息、钱包、PQC 算法或链版本。
+Run `npm run check:vectors` from the repository root to check the existing public Go v1.1.0 signature vectors. Compatibility with every Cosmos message, wallet, PQC algorithm, or chain version is not claimed.

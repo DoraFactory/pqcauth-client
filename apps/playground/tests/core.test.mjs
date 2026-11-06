@@ -15,7 +15,7 @@ test('encrypting for account A cannot overwrite account B after an account switc
   const saving = core.saveNewSeed({ session, storage: store, chain: 'vota-testnet', seed: new Uint8Array(32).fill(7),
     password: 'synthetic-password', binding: bind });
   session.change('other-owner');
-  await assert.rejects(saving, /状态已变化/);
+  await assert.rejects(saving, /state changed/);
   assert.equal(store.getItem(destinationB), 'preserved');
   assert.equal(store.getItem(core.storageKey('vota-testnet', owner)), null);
 });
@@ -24,17 +24,17 @@ test('encrypted backup round-trip, wrong password, binding and tamper rejection'
   const seed = new Uint8Array(32).fill(31);
   const record = await core.sealSeed(seed, 'synthetic-password', bind);
   assert.deepEqual(await core.openSeed(record, 'synthetic-password', bind), seed);
-  await assert.rejects(core.openSeed(record, 'wrong-password', bind), /密码错误/);
-  await assert.rejects(core.openSeed(record, 'synthetic-password', { ...bind, owner: 'other' }), /不匹配/);
+  await assert.rejects(core.openSeed(record, 'wrong-password', bind), /Wrong backup password/);
+  await assert.rejects(core.openSeed(record, 'synthetic-password', { ...bind, owner: 'other' }), /mismatch/);
   const changed = { ...record, owner: 'other' };
-  await assert.rejects(core.openSeed(changed, 'synthetic-password', { ...bind, owner: 'other' }), /损坏/);
-  await assert.rejects(core.openSeed({ ...record, role: 'recovery' }, 'synthetic-password', { ...bind, role: 'recovery' }), /损坏/);
+  await assert.rejects(core.openSeed(changed, 'synthetic-password', { ...bind, owner: 'other' }), /corrupted/);
+  await assert.rejects(core.openSeed({ ...record, role: 'recovery' }, 'synthetic-password', { ...bind, role: 'recovery' }), /corrupted/);
 });
 
 test('existing seed is never silently overwritten', async () => {
   const session = new core.Session(), store = storage(); session.change(owner);
   store.setItem(core.storageKey(bind.chain_id, owner), 'original');
-  await assert.rejects(core.saveNewSeed({ session, storage: store, chain: bind.chain_id, seed: new Uint8Array(32), password: 'synthetic-password', binding: bind }), /禁止覆盖/);
+  await assert.rejects(core.saveNewSeed({ session, storage: store, chain: bind.chain_id, seed: new Uint8Array(32), password: 'synthetic-password', binding: bind }), /overwrite refused/);
 });
 
 test('reject every Keplr sign-document mutation and a different public key', () => {
@@ -42,9 +42,9 @@ test('reject every Keplr sign-document mutation and a different public key', () 
   const expected = { chainId: 'vota-testnet', accountNumber: '42', bodyBytes: new Uint8Array([1]), authInfoBytes: new Uint8Array([2]) };
   core.assertSigned(expected, { signed: { ...expected }, signature }, pub);
   for (const change of [{ chainId: 'mainnet' }, { accountNumber: '43' }, { bodyBytes: new Uint8Array([3]) }, { authInfoBytes: new Uint8Array([4]) }]) {
-    assert.throws(() => core.assertSigned(expected, { signed: { ...expected, ...change }, signature }, pub), /停止广播/);
+    assert.throws(() => core.assertSigned(expected, { signed: { ...expected, ...change }, signature }, pub), /broadcast stopped/);
   }
-  assert.throws(() => core.assertSigned(expected, { signed: expected, signature }, new Uint8Array(33).fill(4)), /不匹配/);
+  assert.throws(() => core.assertSigned(expected, { signed: expected, signature }, new Uint8Array(33).fill(4)), /mismatch/);
 });
 
 test('CheckTx success with no inclusion stays pending; no second broadcast', async () => {
@@ -83,11 +83,11 @@ test('account switch before broadcast sends nothing; after broadcast retains pen
   let broadcastCount = 0, saved;
   session.change('other');
   await assert.rejects(core.submitOnce({ hash, raw: new Uint8Array(), guard: s.assert, meta: {}, persist: () => {},
-    broadcast: async () => { broadcastCount++; }, query: async () => null }), /已取消/);
+    broadcast: async () => { broadcastCount++; }, query: async () => null }), /cancelled/);
   assert.equal(broadcastCount, 0);
   session.change(owner); const s2 = session.capture();
   await assert.rejects(core.submitOnce({ hash, raw: new Uint8Array(), guard: s2.assert, meta: {}, persist: value => { saved = value; },
-    broadcast: async () => { session.change('other'); return { code: 0, txhash: hash }; }, query: async () => null }), /已取消/);
+    broadcast: async () => { session.change('other'); return { code: 0, txhash: hash }; }, query: async () => null }), /cancelled/);
   assert.equal(saved.txhash, hash);
 });
 

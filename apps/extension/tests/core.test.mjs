@@ -39,8 +39,8 @@ function fields(buf) {
 }
 test('wallet address is bound to the actual compressed secp256k1 public key', () => {
   assert.equal(core.validateWallet(wallet), wallet);
-  assert.throws(() => core.validateWallet({ ...wallet, pubKey: core.b64(secp256k1.getPublicKey(new Uint8Array(32).fill(8))) }), /不匹配/);
-  assert.throws(() => core.decodeAddress(owner.slice(0, -1) + (owner.endsWith('q') ? 'p' : 'q')), /校验和/);
+  assert.throws(() => core.validateWallet({ ...wallet, pubKey: core.b64(secp256k1.getPublicKey(new Uint8Array(32).fill(8))) }), /mismatch/);
+  assert.throws(() => core.decodeAddress(owner.slice(0, -1) + (owner.endsWith('q') ? 'p' : 'q')), /checksum/);
   assert.equal(core.decodeAddress('dora1urh32mwj85y4xx6urqknps9zzcjhd8kvrm4254').length, 20);
 });
 test('bridge rejects unexpected origin, port, path, method, chain and oversized payloads', () => {
@@ -70,9 +70,9 @@ test('classic reply cryptographic verification rejects altered document and sign
   const signature = secp256k1.sign(p.directSignDoc(core.unb64(args.bodyBytes), core.unb64(args.authInfoBytes), args.chainId, args.accountNumber), classic);
   const result = { signed: { ...args }, signature: { pub_key: { type: 'tendermint/PubKeySecp256k1', value: wallet.pubKey }, signature: core.b64(signature) } };
   assert(core.verifyReply(args, result, wallet).classicVerified);
-  for (const k of ['chainId','accountNumber','bodyBytes','authInfoBytes']) assert.throws(() => core.verifyReply(args, { ...result, signed: { ...result.signed, [k]: 'changed' } }, wallet), /不同/);
+  for (const k of ['chainId','accountNumber','bodyBytes','authInfoBytes']) assert.throws(() => core.verifyReply(args, { ...result, signed: { ...result.signed, [k]: 'changed' } }, wallet), /different/);
   signature[3] ^= 1;
-  assert.throws(() => core.verifyReply(args, { ...result, signature: { ...result.signature, signature: core.b64(signature) } }, wallet), /验证失败/);
+  assert.throws(() => core.verifyReply(args, { ...result, signature: { ...result.signature, signature: core.b64(signature) } }, wallet), /verification failed/);
 });
 test('hybrid signature binds expired height and rejects a different on-chain PQC key', () => {
   const pair = core.ml_dsa65.keygen(new Uint8Array(32).fill(5));
@@ -81,7 +81,7 @@ test('hybrid signature binds expired height and rejects a different on-chain PQC
     const result = core.makeProbe({ wallet, info, policy, secretKey: pair.secretKey, nonce: 'test' });
     assert(result.pqcVerified); const body = fields(core.unb64(result.args.bodyBytes)); assert.equal(body[3][0], 1n); assert(body[1023]);
     const wrong = core.ml_dsa65.keygen(new Uint8Array(32).fill(6));
-    try { assert.throws(() => core.makeProbe({ wallet, info, policy, secretKey: wrong.secretKey, nonce: 'test' }), /验证失败/); }
+    try { assert.throws(() => core.makeProbe({ wallet, info, policy, secretKey: wrong.secretKey, nonce: 'test' }), /verification failed/); }
     finally { wrong.secretKey.fill(0); }
   } finally { pair.secretKey.fill(0); }
 });
@@ -97,10 +97,10 @@ async function syntheticBackup(seed) {
 test('encrypted backup import verifies account, role, password and live public key', async () => {
   const { record, pub } = await syntheticBackup(new Uint8Array(32).fill(7));
   const pair = await core.unlockBackup(record, 'synthetic-test-password', owner, pub); pair.secretKey.fill(0);
-  await assert.rejects(core.unlockBackup(record, 'wrong', owner, pub), /密码/);
-  await assert.rejects(core.unlockBackup(record, 'synthetic-test-password', 'other', pub), /不匹配/);
-  await assert.rejects(core.unlockBackup({ ...record, role: 'recovery' }, 'synthetic-test-password', owner, pub), /角色/);
-  await assert.rejects(core.unlockBackup(record, 'synthetic-test-password', owner, 'another-key'), /链上/);
+  await assert.rejects(core.unlockBackup(record, 'wrong', owner, pub), /password/);
+  await assert.rejects(core.unlockBackup(record, 'synthetic-test-password', 'other', pub), /mismatch/);
+  await assert.rejects(core.unlockBackup({ ...record, role: 'recovery' }, 'synthetic-test-password', owner, pub), /role/);
+  await assert.rejects(core.unlockBackup(record, 'synthetic-test-password', owner, 'another-key'), /on-chain/);
   assert.equal(core.safeRecord({ ...record, secretKey: 'must not persist' }).secretKey, undefined);
 });
 test('Go-produced PQC sign doc and signature remain interoperable', () => {

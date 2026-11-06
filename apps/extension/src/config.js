@@ -16,13 +16,13 @@ export function isUiSender(sender, id) {
   return sender.id === id && sender.url === `chrome-extension://${id}/app.html`;
 }
 export function validateRequest(request) {
-  if (!request || !['probe', 'connect', 'getKey', 'signDirect'].includes(request.op)) throw new Error('不支持的桥接操作');
+  if (!request || !['probe', 'connect', 'getKey', 'signDirect'].includes(request.op)) throw new Error('Unsupported bridge operation');
   if (request.op === 'signDirect') {
     const a = request.args;
     if (!a || a.chainId !== CONFIG.chainId || !/^dora1[0-9a-z]{38}$/.test(a.owner) ||
         !/^(0|[1-9][0-9]*)$/.test(a.accountNumber) || a.accountNumber.length > 20 ||
         ![a.bodyBytes, a.authInfoBytes].every(x => typeof x === 'string' && x.length <= 24000 && /^[A-Za-z0-9+/]+={0,2}$/.test(x))) {
-      throw new Error('签名请求格式或网络不匹配');
+      throw new Error('Signing request format or network mismatch');
     }
   }
   return request;

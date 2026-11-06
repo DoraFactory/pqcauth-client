@@ -82,14 +82,14 @@ function fixture({ registered = false, mutation, switchAccount = false, missing 
 test('page registration: simulate twice, verify wallet bytes, confirm inclusion and recheck both keys', async () => {
   const f = fixture(); await f.run("transaction('register')");
   assert.equal(f.calls.simulations.length, 2); assert.equal(f.calls.wallet, 1); assert.equal(f.calls.broadcasts.length, 1);
-  assert.match(f.elements.get('notice').textContent, /两把链上密钥均/);
+  assert.match(f.elements.get('notice').textContent, /both on-chain keys/);
   assert.equal(f.run('recovery'), null);
   assert.equal(f.store.get(core.storageKey('vota-testnet', owner, 'pending')), undefined);
 });
 
 test('page registration cannot proceed without re-imported backups', async () => {
   const f = fixture(); f.run('recoveryVerified=false');
-  await assert.rejects(f.run("transaction('register')"), /备份核验/);
+  await assert.rejects(f.run("transaction('register')"), /backup verification/);
   assert.equal(f.calls.wallet, 0); assert.equal(f.calls.broadcasts.length, 0);
 });
 
@@ -108,13 +108,13 @@ test('page hybrid transfer uses full-sized simulation and a valid PQC signature 
 
 test('actual page rejects in-place Keplr mutation before broadcasting', async () => {
   const f = fixture({ registered: true, mutation: doc => { doc.authInfoBytes[0] ^= 1; } });
-  await assert.rejects(f.run("transaction('hybrid')"), /停止广播/);
+  await assert.rejects(f.run("transaction('hybrid')"), /broadcast stopped/);
   assert.equal(f.calls.wallet, 1); assert.equal(f.calls.broadcasts.length, 0);
 });
 
 test('actual page cancels a signed result after keplr_keystorechange', async () => {
   const f = fixture({ registered: true, switchAccount: true });
-  await assert.rejects(f.run("transaction('hybrid')"), /已取消/);
+  await assert.rejects(f.run("transaction('hybrid')"), /cancelled/);
   assert.equal(f.calls.broadcasts.length, 0); assert.equal(f.run('signing'), null);
 });
 
@@ -132,7 +132,7 @@ test('registration at H automatically refreshes at H+1 and enables transfer afte
   await f.run("run(() => transaction('register'))");
   assert.equal(f.elements.get('hybrid').disabled, true);
   assert.equal(f.elements.get('classic').disabled, true);
-  assert.match(f.elements.get('transfer-status').textContent, /目标区块 101/);
+  assert.match(f.elements.get('transfer-status').textContent, /target block 101/);
   assert(f.run('recovery'));
   const poll = [...f.timers.values()].find(timer => timer.ms === 3000);
   assert(poll, 'pending activation must schedule a refresh');
@@ -143,15 +143,15 @@ test('registration at H automatically refreshes at H+1 and enables transfer afte
   assert.equal(f.run('recovery'), null);
   assert.equal(f.run('idleTimer'), idleTimer, 'background refresh must not extend secret unlock time');
   assert.equal(f.calls.wallet, 1); assert.equal(f.calls.broadcasts.length, 1);
-  assert.match(f.elements.get('transfer-status').textContent, /可以测试双签/);
+  assert.match(f.elements.get('transfer-status').textContent, /ready to test hybrid/);
 });
 
 test('active protection with locked signing key explains how to unlock without registration', async () => {
   const f = fixture({ registered: true }); await f.run('refresh()'); f.run('lock()');
   assert.equal(f.elements.get('hybrid').disabled, true);
   assert.equal(f.elements.get('classic').disabled, false);
-  assert.match(f.elements.get('transfer-status').textContent, /解锁已有日常密钥/);
-  assert.match(f.elements.get('transfer-status').textContent, /无需重新注册/);
+  assert.match(f.elements.get('transfer-status').textContent, /Unlock saved signing key/);
+  assert.match(f.elements.get('transfer-status').textContent, /no need to register again/);
 });
 
 test('account switch cancels a scheduled H+1 refresh', async () => {

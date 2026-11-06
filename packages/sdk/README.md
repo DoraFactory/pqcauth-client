@@ -1,9 +1,9 @@
 # @dorafactory/pqcauth-sdk
 
-从网页原型提取的无密钥交易安全工具，**尚不是完整 CosmJS TypeScript SDK**。源码为 ESM JavaScript，API 不稳定且未发布。
+Keyless transaction safety utilities extracted from the web prototype; **not yet a complete CosmJS TypeScript SDK**. Source code is ESM JavaScript. The API is unstable and unpublished.
 
-目前导出：`Session`、`assertSigned`、`txResult`、`isExpectedRejection`、`isMissingPolicy`、`parseDora`、`formatDora`、`submitOnce`。
+Current exports: `Session`, `assertSigned`, `txResult`, `isExpectedRejection`, `isMissingPolicy`, `parseDora`, `formatDora`, and `submitOnce`.
 
-`assertSigned` 只检查 Direct 文档、公钥和签名格式，**不执行密码学验签**；调用方仍需验签。`submitOnce` 接收注入的广播/查询/持久化回调，不自行选择 RPC 或管理私钥。`isMissingPolicy` 暂时匹配目标 v1.1.0 的精确错误响应。
+`assertSigned` checks the Direct document, public key, and signature format; **it does not verify signatures cryptographically**. Callers must perform verification. `submitOnce` takes injected broadcast/query/persistence callbacks; it does not select an RPC or manage private keys. `isMissingPolicy` currently matches the exact error response from the v1.1.0 target.
 
-未来在此加入类型化链客户端、费用构造、PQC provider 和 Keplr 协调；不要把网页内部的密钥解锁逻辑迁入这里。
+Future work includes a typed chain client, fee construction, a PQC provider, and Keplr coordination. Do not move web-page key-unlocking logic into this package.

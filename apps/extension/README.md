@@ -1,32 +1,32 @@
 # Dora PQC Auth Lab
 
-Manifest V3 Chrome 插件联调版。经典密钥留在 Keplr；PQC 日常密钥在插件中解密和签名。没有广播、注册或修改链上账户的接口。
+Manifest V3 Chrome extension integration lab. Classical keys remain in Keplr; the PQC signing key is decrypted and used inside the extension. There are no broadcasting, registration, or on-chain account modification interfaces.
 
-## 安装与测试
+## Install and test
 
-在仓库根目录运行 `npm ci --ignore-scripts`、`npm run build`，在 Chrome 加载本目录的 `dist/`。工具栏入口打开完整插件标签页，这是当前测试界面，不是最终签名弹窗。
+Run `npm ci --ignore-scripts` and `npm run build` from the repository root, then load this directory's `dist/` in Chrome. The toolbar opens a full extension tab: this is the current test interface, not the final signing popup.
 
-1. 点击“检测插件直连”，查看插件页面 provider 及跨插件消息探测结果。响应只证明消息通路，不证明支持签名 API。
-2. 在根目录运行 `npm run bridge`，点击“连接 Keplr（本地桥接）”。保留自动打开的桥接标签页。Keplr 看到的实际调用来源是 `http://127.0.0.1:8790`。
-3. 运行离线 PQC 自检，再点“测试 Keplr Direct”，自行批准或取消钱包提示。
-4. 要测真实 PQC 双签，请手动导入当前账户已注册的 v2 加密 **signing 日常备份**，解锁并核对链上生效公钥。不要导入恢复备份或经典助记词。
-5. 导出诊断记录。诊断包含公开地址、指纹与结果，不包含私钥、密码、备份或完整签名。
+1. Click **Probe direct connection** to inspect the extension-page provider and cross-extension messaging results. A response proves a message path, not signing API support.
+2. Run `npm run bridge` from the root and click **Connect Keplr (local bridge)**. Keep the automatically opened bridge tab. Keplr sees the actual requesting origin as `http://127.0.0.1:8790`.
+3. Run the offline PQC self-test, then click **Test Keplr Direct** and approve or cancel the wallet prompt.
+4. For real PQC hybrid-signature testing, manually import the registered account's v2 encrypted **signing backup**, unlock it, and match its public key to the active on-chain key. Do not import a recovery backup or classical mnemonic.
+5. Export diagnostics. Records contain public addresses, fingerprints, and results, not private keys, passwords, backups, or complete signatures.
 
-桥接仅允许固定链的 `probe/connect/getKey/signDirect`。后台检查自己的 UI 发送方，内容脚本检查来源、端口、路径、顶层 frame 和方法。桥接从不接收 PQC 私钥或密码。
+The bridge allows only `probe/connect/getKey/signDirect` for a fixed chain. The worker checks its own UI sender; content scripts check origin, port, path, top-level frame, and method. The bridge never receives PQC private keys or passwords.
 
-## 结果含义
+## Interpreting results
 
-- `classicVerified: true`：返回的经典签名已在本地核验。
-- `hybrid: false` 时 `pqcVerified: false`：本次未参与 PQC 双签，不表示 PQC 验签失败。
-- `broadcast: false`：没有发送链上交易；哈希在本地计算，不证明已广播。
-- `timeoutHeight: 1`：固定已过期的自转账签名测试。金额 0.001 测试 DORA，费用字段 0.005 测试 DORA；不会执行扣款。
+- `classicVerified: true`: the returned classical signature was verified locally.
+- When `hybrid: false`, `pqcVerified: false` means PQC signing was not involved, not a failed PQC verification.
+- `broadcast: false`: no transaction was submitted. A locally computed hash does not prove broadcasting.
+- `timeoutHeight: 1`: an already expired self-transfer signing test. The amount is 0.001 test DORA and the fee field is 0.005 test DORA; no funds will be deducted.
 
-签名返回后检查交易字节与公钥并验签。钱包改动费用/备注会拒绝结果。
+Returned transaction bytes and public keys are checked, and signatures are verified. Wallet changes to fees or memo cause rejection.
 
-## 密钥与当前边界
+## Keys and current boundaries
 
-只把核验通过的密文存入 `chrome.storage.local`（TRUSTED_CONTEXTS），明文只在插件页面内存；5 分钟到期、断开、切换账户、关页时清理，JS 无法保证底层所有副本擦除。
+Only verified ciphertext is stored in `chrome.storage.local` (`TRUSTED_CONTEXTS`). Plaintext remains in extension-page memory and is cleared after five minutes, on disconnect, account switch, or page close. JavaScript cannot guarantee erasure of every underlying copy.
 
-**当前不是完全离线插件**：仍直接查询固定测试网，带有本地桥接代码。尚无 Explorer provider、站点授权、独立签名审批窗口、注册/轮换/恢复、真实广播、硬件钱包或移动端支持。共享协议和备份算法来自 `packages/core`，不再复制网页编码器。
+**This is not a fully offline extension**: it still queries the fixed testnet and includes local bridge code. It has no Explorer provider, site authorization flow, independent signing approval window, registration/rotation/recovery, real broadcasting, hardware-wallet support, or mobile support. Shared protocol and backup logic comes from `packages/core`, not a duplicated web encoder.
 
-迁移后扩展 ID 和存储可能改变，请保留旧版本及备份直至核验完成。浏览器实测范围见 [验证记录](../../docs/verification.md)。
+Migration may change the extension ID and storage. Keep the old version and backups until verification is complete. See the [verification records](../../docs/verification.md) for browser-testing scope.

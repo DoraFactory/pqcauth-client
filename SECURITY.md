@@ -1,21 +1,21 @@
 # Security boundaries
 
-本项目为实验性测试网客户端，未经独立安全审计，不建议保存主网或长期高价值账户密钥。功能测试通过不是安全审计。
+This is an experimental testnet client without an independent security audit. Do not store mainnet or long-term high-value account keys in it. Passing functional tests is not a security audit.
 
-## 当前边界
+## Current boundaries
 
-- Playground 在网页内解密和使用 PQC 私钥。加密落盘不能防止网页代码或发布链路在解锁时被篡改。
-- 当前初始化同一网页内生成日常与恢复密钥，使用同一备份密码；两把随机密钥不同，不等于两个独立安全环境。
-- 插件隔离于普通网页，但仍受自身代码、更新、浏览器配置和设备安全影响。当前版本带网络权限，不是冷钱包或物理隔离签名器。
-- 明文密钥驻留 JS 内存时只能尽力清理；密码字符串和运行时副本不能保证彻底擦除。
-- 浏览器本地存储不是备份。卸载、清除配置或设备损坏会丢失密钥；验证加密备份后再迁移。
-- 当前备份格式只支持明确的 v2 PBKDF2-SHA256-600000/AES-GCM。不会自动接受旧明文 seed 文件或经典钱包助记词。
-- 经典私钥由 Keplr 保管。PQC 保护不会自动撤销先前 Authz/Feegrant 授权，也不是经典账户丢失后的替代恢复。
-- 插件桥接是联调通道，不是通用 dApp provider；没有站点授权产品流程，不能扩大到任意网页/网络。
-- 远端节点数据来自固定 HTTPS 端点并做版本/网络一致性检查，不是密码学轻客户端证明。
+- The playground decrypts and uses PQC private keys inside the web page. Encryption at rest does not protect against compromised page code or a compromised release pipeline when keys are unlocked.
+- Initialization generates signing and recovery keys in the same page and uses the same backup password. Two distinct random keys do not create two independent security environments.
+- The extension is isolated from ordinary web pages, but depends on its own code, updates, browser configuration, and device security. It currently has network permissions and is not a cold wallet or physically isolated signer.
+- Clearing plaintext keys from JavaScript memory is best effort. Password strings and runtime copies cannot be guaranteed to be fully erased.
+- Browser storage is not a backup. Uninstalling, clearing a profile, or losing a device can destroy keys. Verify encrypted backups before migration.
+- Only the explicit v2 PBKDF2-SHA256-600000/AES-GCM backup format is supported. Old plaintext seed files and classical-wallet mnemonics are not automatically accepted.
+- Keplr holds classical private keys. PQC protection does not automatically revoke existing Authz/Feegrant grants and does not replace recovery of a lost classical account.
+- The extension bridge is an integration-testing channel, not a general dApp provider. It has no product-level site authorization flow and must not be expanded to arbitrary sites or networks.
+- Remote state comes from fixed HTTPS endpoints with version and network consistency checks, not cryptographic light-client proofs.
 
-## 贡献与报告
+## Contributions and reporting
 
-不要提交用户密钥、助记词、钱包备份（即使已加密）、密码、浏览器存储、真实诊断导出或本地环境配置。测试应使用合成密钥；fixtures 只含公开公钥、签名和交易数据。
+Never commit user keys, mnemonics, wallet backups (even encrypted), passwords, browser storage, real diagnostic exports, or local environment configuration. Tests must use synthetic keys; fixtures contain only public keys, signatures, and transaction data.
 
-涉及密钥泄露或利用细节，请通过 DoraFactory 既有私密维护渠道联系维护者，勿公开真实凭据。仓库尚未指定专用报告邮箱或承诺响应时限。
+Report key exposure or exploit details through existing private DoraFactory maintainer channels. Do not disclose real credentials publicly. This repository has not designated a dedicated reporting email or promised a response time.

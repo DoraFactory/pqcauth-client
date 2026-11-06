@@ -16,7 +16,8 @@
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "check:vectors": "npm run check:vectors -w @dorafactory/pqcauth-core",
-    "check": "npm run build && npm test && npm run check:vectors && node scripts/check-artifacts.mjs",
+    "check:language": "node scripts/check-language.mjs",
+    "check": "npm run check:language && npm run build && npm test && npm run check:vectors && node scripts/check-artifacts.mjs",
     "start": "npm run start -w @dorafactory/pqcauth-playground",
     "bridge": "npm run bridge -w @dorafactory/pqcauth-extension"
   },

@@ -1,33 +1,33 @@
-# 长期测试网网页原型
+# Long-term testnet web prototype
 
-从仓库根目录运行 `npm ci --ignore-scripts`、`npm run build`、`npm start`，访问 http://127.0.0.1:8787/。
+Run `npm ci --ignore-scripts`, `npm run build`, and `npm start` from the repository root, then open http://127.0.0.1:8787/.
 
-本页面会保存加密 PQC 日常密钥并在网页内签名，也会广播测试网交易；与仅签名不广播的插件实验不同。
+This page stores encrypted PQC signing keys, signs inside the page, and broadcasts testnet transactions. It differs from the extension experiment, which signs but does not broadcast.
 
-1. 连接专用的 Keplr 测试网软件单签账户。
-2. 使用独立密码（至少 12 位），生成独立随机的日常/恢复 ML-DSA-65 密钥。
-3. 下载两份加密备份，再重新导入核验。密码单独保存，恢复备份离线保存。
-4. 发起注册，核对账户、两把公钥指纹、费用和影响，再在 Keplr 确认。
-5. 等待入块及 H+1 生效，页面复核链上两把公钥；随后测试双签自转账和经典签名拒绝。
+1. Connect a dedicated Keplr testnet software single-signer account.
+2. Choose a separate password of at least 12 characters and generate independent random signing/recovery ML-DSA-65 keys.
+3. Download both encrypted backups and re-import them for verification. Store the password separately and keep the recovery backup offline.
+4. Start registration, review the account, both public-key fingerprints, fees, and consequences, then confirm in Keplr.
+5. Wait for inclusion and H+1 activation. The page checks both on-chain keys; then test a hybrid self-transfer and classical-only rejection.
 
-转账固定向自己转 0.001 测试 DORA，仍会产生链上费用。注册后，受保护账户的普通 Keplr 转账需要额外 PQC 授权。已有 Authz / Feegrant 授权不会自动撤销。恢复 PQC 因子仍需要经典账户。
+Transfers send 0.001 test DORA to the same account and still incur on-chain fees. After registration, ordinary Keplr transfers from the protected account require additional PQC authorization. Existing Authz/Feegrant grants are not automatically revoked. Recovering a PQC factor still requires the classical account.
 
-只有明确的 `pqcauth / 11` 才算预期拒绝。广播超时保留待确认记录，刷新查询而非自动重发。
+Only an explicit `pqcauth / 11` result counts as the expected rejection. Broadcast timeouts preserve a pending record; refresh queries rather than automatically resending.
 
-页面只连接固定 v1.1.0 长期测试网，检查链 ID、network ID、节点 commit 和区块新鲜度。链升级后应核对协议并更新配置，不要直接删去校验。
+The page connects only to the pinned v1.1.0 long-term testnet and checks chain ID, network ID, node commit, and block freshness. After a chain upgrade, verify protocol compatibility and update configuration instead of removing the checks.
 
-`client-core.js` 仅为页面兼容导出，实际实现位于共享 packages。构建把 workspace 引用打入 `dist/`；本地服务仅提供白名单构建资源和固定 REST 代理。旧 Python helper 等实验工具未迁入。
+`client-core.js` is a compatibility re-export; implementations live in shared packages. Builds bundle workspace imports into `dist/`. The local server serves only allowlisted built assets and a fixed REST proxy. Old Python helpers and other experiments were not migrated.
 
-## 备份应急导出
+## Emergency backup export
 
-在仓库根目录运行：
+Run from the repository root:
 
 ```sh
 node tools/backup-cli/backup-cli.mjs /path/to/encrypted-backup.json /path/to/new-output.key
 ```
 
-密码在交互终端隐藏输入，工具不联网。输出是明文扩展私钥，不应提交 Git、上传或留在日常下载目录；工具拒绝覆盖已有文件。
+The password is entered without echo in an interactive terminal. The tool does not access the network. Output is a plaintext expanded private key: never commit it, upload it, or leave it in a routine downloads folder. Existing files are never overwritten.
 
-## 限制
+## Limitations
 
-只支持当前测试流程；未提供完整轮换/恢复 UI、通用转账、硬件钱包、多签或生产分发。两把密钥在初始化时同处网页上下文，即使之后离线保存恢复备份，也不能防止生成时网页被篡改。请阅读根目录 SECURITY.md。
+Only the current test flow is supported. There is no complete rotation/recovery UI, general transfer interface, hardware-wallet support, multisig support, or production distribution. Both keys initially share the web-page context; storing the recovery backup offline later does not protect against a compromised page during generation. Read the root SECURITY.md.

@@ -1,30 +1,30 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PQCAuth · Dora Vota 测试网</title><link rel="stylesheet" href="/browser.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PQCAuth · Dora Vota Testnet</title><link rel="stylesheet" href="/browser.css"></head>
 <body><main>
-<header><div><div class="eyebrow">DORA VOTA · LONG-TERM TESTNET</div><h1>为你的账户添加 PQC 保护</h1><p class="subtitle">Keplr 确认交易，浏览器里的独立 ML-DSA 密钥共同签名。</p></div><span class="pill">测试原型</span></header>
-<div class="network"><span class="dot"></span><span id="network">正在核验长期测试网…</span></div>
-<div class="notice" id="notice" role="status" aria-live="polite">正在连接测试网…</div>
-<section class="card"><div class="section-head"><h2><span>01</span>连接测试账户</h2><button id="connect" disabled>连接 Keplr</button></div>
-<p>请使用有少量测试 DORA 的独立测试账户。仅支持 Keplr 软件单签账户。</p>
-<div id="address" class="address">未连接</div><div class="account-row"><strong id="balance">— 测试 DORA</strong><div><button class="secondary" id="refresh" disabled>刷新状态</button> <button class="secondary" id="lock" disabled>锁定密钥</button></div></div>
+<header><div><div class="eyebrow">DORA VOTA · LONG-TERM TESTNET</div><h1>Add PQC protection to your account</h1><p class="subtitle">Keplr approves transactions; an independent ML-DSA key in your browser co-signs them.</p></div><span class="pill">Test prototype</span></header>
+<div class="network"><span class="dot"></span><span id="network">Verifying the long-term testnet…</span></div>
+<div class="notice" id="notice" role="status" aria-live="polite">Connecting to the testnet…</div>
+<section class="card"><div class="section-head"><h2><span>01</span>Connect a test account</h2><button id="connect" disabled>Connect Keplr</button></div>
+<p>Use a dedicated account with a small amount of test DORA. Only Keplr software single-signer accounts are supported.</p>
+<div id="address" class="address">Not connected</div><div class="account-row"><strong id="balance">— test DORA</strong><div><button class="secondary" id="refresh" disabled>Refresh status</button> <button class="secondary" id="lock" disabled>Lock keys</button></div></div>
 </section>
-<section class="card"><h2><span>02</span>生成密钥，保存并核验备份</h2>
-<p>日常密钥用于共同签名，恢复密钥用于日后更换保护密钥。两者都独立于 Keplr；不要输入 Keplr 助记词。</p>
-<label for="password">独立的备份密码 <small>至少 12 位；用于加密与解锁，请另行保存</small></label>
-<input id="password" type="password" autocomplete="off" placeholder="输入备份密码" disabled>
-<div class="buttons"><button id="generate" disabled>生成两把 PQC 密钥</button><button id="unlock" class="secondary" disabled>解锁已有日常密钥</button></div>
-<div class="backup-grid"><div class="backup"><h3>日常签名密钥</h3><p>加密保存在此浏览器。备份用于更换浏览器。</p><button id="download-sign" class="secondary" disabled>下载加密备份</button><label for="sign-file">选择备份文件，重新导入核验</label><input id="sign-file" type="file" accept=".json,application/json" disabled></div>
-<div class="backup"><h3>恢复密钥</h3><p>只在内存中加载。备份请单独离线保存。</p><button id="download-recovery" class="secondary" disabled>下载加密备份</button><label for="recovery-file">选择备份文件，重新导入核验</label><input id="recovery-file" type="file" accept=".json,application/json" disabled></div></div>
-<p id="backup-status" class="status">生成后，请下载两份备份，再分别选择文件核验。</p>
+<section class="card"><h2><span>02</span>Generate keys and verify backups</h2>
+<p>The signing key co-signs transactions; the recovery key can replace it later. Both are independent of Keplr. Never enter your Keplr mnemonic.</p>
+<label for="password">Separate backup password <small>At least 12 characters; used for encryption and unlocking. Store it separately.</small></label>
+<input id="password" type="password" autocomplete="off" placeholder="Enter backup password" disabled>
+<div class="buttons"><button id="generate" disabled>Generate two PQC keys</button><button id="unlock" class="secondary" disabled>Unlock saved signing key</button></div>
+<div class="backup-grid"><div class="backup"><h3>Signing key</h3><p>Stored encrypted in this browser. Use the backup to migrate to another browser.</p><button id="download-sign" class="secondary" disabled>Download encrypted backup</button><label for="sign-file">Select the backup to re-import and verify</label><input id="sign-file" type="file" accept=".json,application/json" disabled></div>
+<div class="backup"><h3>Recovery key</h3><p>Loaded only in memory. Keep its backup separately offline.</p><button id="download-recovery" class="secondary" disabled>Download encrypted backup</button><label for="recovery-file">Select the backup to re-import and verify</label><input id="recovery-file" type="file" accept=".json,application/json" disabled></div></div>
+<p id="backup-status" class="status">After generation, download both backups and select each file for verification.</p>
 </section>
-<section class="card"><div class="section-head"><h2><span>03</span>启用双签保护</h2><button id="register" disabled>核对并注册</button></div>
-<p>注册生效后，此账户的普通 Keplr 转账会被拒绝，需要 PQC 客户端共同签名。注册前会展示两把公钥的指纹及费用，两份备份核验完成后才能继续。</p>
+<section class="card"><div class="section-head"><h2><span>03</span>Enable hybrid protection</h2><button id="register" disabled>Review and register</button></div>
+<p>Once registration activates, ordinary Keplr transfers will be rejected; a PQC client must co-sign. Both public-key fingerprints and fees are shown before registration. Verify both backups before proceeding.</p>
 </section>
-<section class="card"><div class="section-head"><h2><span>04</span>验证双签与保护效果</h2><button id="refresh-transfer" class="secondary" disabled>更新保护状态</button></div><p>两项测试都向你自己的地址转 <strong>0.001 测试 DORA</strong>。费用先模拟，再由你确认。</p><p id="transfer-status" role="status" aria-live="polite">请先连接 Keplr。</p><div class="test-grid"><div><h3>PQC + Keplr 双签</h3><p>预期：交易入块并成功执行。</p><button id="hybrid" disabled>测试双签转账</button></div><div><h3>仅 Keplr 签名</h3><p>预期：链明确拒绝缺少 PQC 授权的交易。</p><button id="classic" class="secondary" disabled>测试普通签名被拒绝</button></div></div>
-<p id="pending" class="status"></p><pre id="result">尚未发送交易</pre><a id="tx-link" target="_blank" rel="noopener noreferrer" hidden>查看交易</a>
+<section class="card"><div class="section-head"><h2><span>04</span>Test signing and protection</h2><button id="refresh-transfer" class="secondary" disabled>Update protection status</button></div><p>Both tests send <strong>0.001 test DORA</strong> to your own address. Fees are simulated before you confirm.</p><p id="transfer-status" role="status" aria-live="polite">Connect Keplr first.</p><div class="test-grid"><div><h3>PQC + Keplr hybrid signing</h3><p>Expected: inclusion and successful execution.</p><button id="hybrid" disabled>Test hybrid transfer</button></div><div><h3>Keplr signing only</h3><p>Expected: an explicit rejection of missing PQC authorization.</p><button id="classic" class="secondary" disabled>Test classical-only rejection</button></div></div>
+<p id="pending" class="status"></p><pre id="result">No transaction submitted</pre><a id="tx-link" target="_blank" rel="noopener noreferrer" hidden>View transaction</a>
 </section>
-<details class="card"><summary>账户状态与密钥指纹</summary><pre id="account">连接后显示</pre></details>
-<details class="card"><summary>本次操作日志</summary><pre id="log">日志只保留在页面内，不上传服务器。</pre></details>
-<footer><p>测试版范围：注册、加密备份导入与自转账。轮换和恢复暂用 CLI；恢复 PQC 密钥仍需原 Keplr 账户。已有 Authz / Feegrant 授权不会自动撤销。</p><p>本页不是独立浏览器扩展。仅用于测试资产；网页安全边界尚未与 PQC 私钥隔离。闲置 5 分钟自动锁定。</p></footer>
-<dialog id="preview"><h2>确认本次操作</h2><pre id="preview-text"></pre><label class="check"><input id="confirm-check" type="checkbox">我已核对账户、密钥指纹或收款信息及费用，并已妥善保存备份。</label><div class="buttons"><button id="cancel" class="secondary">取消</button><button id="approve" disabled>继续到 Keplr</button></div></dialog>
+<details class="card"><summary>Account state and key fingerprints</summary><pre id="account">Shown after connecting</pre></details>
+<details class="card"><summary>Session log</summary><pre id="log">Logs stay in this page and are not uploaded to a server.</pre></details>
+<footer><p>Test scope: registration, encrypted backup import, and self-transfers. Use the CLI for rotation and recovery; PQC key recovery still requires the original Keplr account. Existing Authz / Feegrant grants are not automatically revoked.</p><p>This page is not a standalone browser extension. Use test assets only; PQC private keys are not isolated from the web page. Keys lock after 5 minutes of inactivity.</p></footer>
+<dialog id="preview"><h2>Confirm operation</h2><pre id="preview-text"></pre><label class="check"><input id="confirm-check" type="checkbox">I checked the account, key fingerprints or recipient details, and fees, and stored my backups safely.</label><div class="buttons"><button id="cancel" class="secondary">Cancel</button><button id="approve" disabled>Continue to Keplr</button></div></dialog>
 </main><script type="module" src="/browser-app.js"></script></body></html>

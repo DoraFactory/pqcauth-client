@@ -8,7 +8,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), 'dist');
 const port = Number(process.env.PQC_TEST_PORT || 8787);
 const origin = `http://127.0.0.1:${port}`;
 const token = randomBytes(32).toString('hex');
-export const CONFIG = Object.freeze({ chain_id: 'vota-testnet', chain_name: 'Dora Vota 长期测试网',
+export const CONFIG = Object.freeze({ chain_id: 'vota-testnet', chain_name: 'Dora Vota Long-Term Testnet',
   rpc: 'https://vota-testnet-rpc.dorafactory.org', rest: 'https://vota-testnet-rest.dorafactory.org',
   network_id: '0XSwgkx4YtjVQ27PGAvvRNVehBUCpPYruAazPamiX0M=',
   version: 'v1.1.0', commit: '7cd976b85de27f43fc06cc434299567f30ef23ca',
