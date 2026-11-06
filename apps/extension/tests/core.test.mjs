@@ -43,6 +43,16 @@ test('wallet address is bound to the actual compressed secp256k1 public key', ()
   assert.throws(() => core.decodeAddress(owner.slice(0, -1) + (owner.endsWith('q') ? 'p' : 'q')), /checksum/);
   assert.equal(core.decodeAddress('dora1urh32mwj85y4xx6urqknps9zzcjhd8kvrm4254').length, 20);
 });
+test('probe rejects unsafe integers before handing a document to the wallet', () => {
+  for (const field of ['account_number', 'sequence']) {
+    for (const value of [9007199254740992, '18446744073709551616', '01', null]) {
+      assert.throws(() => core.makeProbe({ wallet, info: { ...info, [field]: value }, nonce: 'test' }));
+    }
+  }
+  const result = core.makeProbe({ wallet, info: { account_number: 42, sequence: 7 }, nonce: 'test' });
+  assert.equal(result.args.accountNumber, '42');
+});
+
 test('bridge rejects unexpected origin, port, path, method, chain and oversized payloads', () => {
   assert(isBridgeUrl(CONFIG.bridge));
   for (const u of ['http://localhost:8790/pqc-keplr-bridge', 'http://127.0.0.1:8787/pqc-keplr-bridge', CONFIG.bridge + '/evil', 'https://evil.test/pqc-keplr-bridge']) assert(!isBridgeUrl(u));

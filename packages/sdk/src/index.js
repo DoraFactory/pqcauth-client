@@ -1,5 +1,6 @@
 // Experimental transaction safety helpers; not a complete CosmJS signer adapter.
 import { bytesEqual, unb64 } from '@dorafactory/pqcauth-core/bytes';
+export { decodeAddress, assertWalletBinding } from './wallet.js';
 
 export class Session {
   revision = 0;

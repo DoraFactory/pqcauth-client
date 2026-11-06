@@ -13,11 +13,30 @@ export const EXTENSION_TYPE_URL = "/doravota.pqcauth.v1.ExtensionPQCAuth";
 
 const te = new TextEncoder();
 
+// Reject precision loss and implicit coercion before constructing signing bytes.
+export function uint64(value, name = 'uint64') {
+  if (typeof value === 'number') {
+    if (!Number.isSafeInteger(value) || value < 0) throw new Error(`${name} must be a safe unsigned integer`);
+  } else if (typeof value === 'string') {
+    if (value.length > 20 || !/^(0|[1-9][0-9]*)$/.test(value)) throw new Error(`${name} must be a canonical unsigned decimal string`);
+  } else if (typeof value !== 'bigint') {
+    throw new Error(`${name} must be a bigint, decimal string, or safe integer`);
+  }
+  const n = BigInt(value);
+  if (n < 0n || n > 0xffffffffffffffffn) throw new Error(`${name} is outside uint64 range`);
+  return n;
+}
+
+function uint32(value) {
+  const n = uint64(value, 'uint32');
+  if (n > 0xffffffffn) throw new Error('Value is outside uint32 range');
+  return n;
+}
+
 // ---------- canonical protobuf writer (proto3: zero values omitted, ascending fields) ----------
 
 function uvarint(value) {
-  let n = BigInt(value);
-  if (n < 0n) throw new Error("negative varint");
+  let n = uint64(value);
   const out = [];
   do {
     let b = Number(n & 0x7fn);
@@ -38,7 +57,7 @@ export function concat(...parts) {
 
 const tag = (no, wt) => uvarint((BigInt(no) << 3n) | BigInt(wt));
 // uint32/uint64/enum/bool; omitted when zero.
-const vi = (no, v) => (BigInt(v) === 0n ? new Uint8Array() : concat(tag(no, 0), uvarint(v)));
+const vi = (no, v) => (uint64(v) === 0n ? new Uint8Array() : concat(tag(no, 0), uvarint(v)));
 // bytes / string / embedded message; omitted when empty.
 function ld(no, data) {
   const b = typeof data === "string" ? te.encode(data) : data;
@@ -67,7 +86,7 @@ export function keyProofDocV1(d) {
 export function pqcSignDocV1(d) {
   return concat(
     vi(1, FORMAT_VERSION_V1), ld(2, d.networkId), ld(3, d.chainId), vi(4, d.accountNumber),
-    vi(5, d.sequence), vi(6, d.signerIndex ?? 0), ld(7, d.signer), vi(8, d.keyId),
+    vi(5, d.sequence), vi(6, uint32(d.signerIndex ?? 0)), ld(7, d.signer), vi(8, d.keyId),
     vi(9, ALGORITHM_ML_DSA_65), vi(10, d.policyVersion), ld(11, d.bodyWithoutPqcAuth), ld(12, d.authInfo),
   );
 }
@@ -106,7 +125,7 @@ export function authInfo({ pubkey, sequence, denom, feeAmount, gasLimit }) {
 }
 
 export function pqcExtension(s) {
-  const entry = concat(ld(1, s.signer), vi(2, s.signerIndex ?? 0), vi(3, s.keyId),
+  const entry = concat(ld(1, s.signer), vi(2, uint32(s.signerIndex ?? 0)), vi(3, s.keyId),
     vi(4, ALGORITHM_ML_DSA_65), vi(5, s.policyVersion), ld(6, s.signature));
   return any(EXTENSION_TYPE_URL, concat(vi(1, FORMAT_VERSION_V1), ld(2, entry)));
 }

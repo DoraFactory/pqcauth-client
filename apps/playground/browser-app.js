@@ -1,6 +1,6 @@
 import { ml_dsa65, Long, pqc, secp256k1 } from './pqc-bundle.js';
 import { Session, b64, unb64, bytesEqual, sha256, storageKey, sealSeed, openSeed, saveNewSeed,
-  assertSigned, txResult, isExpectedRejection, isMissingPolicy, parseDora, formatDora, submitOnce } from './client-core.js';
+  assertSigned, assertWalletBinding, txResult, isExpectedRejection, isMissingPolicy, parseDora, formatDora, submitOnce } from './client-core.js';
 
 const $ = id => document.getElementById(id);
 const session = new Session();
@@ -151,7 +151,8 @@ async function connect() {
   if (session.revision !== revision) throw new Error('Account changed while connecting; reconnect');
   if (selected.isNanoLedger || selected.algo !== 'secp256k1' || selected.pubKey?.length !== 33 ||
       !/^dora1[0-9a-z]{38}$/.test(selected.bech32Address)) throw new Error('This page supports only Keplr software secp256k1 single-signer accounts');
-  key = selected; session.change(key.bech32Address);
+  assertWalletBinding(selected.bech32Address, selected.pubKey);
+  key = { ...selected, pubKey: new Uint8Array(selected.pubKey) }; session.change(key.bech32Address);
   $('address').textContent = key.bech32Address;
   notice('Connected. Use a dedicated test account with enough test DORA to pay fees.');
   await refresh();
@@ -277,12 +278,15 @@ function preview(summary) {
 }
 async function transaction(kind) {
   const s = session.capture(), wallet = { address: key.bech32Address, pubKey: new Uint8Array(key.pubKey) };
+  assertWalletBinding(wallet.address, wallet.pubKey);
   if (pendingFor(s.owner)) throw new Error('A transaction is pending; refresh to query first');
   if (kind !== 'register' && localStorage.getItem(localKey(s.owner, 'registration'))) throw new Error('Refresh and verify both keys after registration first');
   await checkNetwork(); s.assert();
   const [acct, info] = await Promise.all([getPolicy(s.owner), rest(`/cosmos/auth/v1beta1/account_info/${s.owner}`)]); s.assert();
   if (!info.info) throw new Error('Account is not on-chain yet; send a small amount of test DORA to this address first');
-  const { account_number: accountNumber, sequence = '0', pub_key: onChainPub } = info.info;
+  const { account_number: rawAccountNumber, sequence: rawSequence = '0', pub_key: onChainPub } = info.info;
+  const accountNumber = pqc.uint64(rawAccountNumber, 'account_number').toString();
+  const sequence = pqc.uint64(rawSequence, 'sequence').toString();
   if (onChainPub && (onChainPub['@type'] !== '/cosmos.crypto.secp256k1.PubKey' || onChainPub.key !== b64(wallet.pubKey))) throw new Error('On-chain classical public key differs from Keplr');
   const common = { networkId: unb64(config.network_id), chainId: config.chain_id, owner: s.owner, policyVersion: 0 };
   let messages, fingerprints;

@@ -2,7 +2,9 @@
 
 Keyless transaction safety utilities extracted from the web prototype; **not yet a complete CosmJS TypeScript SDK**. Source code is ESM JavaScript. The API is unstable and unpublished.
 
-Current exports: `Session`, `assertSigned`, `txResult`, `isExpectedRejection`, `isMissingPolicy`, `parseDora`, `formatDora`, and `submitOnce`.
+Current exports: `Session`, `assertWalletBinding`, `decodeAddress`, `assertSigned`, `txResult`, `isExpectedRejection`, `isMissingPolicy`, `parseDora`, `formatDora`, and `submitOnce`.
+
+`assertWalletBinding(address, publicKey)` validates a compressed secp256k1 Uint8Array, the lowercase DORA address checksum, and the address/public-key relationship. Both the web prototype and extension use it. It does not authenticate the wallet software, verify a transaction signature, or provide hardware-wallet support. `decodeAddress` accepts only 20-byte lowercase `dora` account addresses, not arbitrary Bech32 networks.
 
 `assertSigned` checks the Direct document, public key, and signature format; **it does not verify signatures cryptographically**. Callers must perform verification. `submitOnce` takes injected broadcast/query/persistence callbacks; it does not select an RPC or manage private keys. `isMissingPolicy` currently matches the exact error response from the v1.1.0 target.
 

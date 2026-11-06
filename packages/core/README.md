@@ -8,4 +8,6 @@ Experimental, unpublished ESM JavaScript workspace.
 
 No network or global browser-storage access. `saveNewSeed` uses explicitly supplied storage and session objects. Use integer decimal strings or bigint for protocol amounts and sequences to avoid Number precision loss.
 
+`/protocol` exports `uint64(value, name?)`. Protobuf unsigned integers accept bigint, canonical decimal strings, or safe nonnegative integer Numbers. Negative values, overflow, unsafe Numbers, implicit object coercion (including Long objects), and noncanonical strings are rejected before signing. Convert Long values explicitly with `.toString()`. Signer indices have the narrower uint32 bound. Valid v1.1.0 encodings are unchanged. These bounds are encoding checks, not proof that a transaction is valid on-chain.
+
 Run `npm run check:vectors` from the repository root to check the existing public Go v1.1.0 signature vectors. Compatibility with every Cosmos message, wallet, PQC algorithm, or chain version is not claimed.

@@ -1,5 +1,15 @@
 # Verification records
 
+## 2026-11-06: integer and wallet-binding hardening
+
+- Added uint64 range/type checks and uint32 signer-index bounds before encoding or signing. Both applications normalize validated account numbers and sequences to decimal strings before wallet handoff.
+- Shared the extension's checksum/public-key binding check with the web prototype. The page validates on connect and before transaction preparation, and retains its own public-key byte copy.
+- Corrected the simulated page fixture: its previous address did not correspond to its synthetic private key. No historical Go vectors were changed.
+- On Node 24.14.1: **43 tests passed** (5 protocol, 10 extension, 27 web, 1 backup CLI), **7 Go-vector checks passed**, and both application builds passed. No dependency versions, signing domains, chain rules, or backup formats changed.
+- The restricted local environment denied the language runner's synchronous Git subprocess and the artifact check's loopback listener (`EPERM`). The full `npm run check` therefore did not complete locally. Tests were run with `node --test --test-isolation=none` over all five test files; this changes process isolation only, not assertions. A separate Git-file scan checked language content. Full CI and real-browser acceptance remain separate requirements.
+
+Negative cases cover unsafe Numbers, uint64 overflow, noncanonical integer strings, mismatched wallet addresses, invalid checksums/points, and unsupported wallet backends. Page tests assert that invalid input triggers no simulation, wallet signing, or broadcast. Exact integers above 2^53, including the uint64 maximum account number, retain valid signatures. These tests use synthetic keys and mocked node/wallet responses; they are not production wallet acceptance.
+
 ## 2026-11-06: English-only repository content
 
 Local environment: Node 24.14.1 / npm 11.11.0.

@@ -11,7 +11,8 @@ import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import Long from 'long';
 
-const owner = 'dora1urh32mwj85y4xx6urqknps9zzcjhd8kvrm4254';
+// Address derived from classicSeed, not a live wallet address.
+const owner = 'dora1rnl0x4c644dlzct5a8fej29drft3va5njyvp52';
 const classicSeed = new Uint8Array(32).fill(8), pubKey = secp256k1.getPublicKey(classicSeed);
 const signSeed = new Uint8Array(32).fill(11), recoverySeed = new Uint8Array(32).fill(12);
 const page = readFileSync(new URL('../browser-app.js', import.meta.url), 'utf8').replace(/^import[\s\S]*?;\n/gm, '');
@@ -25,7 +26,8 @@ function fields(bytes) {
     (result[field] ||= []).push(value);
   } return result;
 }
-function fixture({ registered = false, mutation, switchAccount = false, missing = false, activationDelay = 0 } = {}) {
+function fixture({ registered = false, mutation, switchAccount = false, missing = false, activationDelay = 0,
+  accountNumber = '42', sequence = '7', walletKey = {} } = {}) {
   const elements = new Map(), store = new Map(), events = new Map(), calls = { simulations: [], broadcasts: [], wallet: 0 };
   const signKeys = ml_dsa65.keygen(signSeed), recKeys = ml_dsa65.keygen(recoverySeed);
   let latestHash, accepted = false, acceptedReads = 0, timerId = 0;
@@ -40,7 +42,7 @@ function fixture({ registered = false, mutation, switchAccount = false, missing 
   const element = id => { if (!elements.has(id)) elements.set(id, { textContent: '', value: '', disabled: false, close() {}, showModal() {} }); return elements.get(id); };
   const storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) };
   const mockRest = async (path, body) => {
-    if (path.includes('/account_info/')) return { info: { account_number: '42', sequence: '7', pub_key: { '@type': '/cosmos.crypto.secp256k1.PubKey', key: core.b64(pubKey) } } };
+    if (path.includes('/account_info/')) return { info: { account_number: accountNumber, sequence, pub_key: { '@type': '/cosmos.crypto.secp256k1.PubKey', key: core.b64(pubKey) } } };
     if (path.endsWith('/simulate')) { calls.simulations.push(core.unb64(body.tx_bytes)); return { gas_info: { gas_used: '130000' } }; }
     if (path.endsWith('/txs')) {
       const raw = core.unb64(body.tx_bytes); calls.broadcasts.push(raw); latestHash = (await core.sha256(raw)).toUpperCase(); accepted = !missing;
@@ -57,7 +59,8 @@ function fixture({ registered = false, mutation, switchAccount = false, missing 
     document: { getElementById: element, addEventListener() {} }, localStorage: storage,
     navigator: { locks: { request: async (_n, _o, fn) => fn({}) } },
     window: { addEventListener: (type, fn) => events.set(type, fn), keplr: {
-      getKey: async () => ({ bech32Address: owner, pubKey }),
+      experimentalSuggestChain: async () => {}, enable: async () => {},
+      getKey: async () => ({ bech32Address: owner, pubKey, algo: 'secp256k1', ...walletKey }),
       signDirect: async (_chain, _owner, doc) => {
         calls.wallet++;
         if (switchAccount) events.get('keplr_keystorechange')();
@@ -78,6 +81,60 @@ function fixture({ registered = false, mutation, switchAccount = false, missing 
     healthy=true;rest=mockRest;getPolicy=mockPolicy;queryTx=mockQuery;checkNetwork=async()=>({});preview=async()=>true;`);
   return { run, calls, elements, store, ctx, timers };
 }
+
+test('page connects only an address bound to the returned public key and snapshots the key', async () => {
+  const f = fixture(); await f.run('connect()');
+  assert.equal(f.run('key.bech32Address'), owner);
+  assert.notEqual(f.run('key.pubKey'), pubKey);
+  assert.deepEqual(f.run('key.pubKey'), pubKey);
+  assert.equal(f.calls.wallet, 0); assert.equal(f.calls.broadcasts.length, 0);
+});
+
+test('page rejects mismatched addresses, bad checksums, malformed keys and unsupported backends on connect', async () => {
+  for (const walletKey of [
+    { bech32Address: 'dora1urh32mwj85y4xx6urqknps9zzcjhd8kvrm4254' },
+    { bech32Address: owner.slice(0, -1) + 'q' },
+    { pubKey: Uint8Array.from([2, ...Array(32).fill(255)]) },
+    { pubKey: new Uint8Array(33) }, { algo: 'ed25519' }, { isNanoLedger: true },
+  ]) {
+    const f = fixture({ walletKey });
+    await assert.rejects(f.run('connect()'));
+    assert.equal(f.run('key'), null); assert.equal(f.run('session.owner'), null);
+    assert.equal(f.calls.wallet, 0); assert.equal(f.calls.broadcasts.length, 0);
+  }
+});
+
+test('page revalidates account/public-key binding before preparing a transaction', async () => {
+  const f = fixture({ registered: true });
+  f.run("key.bech32Address = 'dora1urh32mwj85y4xx6urqknps9zzcjhd8kvrm4254'; session.change(key.bech32Address)");
+  await assert.rejects(f.run("transaction('hybrid')"), /mismatch/);
+  assert.equal(f.calls.simulations.length, 0); assert.equal(f.calls.wallet, 0); assert.equal(f.calls.broadcasts.length, 0);
+});
+
+test('page rejects unsafe and overflowing account integers before simulation or wallet signing', async () => {
+  for (const field of ['accountNumber', 'sequence']) {
+    for (const value of [9007199254740992, '18446744073709551616', '01', null]) {
+      const f = fixture({ registered: true, [field]: value });
+      await assert.rejects(f.run("transaction('hybrid')"));
+      assert.equal(f.calls.simulations.length, 0); assert.equal(f.calls.wallet, 0); assert.equal(f.calls.broadcasts.length, 0);
+    }
+  }
+});
+
+test('page normalizes safe numeric node fields before calling the wallet', async () => {
+  const f = fixture({ registered: true, accountNumber: 42, sequence: 7 });
+  await f.run("transaction('hybrid')");
+  assert.equal(f.calls.wallet, 1); assert.equal(f.calls.broadcasts.length, 1);
+});
+
+test('page preserves large exact account integers through wallet signing and verification', async () => {
+  const f = fixture({ registered: true, accountNumber: '18446744073709551615', sequence: '9007199254740993' });
+  await f.run("transaction('hybrid')");
+  assert.equal(f.calls.wallet, 1); assert.equal(f.calls.broadcasts.length, 1);
+  const raw = fields(f.calls.broadcasts[0]), auth = fields(raw[2][0]);
+  assert.equal(fields(auth[1][0])[3][0], 9007199254740993n);
+  assert(secp256k1.verify(raw[3][0], pqc.directSignDoc(raw[1][0], raw[2][0], 'vota-testnet', '18446744073709551615'), pubKey));
+});
 
 test('page registration: simulate twice, verify wallet bytes, confirm inclusion and recheck both keys', async () => {
   const f = fixture(); await f.run("transaction('register')");

@@ -6,6 +6,8 @@
   "name": "@dorafactory/pqcauth-sdk",
   "exports": "./src/index.js",
   "dependencies": {
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
     "@dorafactory/pqcauth-core": "0.1.0"
   }
 }
