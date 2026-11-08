@@ -68,6 +68,28 @@ test('transport errors and malformed responses never pass the negative test', as
   assert.equal(core.isExpectedRejection({ state: 'rejected', codespace: 'pqcauth', code: 11 }), true);
 });
 
+test('transaction results reject invalid code and inclusion-height ranges', () => {
+  for (const code of [-1, 1.5, '0', 4294967296]) {
+    assert.throws(() => core.txResult({ code, txhash: hash }));
+  }
+  for (const height of ['0', '01', '-1', '9223372036854775808', 9007199254740992, null, {}]) {
+    assert.throws(() => core.txResult({ code: 0, txhash: hash, height }, true));
+  }
+  assert.equal(core.txResult({ code: 0, txhash: hash, height: '9223372036854775807' }, true).state, 'confirmed');
+  assert.equal(core.txResult({ code: 1, txhash: hash, height: 1 }, true).state, 'failed');
+});
+
+test('invalid inclusion replies cannot clear a submitted pending transaction', async () => {
+  for (const reply of [{ code: 0, txhash: 'CD'.repeat(32), height: '1' },
+    { code: 0, txhash: hash, height: '0' }, { code: 0, txhash: hash, height: 9007199254740992 }]) {
+    let saved, broadcasts = 0;
+    await assert.rejects(core.submitOnce({ hash, raw: new Uint8Array(), meta: {}, guard() {},
+      persist: r => { saved = r; }, broadcast: async () => { broadcasts++; return { code: 0, txhash: hash }; },
+      query: async () => reply, wait: async () => {} }));
+    assert.equal(saved.txhash, hash); assert.equal(saved.state, 'pending'); assert.equal(broadcasts, 1);
+  }
+});
+
 test('confirmed execution failure and specific CheckTx rejection remain distinct', async () => {
   for (const included of [false, true]) {
     let saved = 'unset';

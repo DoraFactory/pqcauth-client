@@ -161,7 +161,14 @@ async function queryTx(hash) {
   const r = await api(`/rest/cosmos/tx/v1beta1/txs/${hash}`);
   if (r.status === 404 && r.data.code === 5) return null;
   if (!r.ok) throw new Error(`Transaction query failed (${r.status}): ${r.data.message || r.data.error}`);
-  return r.data.tx_response;
+  return txResult(r.data.tx_response, true);
+}
+function handleResult(result, owner, kind) {
+  // Use local operation metadata, not fields supplied by the RPC response.
+  if (kind === 'register' && ['failed', 'rejected'].includes(result.state)) {
+    localStorage.removeItem(localKey(owner, 'registration'));
+  }
+  showResult({ ...result, owner, kind });
 }
 function showResult(result) {
   const label = { pending: 'Pending: inclusion not confirmed', confirmed: 'Included and executed successfully', failed: 'Included, but execution failed', rejected: 'Rejected by the node; not admitted' }[result.state];
@@ -180,7 +187,8 @@ async function refresh() {
     if (tx) {
       const result = txResult(tx, true);
       if (result.txhash.toUpperCase() !== pending.txhash.toUpperCase()) throw new Error('Queried transaction hash does not match');
-      localStorage.removeItem(localKey(s.owner, 'pending')); showResult({ ...pending, ...result });
+      handleResult({ ...pending, ...result }, s.owner, pending.kind);
+      localStorage.removeItem(localKey(s.owner, 'pending'));
     }
   }
   const [acct, balance] = await Promise.all([getPolicy(s.owner), rest(`/cosmos/bank/v1beta1/balances/${s.owner}`)]);
@@ -360,7 +368,7 @@ async function transaction(kind) {
     guard: s.assert, persist: pending => pending ? localStorage.setItem(localKey(s.owner, 'pending'), json(pending)) : localStorage.removeItem(localKey(s.owner, 'pending')),
     broadcast: async bytes => (await rest('/cosmos/tx/v1beta1/txs', { tx_bytes: b64(bytes), mode: 'BROADCAST_MODE_SYNC' })).tx_response,
     query: queryTx, onUpdate: update => { s.assert(); notice(update.note); } }); s.assert();
-  showResult(result); await refresh();
+  handleResult(result, s.owner, kind); await refresh();
 }
 
 $('connect').onclick = () => run(connect);

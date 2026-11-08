@@ -1,5 +1,15 @@
 # Verification records
 
+## 2026-11-08: full validation and registration result tracking
+
+- Reran the complete `npm run check` on `7af0e11` with Node 24.14.1. All 43 tests, 7 Go-vector checks, both builds, language checks, and artifact/loopback HTTP checks passed. This closes the local environment limitations recorded on November 6. The pushed commit also passed [GitHub Actions](https://github.com/DoraFactory/pqcauth-client/actions/runs/42472180288).
+- Fixed stale registration tracking after explicit CheckTx rejection or confirmed execution failure. Backups and unlocked keys are not deleted. Successful registrations still verify both on-chain key fingerprints.
+- Query success without a valid transaction result is now an error, not an implicit not-found response. Result codes and inclusion heights enforce protobuf-compatible ranges and exact integer representation. Local operation metadata takes precedence over unrelated RPC fields when processing page results.
+- Added regressions for reload-time reconciliation, late success/failure, query errors, absent results, invalid heights, wrong hashes, account switches, and retention of backups. Unknown outcomes remain pending and never cause automatic signing or rebroadcast.
+- The updated complete `npm run check` passed **50 tests**, **7 Go-vector checks**, both application builds, language checks, and artifact/loopback HTTP checks. Dependencies and chain signing formats are unchanged.
+
+Page-flow tests execute actual page handlers with synthetic keys and mocked wallets/nodes. They do not establish real Keplr, live testnet, or production security acceptance. No user keys or public-chain transactions were used.
+
 ## 2026-11-06: integer and wallet-binding hardening
 
 - Added uint64 range/type checks and uint32 signer-index bounds before encoding or signing. Both applications normalize validated account numbers and sequences to decimal strings before wallet handoff.

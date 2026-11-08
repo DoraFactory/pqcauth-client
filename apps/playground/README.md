@@ -14,6 +14,8 @@ Transfers send 0.001 test DORA to the same account and still incur on-chain fees
 
 Only an explicit `pqcauth / 11` result counts as the expected rejection. Broadcast timeouts preserve a pending record; refresh queries rather than automatically resending.
 
+After a reload, reconnect the same account and refresh to query the stored transaction hash. An explicit registration rejection or confirmed execution failure clears registration tracking, not key backups. A confirmed successful registration still requires both on-chain keys to match before tracking is cleared. Missing results, RPC errors, invalid inclusion heights, and mismatched hashes never authorize automatic resubmission or deletion of pending records. A transaction not found by an indexer is not proof that it failed; investigate the hash and chain state before any manual retry.
+
 The page connects only to the pinned v1.1.0 long-term testnet and checks chain ID, network ID, node commit, and block freshness. After a chain upgrade, verify protocol compatibility and update configuration instead of removing the checks.
 
 `client-core.js` is a compatibility re-export; implementations live in shared packages. Builds bundle workspace imports into `dist/`. The local server serves only allowlisted built assets and a fixed REST proxy. Old Python helpers and other experiments were not migrated.

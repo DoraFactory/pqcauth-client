@@ -8,4 +8,6 @@ Current exports: `Session`, `assertWalletBinding`, `decodeAddress`, `assertSigne
 
 `assertSigned` checks the Direct document, public key, and signature format; **it does not verify signatures cryptographically**. Callers must perform verification. `submitOnce` takes injected broadcast/query/persistence callbacks; it does not select an RPC or manage private keys. `isMissingPolicy` currently matches the exact error response from the v1.1.0 target.
 
+`txResult` requires a uint32 result code, a 32-byte hexadecimal transaction hash, and (for inclusion) an exact positive int64 height. Unsafe Number heights are rejected; use decimal strings for large heights. These are response-shape checks, not a light-client proof. Applications must also compare the returned hash with the locally computed hash. `submitOnce` performs that comparison before clearing pending state; RPC errors and invalid inclusion replies must not be interpreted as successful execution.
+
 Future work includes a typed chain client, fee construction, a PQC provider, and Keplr coordination. Do not move web-page key-unlocking logic into this package.

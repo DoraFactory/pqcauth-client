@@ -1,5 +1,6 @@
 // Experimental transaction safety helpers; not a complete CosmJS signer adapter.
 import { bytesEqual, unb64 } from '@dorafactory/pqcauth-core/bytes';
+import { uint64 } from '@dorafactory/pqcauth-core/protocol';
 export { decodeAddress, assertWalletBinding } from './wallet.js';
 
 export class Session {
@@ -28,9 +29,12 @@ export function assertSigned(expected, response, publicKey) {
 }
 
 export function txResult(response, included = false) {
-  if (!response || !Number.isSafeInteger(response.code) || response.code < 0 ||
-      !/^[0-9a-f]{64}$/i.test(response.txhash || '')) throw new Error('The node did not return a valid transaction result');
-  if (included && !/^[1-9][0-9]*$/.test(String(response.height))) throw new Error('The transaction has no valid inclusion height yet');
+  if (!response || !Number.isSafeInteger(response.code) || response.code < 0 || response.code > 0xffffffff ||
+      typeof response.txhash !== 'string' || !/^[0-9a-f]{64}$/i.test(response.txhash)) throw new Error('The node did not return a valid transaction result');
+  if (included) {
+    const height = uint64(response.height, 'inclusion height');
+    if (height === 0n || height > 0x7fffffffffffffffn) throw new Error('The transaction has no valid inclusion height yet');
+  }
   return { ...response, state: included ? (response.code === 0 ? 'confirmed' : 'failed') :
     (response.code === 0 ? 'pending' : 'rejected') };
 }

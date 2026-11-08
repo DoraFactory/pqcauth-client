@@ -27,7 +27,7 @@ function fields(bytes) {
   } return result;
 }
 function fixture({ registered = false, mutation, switchAccount = false, missing = false, activationDelay = 0,
-  accountNumber = '42', sequence = '7', walletKey = {} } = {}) {
+  accountNumber = '42', sequence = '7', walletKey = {}, checkCode = 0, executionCode = 0 } = {}) {
   const elements = new Map(), store = new Map(), events = new Map(), calls = { simulations: [], broadcasts: [], wallet: 0 };
   const signKeys = ml_dsa65.keygen(signSeed), recKeys = ml_dsa65.keygen(recoverySeed);
   let latestHash, accepted = false, acceptedReads = 0, timerId = 0;
@@ -45,8 +45,8 @@ function fixture({ registered = false, mutation, switchAccount = false, missing 
     if (path.includes('/account_info/')) return { info: { account_number: accountNumber, sequence, pub_key: { '@type': '/cosmos.crypto.secp256k1.PubKey', key: core.b64(pubKey) } } };
     if (path.endsWith('/simulate')) { calls.simulations.push(core.unb64(body.tx_bytes)); return { gas_info: { gas_used: '130000' } }; }
     if (path.endsWith('/txs')) {
-      const raw = core.unb64(body.tx_bytes); calls.broadcasts.push(raw); latestHash = (await core.sha256(raw)).toUpperCase(); accepted = !missing;
-      return { tx_response: { code: 0, txhash: latestHash } };
+      const raw = core.unb64(body.tx_bytes); calls.broadcasts.push(raw); latestHash = (await core.sha256(raw)).toUpperCase(); accepted = !missing && checkCode === 0 && executionCode === 0;
+      return { tx_response: { code: checkCode, txhash: latestHash } };
     }
     if (path.includes('/balances/')) return { balances: [{ denom: 'peaka', amount: '1000000000000000000' }] };
     if (path.endsWith('/keys/2')) return { key: { public_key: core.b64(recKeys.publicKey) } };
@@ -69,13 +69,14 @@ function fixture({ registered = false, mutation, switchAccount = false, missing 
           signature: core.b64(secp256k1.sign(pqc.directSignDoc(doc.bodyBytes, doc.authInfoBytes, doc.chainId, String(doc.accountNumber)), classicSeed)) } };
       },
     } },
-    mockRest, mockPolicy: async () => acct(), mockQuery: async () => missing ? null : { code: 0, txhash: latestHash, height: '100' },
+    mockRest, mockPolicy: async () => acct(), mockQuery: async () => missing ? null : { code: executionCode, txhash: latestHash, height: '100' },
     mockKeys: { signKeys, recKeys, pubKey, owner },
     submitOnce: args => core.submitOnce({ ...args, attempts: 2, wait: async () => {} }),
   });
   vm.runInContext(handlers, ctx);
   const run = source => vm.runInContext(source, ctx);
-  run(`config = {chain_id:'vota-testnet', network_id:b64(new Uint8Array(32)), gas_price:'10000000000', explorer:'https://example.invalid'};
+  run(`globalThis.originalQueryTx = queryTx;
+    config = {chain_id:'vota-testnet', network_id:b64(new Uint8Array(32)), gas_price:'10000000000', explorer:'https://example.invalid'};
     key = {bech32Address:mockKeys.owner,pubKey:mockKeys.pubKey};session.change(key.bech32Address);
     signing=mockKeys.signKeys;recovery=mockKeys.recKeys;signingVerified=true;recoveryVerified=true;
     healthy=true;rest=mockRest;getPolicy=mockPolicy;queryTx=mockQuery;checkNetwork=async()=>({});preview=async()=>true;`);
@@ -182,6 +183,80 @@ test('actual page timeout preserves recovery key and pending transaction across 
   assert(f.store.get(core.storageKey('vota-testnet', owner, 'pending')));
   assert.equal(f.calls.broadcasts.length, 1);
   await f.run('refresh()'); assert.equal(f.calls.broadcasts.length, 1);
+});
+
+test('definitive registration rejection or execution failure clears only registration tracking', async () => {
+  for (const options of [{ checkCode: 5 }, { executionCode: 5 }]) {
+    const f = fixture(options), backupKey = core.storageKey('vota-testnet', owner);
+    f.store.set(backupKey, JSON.stringify({ public_key_sha256: 'test-backup-marker' }));
+    await f.run("transaction('register')");
+    assert.equal(f.store.get(core.storageKey('vota-testnet', owner, 'pending')), undefined);
+    assert.equal(f.store.get(core.storageKey('vota-testnet', owner, 'registration')), undefined);
+    assert.equal(f.store.get(backupKey), JSON.stringify({ public_key_sha256: 'test-backup-marker' }));
+    assert(f.run('signing')); assert(f.run('recovery'));
+    assert.match(f.elements.get('result').textContent, options.checkCode ? /rejected/ : /failed/);
+    assert.equal(f.calls.wallet, 1); assert.equal(f.calls.broadcasts.length, 1);
+    await f.run('refresh()'); assert.equal(f.calls.broadcasts.length, 1);
+  }
+});
+
+test('reloaded page resolves stored registration by hash without signing or broadcasting again', async () => {
+  for (const failed of [false, true]) {
+    const initial = fixture({ missing: true }); await initial.run("transaction('register')");
+    const pendingKey = core.storageKey('vota-testnet', owner, 'pending');
+    const registrationKey = core.storageKey('vota-testnet', owner, 'registration');
+    const resumed = fixture({ registered: !failed });
+    for (const k of [pendingKey, registrationKey]) resumed.store.set(k, initial.store.get(k));
+    resumed.run(`clearSecrets(); queryTx = async hash => ({code:${failed ? 5 : 0}, txhash:hash, height:'101', kind:'classic', owner:'untrusted-rpc-owner'})`);
+    await resumed.run('refresh()');
+    assert.equal(resumed.store.get(pendingKey), undefined);
+    assert.equal(resumed.store.get(registrationKey), undefined);
+    const result = JSON.parse(resumed.elements.get('result').textContent);
+    assert.equal(result.kind, 'register'); assert.equal(result.owner, owner);
+    assert.equal(result.state, failed ? 'failed' : 'confirmed');
+    assert.equal(resumed.calls.wallet, 0); assert.equal(resumed.calls.broadcasts.length, 0);
+    if (!failed) assert.match(resumed.elements.get('notice').textContent, /both on-chain keys/);
+  }
+});
+
+test('unresolved or invalid refresh results retain pending registration and never resend', async () => {
+  const initial = fixture({ missing: true }); await initial.run("transaction('register')");
+  const pendingKey = core.storageKey('vota-testnet', owner, 'pending');
+  const registrationKey = core.storageKey('vota-testnet', owner, 'registration');
+  for (const query of [
+    'async () => null', 'async () => { throw new Error("RPC unavailable") }',
+    'async hash => ({code:0, txhash:hash, height:"0"})',
+    'async hash => ({code:0, txhash:hash, height:9007199254740992})',
+    'async () => ({code:0, txhash:"AB".repeat(32), height:"101"})',
+  ]) {
+    const resumed = fixture();
+    for (const k of [pendingKey, registrationKey]) resumed.store.set(k, initial.store.get(k));
+    resumed.run(`clearSecrets(); queryTx = ${query}`);
+    if (query === 'async () => null') await resumed.run('refresh()');
+    else await assert.rejects(resumed.run('refresh()'));
+    assert.equal(resumed.store.get(pendingKey), initial.store.get(pendingKey));
+    assert.equal(resumed.store.get(registrationKey), initial.store.get(registrationKey));
+    assert.equal(resumed.calls.wallet, 0); assert.equal(resumed.calls.broadcasts.length, 0);
+  }
+});
+
+test('query adapter distinguishes not-found from a malformed success response', async () => {
+  const f = fixture();
+  f.run('api = async () => ({status:404, ok:false, data:{code:5}})');
+  assert.equal(await f.run('originalQueryTx("AB".repeat(32))'), null);
+  f.run('api = async () => ({status:200, ok:true, data:{}})');
+  await assert.rejects(f.run('originalQueryTx("AB".repeat(32))'), /valid transaction result/);
+});
+
+test('account changes during reconciliation cannot clear the previous account tracking', async () => {
+  const f = fixture({ missing: true }); await f.run("transaction('register')");
+  const pendingKey = core.storageKey('vota-testnet', owner, 'pending');
+  const registrationKey = core.storageKey('vota-testnet', owner, 'registration');
+  const pending = f.store.get(pendingKey), registration = f.store.get(registrationKey);
+  f.run('queryTx = async hash => { lock(true); return {code:5, txhash:hash, height:"101"} }');
+  await assert.rejects(f.run('refresh()'), /cancelled/);
+  assert.equal(f.store.get(pendingKey), pending); assert.equal(f.store.get(registrationKey), registration);
+  assert.equal(f.calls.wallet, 1); assert.equal(f.calls.broadcasts.length, 1);
 });
 
 test('registration at H automatically refreshes at H+1 and enables transfer after both keys match', async () => {
