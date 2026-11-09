@@ -10,6 +10,7 @@ import * as pqc from '@dorafactory/pqcauth-core/protocol';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import Long from 'long';
+import { keyStage } from '../view-state.js';
 
 // Address derived from classicSeed, not a live wallet address.
 const owner = 'dora1rnl0x4c644dlzct5a8fej29drft3va5njyvp52';
@@ -57,7 +58,8 @@ function fixture({ registered = false, mutation, switchAccount = false, missing 
     throw new Error('Unexpected mock endpoint: ' + path);
   };
   const ctx = vm.createContext({ ...core, pqc, ml_dsa65, secp256k1, Long, Uint8Array, TextEncoder, TextDecoder,
-    crypto: webcrypto, btoa, atob, console,
+    crypto: webcrypto, btoa, atob, console, keyStage,
+    uiText: (id, source) => { element(id).textContent = source; },
     setTimeout: (fn, ms) => { const id = ++timerId; timers.set(id, { fn, ms }); return id; },
     clearTimeout: id => timers.delete(id),
     document: { getElementById: element, addEventListener() {} }, localStorage: storage,
@@ -85,7 +87,7 @@ function fixture({ registered = false, mutation, switchAccount = false, missing 
     signing=mockKeys.signKeys;recovery=mockKeys.recKeys;signingVerified=true;recoveryVerified=true;
     globalThis.originalExpirySnapshot = expirySnapshot;
     expirySnapshot=async (_owner,height)=>({height, info:{account_number:mockChain.stateAccountNumber,sequence:mockChain.stateSequence},policy:await mockPolicy()});
-    healthy=true;rest=mockRest;getPolicy=mockPolicy;queryTx=mockQuery;enforcementMode=mockChain.mode;checkNetwork=async()=>({effective_enforcement_mode:mockChain.mode,height:mockChain.height});preview=async()=>true;`);
+    accountChecked=true;healthy=true;rest=mockRest;getPolicy=mockPolicy;queryTx=mockQuery;enforcementMode=mockChain.mode;checkNetwork=async()=>({effective_enforcement_mode:mockChain.mode,height:mockChain.height});preview=async()=>true;`);
   return { run, calls, elements, store, ctx, timers, chain };
 }
 
@@ -288,8 +290,9 @@ test('active protection with locked signing key explains how to unlock without r
   const f = fixture({ registered: true }); await f.run('refresh()'); f.run('lock()');
   assert.equal(f.elements.get('hybrid').disabled, true);
   assert.equal(f.elements.get('classic').disabled, false);
-  assert.match(f.elements.get('transfer-status').textContent, /Unlock saved signing key/);
-  assert.match(f.elements.get('transfer-status').textContent, /no need to register again/);
+  assert.match(f.elements.get('transfer-status').textContent, /Unlock your signing key/);
+  assert.equal(f.elements.get('registration-card').hidden, true);
+  assert.equal(f.elements.get('generate').hidden, true);
 });
 
 test('account switch cancels a scheduled H+1 refresh', async () => {
@@ -611,4 +614,72 @@ test('reloaded expired registration reconciles without keys or another wallet re
   assert(resumed.store.get(backupKey));
   assert.equal(JSON.parse(resumed.store.get(core.storageKey('vota-testnet', owner, 'last-expired'))).state, 'expired');
   assert.equal(resumed.calls.wallet, 0); assert.equal(resumed.calls.broadcasts.length, 0);
+});
+
+test('adaptive page hides key setup until connected, then shows only the detected next action', async () => {
+  const f = fixture();
+  f.run('clearSecrets(); key = null; render()');
+  assert.equal(f.elements.get('welcome').hidden, false); assert.equal(f.elements.get('vault').hidden, true);
+  await f.run('connect()');
+  assert.equal(f.elements.get('generate').hidden, false); assert.equal(f.elements.get('unlock').hidden, true);
+  assert.equal(f.elements.get('backup-flow').hidden, true); assert.equal(f.elements.get('registration-card').hidden, true);
+  f.run('signing = mockKeys.signKeys; recovery = mockKeys.recKeys; render()');
+  assert.equal(f.elements.get('download-sign').hidden, false); assert.equal(f.elements.get('sign-choose').hidden, true);
+  assert.equal(f.elements.get('recovery-backup').hidden, true);
+  f.run('signDownloaded = true; render()');
+  assert.equal(f.elements.get('sign-choose').hidden, false); assert.equal(f.elements.get('register').disabled, true);
+  assert.equal(f.run('signingVerified'), false, 'Requesting a download never verifies a backup');
+  f.run('signingVerified = true; render()');
+  assert.equal(f.elements.get('sign-backup').hidden, true); assert.equal(f.elements.get('recovery-backup').hidden, false);
+  assert.equal(f.elements.get('register').disabled, true);
+  f.run('recoveryVerified = true; render()');
+  assert.equal(f.elements.get('registration-card').hidden, false); assert.equal(f.elements.get('register').disabled, false);
+});
+
+test('registered account with matching saved key only needs unlock; lock/account changes reset the view', async () => {
+  const f = fixture({ registered: true });
+  await f.run("(async () => { localStorage.setItem(localKey(mockKeys.owner), JSON.stringify({public_key_sha256:await sha256(mockKeys.signKeys.publicKey)})); clearSecrets(); await refresh(); })()");
+  assert.equal(f.elements.get('generate').hidden, true); assert.equal(f.elements.get('unlock').hidden, false);
+  assert.equal(f.elements.get('backup-flow').hidden, true); assert.equal(f.elements.get('registration-card').hidden, true);
+  f.run('signing = mockKeys.signKeys; render()');
+  assert.equal(f.elements.get('password-panel').hidden, true); assert.equal(f.elements.get('hybrid').disabled, false);
+  f.run('lock(true)');
+  assert.equal(f.elements.get('vault').hidden, true); assert.equal(f.elements.get('tests-card').hidden, true);
+  assert.equal(f.elements.get('balance').textContent, '— DORA');
+});
+
+test('wrong saved key and delayed activation never offer generation or imply readiness', async () => {
+  const f = fixture({ registered: true });
+  f.run("localStorage.setItem(localKey(mockKeys.owner), JSON.stringify({public_key_sha256:'different'})); clearSecrets()");
+  await f.run('refresh()');
+  assert.equal(f.elements.get('vault-title').textContent, 'This browser has a different key');
+  assert.equal(f.elements.get('generate').hidden, true); assert.equal(f.elements.get('unlock').hidden, true);
+  f.run("policy.active_signing_key = null; policy.policy.pending_effective_height = '101'; render()");
+  assert.equal(f.elements.get('vault-title').textContent, 'Waiting for activation');
+  assert.equal(f.elements.get('generate').hidden, true); assert.equal(f.elements.get('registration-card').hidden, true);
+});
+
+test('failed account detection hides setup and a successful retry restores the correct view', async () => {
+  const f = fixture(); f.run("clearSecrets(); getPolicy = async () => { throw new Error('unreachable'); }");
+  await f.run('run(refresh)');
+  assert.equal(f.elements.get('vault-title').textContent, 'Checking your account');
+  assert.equal(f.elements.get('generate').hidden, true); assert.equal(f.elements.get('refresh').disabled, false);
+  f.run('getPolicy = mockPolicy'); await f.run('run(refresh)');
+  assert.equal(f.elements.get('generate').hidden, false);
+});
+
+test('real encrypted backups must decrypt and match before sequential setup permits registration', async () => {
+  const f = fixture(); f.run("clearSecrets(); $('password').value = 'synthetic-ui-password'");
+  await f.run('generate()'); f.run('render()');
+  assert.equal(f.elements.get('register').disabled, true);
+  f.run("globalThis.testBackup = JSON.parse(localStorage.getItem(localKey(key.bech32Address))); $('password').value = 'incorrect-password'");
+  await assert.rejects(f.run("loadKey(testBackup, 'signing', true)"), /Wrong backup password/);
+  assert.equal(f.run('signingVerified'), false);
+  f.run("$('password').value = 'synthetic-ui-password'");
+  await f.run("loadKey(testBackup, 'signing', true)"); f.run('render()');
+  assert.equal(f.elements.get('sign-backup').hidden, true); assert.equal(f.elements.get('recovery-backup').hidden, false);
+  assert.equal(f.elements.get('register').disabled, true);
+  await f.run("loadKey(recoveryRecord, 'recovery', true)"); f.run('render()');
+  assert.equal(f.elements.get('registration-card').hidden, false); assert.equal(f.elements.get('register').disabled, false);
+  assert.equal(f.calls.wallet, 0); assert.equal(f.calls.broadcasts.length, 0);
 });

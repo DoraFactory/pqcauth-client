@@ -39,6 +39,8 @@ npm start
 
 Open **http://127.0.0.1:8787/**. If an older prototype occupies port 8787, stop that service first or use `PQC_TEST_PORT=8788 npm start`. Browser storage is isolated by port; migrate through encrypted backups rather than deleting the old vault. Do not use the `localhost` alias.
 
+The playground uses the Dora Factory visual style and offers persistent English / Simplified Chinese switching. Account and local-key detection reveal the appropriate next step; downloading a backup never replaces re-import verification. The extension UI is unchanged.
+
 See the [playground instructions](apps/playground/README.md). Never enter a Keplr mnemonic or use mainnet keys.
 
 ### Chrome extension

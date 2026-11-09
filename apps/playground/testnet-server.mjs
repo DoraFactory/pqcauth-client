@@ -15,6 +15,7 @@ export const CONFIG = Object.freeze({ chain_id: 'vota-testnet', chain_name: 'Dor
   denom: 'peaka', gas_price: '10000000000', explorer: 'https://vota-testnet-explorer.dorafactory.org/doravotatestnet' });
 const assets = new Map([['/', 'browser.html'], ['/browser.html', 'browser.html'], ['/browser-app.js', 'browser-app.js'],
   ['/pqc-bundle.js', 'pqc-bundle.js'], ['/browser.css', 'browser.css']]);
+for (const name of ['dora-factory-wordmark.png', 'plex-regular.ttf', 'plex-semibold.ttf', 'space-semibold.ttf']) assets.set('/assets/' + name, 'assets/' + name);
 const readRoutes = [ /^\/cosmos\/base\/tendermint\/v1beta1\/(node_info|blocks\/latest)$/,
   /^\/doravota\/pqcauth\/v1\/params$/,
   /^\/doravota\/pqcauth\/v1\/accounts\/dora1[0-9a-z]{38}(\/keys\/[0-9]+)?$/,
@@ -26,7 +27,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
       ...(stateHeight && /^[1-9][0-9]{0,18}$/.test(stateHeight) ? { 'X-Cosmos-Block-Height': stateHeight } : {}),
       'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin',
-      'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'" });
+      'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'" });
     res.end(typeof data === 'string' || Buffer.isBuffer(data) ? data : JSON.stringify(data));
   };
   try {
@@ -38,7 +39,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && assets.has(req.url)) {
       const name = assets.get(req.url);
       return send(200, await readFile(path.join(root, name)), name.endsWith('.js') ? 'text/javascript' :
-        name.endsWith('.css') ? 'text/css' : 'text/html; charset=utf-8');
+        name.endsWith('.css') ? 'text/css' : name.endsWith('.png') ? 'image/png' : name.endsWith('.ttf') ? 'font/ttf' : 'text/html; charset=utf-8');
     }
     if (req.method === 'GET' && req.url === '/api/config') return send(200, { ...CONFIG, token });
     const upstreamPath = req.url.startsWith('/rest/') ? req.url.slice(5) : '';

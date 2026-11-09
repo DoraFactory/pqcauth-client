@@ -96,3 +96,15 @@ User screenshots, full addresses/diagnostic exports, and personal files were not
 - Hardware wallets, multisig, multiple signers, mobile, Firefox, and a production security audit.
 
 Historical web-prototype chain results are not automatically acceptance evidence for the new repository, SDK, or extension. The migration did not broadcast transactions, modify on-chain accounts, or read user key backups.
+
+## 2026-11-09: adaptive bilingual playground (validation plan)
+
+- Verify disconnected, new account, saved-key unlock, backup restore, sequential backup verification, registered account, pending activation and key mismatch presentation.
+- Verify English/Chinese switching preserves transaction values and current inputs, with complete static-label translations.
+- Run the complete existing safety/protocol suite, packaged asset/proxy checks, and inspect both languages in a real browser without connecting a user wallet.
+- Preserve protocol bytes, backup formats, storage bindings and the registration requirement to re-import both backups. Download requests alone do not prove a saved backup.
+- Real Keplr signing and on-chain acceptance remain separate; this UI task will not operate user keys or submit transactions.
+
+First local UI check: 77/78 tests passed. One existing assertion still expected the old unlock-button wording. Updated it to assert the new instruction and that registration/generation stay hidden; safety behavior was unchanged. The corrected full rerun passed 78/78 tests. After adding account-query failure and actual encrypted-backup setup coverage, the final full check passed **80/80 tests** (5 protocol, 10 extension, 64 playground, 1 CLI), **7 Go-vector checks**, both builds, language checks and packaged-asset/proxy checks on Node 24.14.0.
+
+Browser verification: inspected the rebuilt page at `http://127.0.0.1:8787/` in both languages, switched back and forth, and confirmed Chinese persisted after reload. The live network status reported `vota-testnet`, `v1.1.0`, block `15796017`; no browser console errors or warnings were observed. The screenshot covers the disconnected desktop page; conditional connected states are covered by synthetic page-handler tests, not a real wallet session. Local font/wordmark assets returned the expected MIME types under the same-origin CSP. Fixed low-contrast language-button hover styling during visual review. No user keys were read, no wallet was connected, and no transaction was broadcast.

@@ -23,6 +23,13 @@ for (const file of files) {
   try { text = decoder.decode(bytes); }
   catch { continue; } // Non-UTF-8 binary assets are not authoring text.
   checked++;
+  if (file === 'apps/playground/locales/zh-CN.json') {
+    const catalog = JSON.parse(text);
+    for (const [source, target] of Object.entries(catalog)) {
+      if (nonEnglishMarker.test(source) || typeof target !== 'string' || !target) violations.push(`${file}: invalid translation entry`);
+    }
+    continue;
+  }
   if (nonEnglishMarker.test(file)) violations.push(`${file}: non-English filename`);
   text.split('\n').forEach((line, index) => {
     if (nonEnglishMarker.test(line)) violations.push(`${file}:${index + 1}`);
@@ -32,5 +39,5 @@ if (violations.length) {
   console.error('Use English for repository content. Review these locations:\n' + violations.join('\n'));
   process.exitCode = 1;
 } else {
-  console.log(`PASS repository language check (${checked} UTF-8 text files; no Han characters or CJK punctuation)`);
+  console.log(`PASS repository language check (${checked} UTF-8 text files; English source with explicit locale catalog exception)`);
 }

@@ -51,3 +51,17 @@ The password is entered without echo in an interactive terminal. The tool does n
 ## Limitations
 
 Only the current test flow is supported. There is no complete rotation/recovery UI, general transfer interface, hardware-wallet support, multisig support, or production distribution. Both keys initially share the web-page context; storing the recovery backup offline later does not protect against a compromised page during generation. Read the root SECURITY.md.
+
+## Adaptive setup and languages
+
+Choose EN or Simplified Chinese in the header. The choice is remembered locally and updates labels, status messages, and transaction confirmations without changing signing bytes or backup files. Original technical receipts and unknown wallet/node errors remain verbatim.
+
+The account view checks chain state and the current account's encrypted local key before choosing a step:
+
+- No registration or saved key: create keys, download and re-import the signing backup, then the recovery backup. Registration appears only after both verifications pass.
+- Saved key: unlock with its backup password. Registered accounts do not load recovery keys for daily signing.
+- Registered account with no local key: import the matching signing backup.
+- Wrong local key: explain the mismatch and offer export; never silently overwrite it.
+- Pending activation or failed account query: show the waiting/retry state instead of offering new keys.
+
+A browser download request cannot prove the user saved a usable file. Verification still requires selecting the downloaded file and successfully decrypting it with a matching public-key fingerprint. A retry download remains available.

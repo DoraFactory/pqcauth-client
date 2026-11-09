@@ -1,3 +1,5 @@
+import { keyStage } from './view-state.js';
+import { uiText, setupLanguage } from './i18n.js';
 import { ml_dsa65, Long, pqc, secp256k1 } from './pqc-bundle.js';
 import { Session, b64, unb64, bytesEqual, sha256, storageKey, sealSeed, openSeed, saveNewSeed,
   assertSigned, assertWalletBinding, txResult, isExpectedRejection, isMissingPolicy, parseDora, formatDora, submitOnce, transactionTimeout, assessExpiredTransaction } from './client-core.js';
@@ -8,11 +10,13 @@ let config, key, signing, recovery, recoveryRecord, signingVerified = false, rec
 let busy = false, healthy = false, policy = null, idleTimer, dismissPreview;
 let statusTimer, statusPollAttempts = 0;
 let enforcementMode;
+let accountChecked = false;
+let importing = false, signDownloaded = false, recoveryDownloaded = false, chainFingerprint = null, hasReceipt = false;
 const json = value => JSON.stringify(value, null, 2);
 const log = (message, detail) => {
   $('log').textContent = `[${new Date().toLocaleTimeString()}] ${message}\n${detail ? json(detail) + '\n' : ''}\n` + $('log').textContent.slice(0, 16000);
 };
-const notice = message => { $('notice').textContent = message; };
+const notice = message => { uiText('notice', message); };
 const localKey = (owner, kind) => storageKey(config.chain_id, owner, kind);
 const binding = (owner, role) => ({ chain_id: config.chain_id, network_id: config.network_id, owner, role });
 const pendingFor = owner => JSON.parse(localStorage.getItem(localKey(owner, 'pending')) || 'null');
@@ -22,13 +26,14 @@ const changePending = owner => localStorage.getItem(localKey(owner, 'disable')) 
 function clearSecrets() {
   signing?.secretKey.fill(0); recovery?.secretKey.fill(0);
   signing = recovery = recoveryRecord = null; signingVerified = recoveryVerified = false;
+  importing = signDownloaded = recoveryDownloaded = false;
   $('password').value = ''; $('sign-file').value = ''; $('recovery-file').value = '';
 }
 function lock(disconnect = false) {
   clearTimeout(statusTimer);
   clearSecrets(); session.change(disconnect ? null : key?.bech32Address);
   dismissPreview?.(false);
-  if (disconnect) { key = null; policy = null; $('address').textContent = 'Not connected'; $('account').textContent = 'Reconnect Keplr'; }
+  if (disconnect) { key = null; policy = null; chainFingerprint = null; hasReceipt = false; accountChecked = false; uiText('address', 'Not connected'); uiText('balance', '— DORA'); $('account').textContent = 'Reconnect Keplr'; }
   notice(disconnect ? 'Keplr account changed. Reconnect; in-progress signing will not proceed to broadcast.' : 'Keys locked. In-progress signing cancelled; refresh to query already broadcast transactions.');
   render();
 }
@@ -71,7 +76,7 @@ async function checkNetwork() {
   }
   if (params.effective_emergency_mode !== 'EMERGENCY_MODE_NORMAL') throw new Error('PQCAuth is in emergency mode; transactions on this page are paused');
   enforcementMode = params.effective_enforcement_mode;
-  $('network').textContent = `${config.chain_id} · ${node.application_version.version} · Block ${header.height}`;
+  uiText('network', `${config.chain_id} · ${node.application_version.version} · Block ${header.height}`);
   const height = pqc.uint64(header.height, 'block height');
   if (height === 0n || height > 0x7fffffffffffffffn) throw new Error('Invalid block height');
   return { ...params, height: height.toString() };
@@ -108,23 +113,84 @@ function render() {
   else if (!policy.active_signing_key) reason = `Registration recorded; waiting for protection to activate${policy.policy.pending_effective_height !== '0' ? ` (target block ${policy.policy.pending_effective_height})` : ''}.${retryHint}`;
   else if (localStorage.getItem(localKey(key.bech32Address, 'registration'))) reason = `Protection is active; both on-chain keys still need to be checked. ${retryHint}`;
   else if (!policy.policy.self_enforced) reason = 'Self-enforced protection is disabled; these two protection tests are unavailable.';
-  else if (!signing) reason = 'Protection is active. Before hybrid signing, enter the backup password in step 02 and click Unlock saved signing key; no need to register again or load the recovery key.';
+  else if (!signing) reason = 'Protection is active. Unlock your signing key above to make a hybrid transfer.';
   else if (b64(signing.publicKey) !== policy.active_signing_key.public_key) {
     reason = 'The unlocked signing key does not match the on-chain key. Lock it and import the correct backup.'; $('hybrid').disabled = true;
   } else reason = 'Protection is active and the signing key is unlocked; ready to test hybrid transfers.';
-  $('transfer-status').textContent = reason;
-  $('protection-status').textContent = !connected ? 'Connect Keplr first.' : !policy ? 'This account is not registered.' :
+  uiText('transfer-status', reason);
+  uiText('protection-status', !connected ? 'Connect Keplr first.' : !policy ? 'This account is not registered.' :
     closing ? `Protection change included; checking activation on-chain. ${retryHint}` :
     pendingPolicy(policy) ? `Account changes are pending (target block ${policy.policy.pending_effective_height}). Wait and refresh.` :
     !policy.policy.self_enforced ? (!signing ? 'Account self-protection is disabled. Unlock the existing signing key to re-enable it; registration and keys are retained.' :
       b64(signing.publicKey) !== policy.active_signing_key?.public_key ? 'The signing key does not match the chain; import the correct backup.' :
       'Ready to re-enable protection with the existing keys. Requires PQC + Keplr signatures; fees only, no transfer.') :
     enforcementMode !== 'ENFORCEMENT_MODE_OPTIONAL' ? 'This network is not in optional protection mode; disabling is unavailable on this page.' :
-    !signing ? 'Protection is enabled. Unlock the signing key in step 02 before disabling protection.' :
+    !signing ? 'Protection is enabled. Unlock your signing key above before disabling protection.' :
     b64(signing.publicKey) !== policy.active_signing_key?.public_key ? 'The signing key does not match the chain; import the correct backup.' :
-    'Ready to request disabling. Requires PQC + Keplr signatures; fees only, no transfer.';
+    'Ready to request disabling. Requires PQC + Keplr signatures; fees only, no transfer.');
   $('backup-status').textContent = `Signing key: ${signing ? 'unlocked' : 'locked'} / ${signingVerified ? 'backup re-imported and verified' : 'backup not verified'}; Recovery key: ${recovery ? 'in memory' : 'not loaded'} / ${recoveryVerified ? 'backup re-imported and verified' : 'backup not verified'}`;
-  $('pending').textContent = pending ? `Pending transaction: ${pendingRecord.txhash}. ${pendingRecord.timeoutHeight ? `Valid through block ${pendingRecord.timeoutHeight}. After expiry, refresh to check the receipt and account sequence.` : 'No recorded validity limit; manual investigation may be needed.'} Do not resend. ${retryHint}` : '';
+  uiText('pending', pending ? `Pending transaction: ${pendingRecord.txhash}. ${pendingRecord.timeoutHeight ? `Valid through block ${pendingRecord.timeoutHeight}. After expiry, refresh to check the receipt and account sequence.` : 'No recorded validity limit; manual investigation may be needed.'} Do not resend. ${retryHint}` : '');
+  renderView({ connected, hasKey, pending });
+}
+function renderView({ connected, hasKey, pending }) {
+  const saved = hasKey ? JSON.parse(localStorage.getItem(localKey(key.bech32Address))) : null;
+  const matches = chainFingerprint && saved ? chainFingerprint === saved.public_key_sha256 :
+    signing && policy?.active_signing_key ? b64(signing.publicKey) === policy.active_signing_key.public_key : null;
+  const stage = keyStage({ connected, checked: accountChecked, stored: hasKey, registered: !!policy, signing: !!signing,
+    signingVerified, recoveryVerified, importing, matches, awaitingActivation: !!policy && !policy.active_signing_key });
+  const show = (id, visible) => { $(id).hidden = !visible; };
+  show('welcome', !connected); show('vault', connected);
+  show('connect', !connected); show('refresh', connected); show('lock', connected && !!(signing || recovery));
+  show('registration-card', stage === 'register');
+  show('tests-card', connected && accountChecked && !!policy?.policy.self_enforced);
+  show('management-card', connected && accountChecked && !!policy?.active_signing_key);
+  show('enable-protection', policy?.policy.self_enforced === false);
+  show('disable-protection', policy?.policy.self_enforced === true);
+  show('receipt-card', connected && (pending || hasReceipt));
+  const titles = { checking: 'Checking your account', waiting: 'Waiting for activation', create: 'Create your PQC keys', unlock: 'Welcome back. Unlock your key.',
+    restore: 'Restore your signing key', 'backup-sign': 'Save your signing backup',
+    'backup-recovery': 'Save your recovery backup', register: 'Your backups are verified',
+    ready: 'Your signing key is ready', mismatch: 'This browser has a different key' };
+  const hints = { checking: 'Account status is not confirmed. Refresh to retry; key setup stays paused until the chain responds.', waiting: 'Registration is recorded. Wait for activation and refresh; do not generate or register new keys.', create: 'Create an independent signing key and recovery key. We will guide you through saving and verifying each backup.',
+    unlock: 'An encrypted signing key was found for this account in this browser. Enter its backup password to unlock it.',
+    restore: 'Select the encrypted signing backup for this account and enter its password. Your Keplr mnemonic is never needed.',
+    'backup-sign': 'First save the signing backup. Then select the downloaded file so we can verify that it decrypts to the same key.',
+    'backup-recovery': 'Signing backup verified. Keep the recovery backup separately offline; it can replace your signing key later.',
+    register: 'Both encrypted files were re-imported and verified. You can now review registration.',
+    ready: 'The unlocked key matches your registered account. Your recovery key is not needed for daily signing.',
+    mismatch: 'The saved key does not match the active on-chain key. Export it before making changes. Use a separate browser profile to import the current backup; this page will not overwrite your saved key.' };
+  uiText('vault-title', titles[stage] || 'Connect to get started');
+  uiText('vault-hint', hints[stage] || 'Connect Keplr first.');
+  uiText('vault-badge', pending ? 'TRANSACTION PENDING' : stage === 'ready' ? 'UNLOCKED' : stage === 'unlock' ? 'LOCKED' : 'NEXT STEP');
+  uiText('account-state', !connected ? 'Connect to get started' : !accountChecked ? 'Checking your account' : pendingPolicy(policy) ? 'Activation pending' :
+    !policy ? 'Not protected yet' : policy.policy.self_enforced ? 'PQC protection enabled' : 'PQC protection disabled');
+  show('password-panel', ['create', 'unlock', 'restore', 'backup-sign', 'backup-recovery'].includes(stage));
+  uiText('password-label', stage === 'create' ? 'Create a backup password' : 'Backup password');
+  uiText('password-hint', stage === 'create' ? 'Use at least 12 characters. Keep this password separately from your backup files.' :
+    'This password encrypts your PQC backup. It is not your Keplr password.');
+  show('generate', stage === 'create'); show('unlock', stage === 'unlock');
+  show('import-toggle', ['create', 'unlock'].includes(stage)); show('import-cancel', importing);
+  show('backup-flow', ['restore', 'backup-sign', 'backup-recovery'].includes(stage));
+  show('backup-progress', stage !== 'restore');
+  uiText('backup-progress', stage === 'backup-recovery' ? 'Backup 2 of 2' : 'Backup 1 of 2');
+  show('retry-sign', stage === 'backup-sign' && signDownloaded);
+  show('retry-recovery', stage === 'backup-recovery' && recoveryDownloaded && !!recoveryRecord);
+  show('sign-backup', ['restore', 'backup-sign'].includes(stage));
+  show('download-sign', stage === 'backup-sign' && !signDownloaded);
+  show('sign-choose', stage === 'restore' || (stage === 'backup-sign' && signDownloaded));
+  uiText('sign-backup-hint', stage === 'restore' ? 'The file must belong to this network, account and signing role.' : signDownloaded ?
+    'Download requested. Now select the file you saved to verify it. A download alone does not confirm a usable backup.' :
+    'Your signing key is encrypted in this browser. Save an external copy before continuing.');
+  show('recovery-backup', stage === 'backup-recovery');
+  show('download-recovery', stage === 'backup-recovery' && !!recoveryRecord && !recoveryDownloaded);
+  show('recovery-choose', stage === 'backup-recovery' && (recoveryDownloaded || !recoveryRecord));
+  uiText('recovery-backup-hint', recoveryDownloaded || !recoveryRecord ? 'Select your saved recovery backup to decrypt and verify it.' :
+    'The recovery key is only in page memory. Download it now and keep it separately offline.');
+  show('backup-tools', hasKey && ['ready', 'register', 'mismatch', 'backup-sign', 'backup-recovery'].includes(stage));
+  show('restore-saved', stage !== 'mismatch');
+  for (const id of ['browse-sign', 'browse-recovery', 'import-toggle', 'import-cancel', 'restore-saved']) $(id).disabled = busy || pending;
+  $('download-saved').disabled = $('retry-sign').disabled = busy || !hasKey;
+  $('retry-recovery').disabled = busy || !recoveryRecord;
 }
 function scheduleStatusRefresh() {
   clearTimeout(statusTimer);
@@ -165,7 +231,7 @@ function chainConfig() {
 }
 async function connect() {
   if (!window.keplr) throw new Error('Keplr not found; open this page in Chrome with Keplr installed');
-  clearSecrets(); key = null; policy = null; session.change();
+  clearSecrets(); key = null; policy = null; chainFingerprint = null; hasReceipt = false; accountChecked = false; session.change();
   const revision = session.revision;
   await checkNetwork();
   await window.keplr.experimentalSuggestChain(chainConfig());
@@ -176,7 +242,7 @@ async function connect() {
       !/^dora1[0-9a-z]{38}$/.test(selected.bech32Address)) throw new Error('This page supports only Keplr software secp256k1 single-signer accounts');
   assertWalletBinding(selected.bech32Address, selected.pubKey);
   key = { ...selected, pubKey: new Uint8Array(selected.pubKey) }; session.change(key.bech32Address);
-  $('address').textContent = key.bech32Address;
+  uiText('address', key.bech32Address);
   notice('Connected. Use a dedicated test account with enough test DORA to pay fees.');
   await refresh();
 }
@@ -194,12 +260,13 @@ function handleResult(result, owner, kind, metadata = {}) {
   showResult({ ...result, owner, kind, targetPolicyVersion: metadata.targetPolicyVersion });
 }
 function showResult(result) {
+  hasReceipt = true;
   const label = { pending: 'Pending: inclusion not confirmed', confirmed: 'Included and executed successfully', failed: 'Included, but execution failed', rejected: 'Rejected by the node; not admitted', expired: 'Expired without consuming the account sequence; a new transaction may be prepared' }[result.state];
   const expectation = result.kind === 'classic' ? (isExpectedRejection(result) ? '; missing PQC signature, as expected' : '; expected missing-PQC rejection not yet established') : '';
   notice(label + expectation);
   $('result').textContent = json({ ...result, label });
   $('tx-link').hidden = result.state === 'expired'; $('tx-link').href = `${config.explorer}/tx/${result.txhash}`;
-  $('tx-link').textContent = 'View transaction in the testnet explorer';
+  uiText('tx-link', 'View transaction in the testnet explorer');
   log(label + expectation, result);
   if (protectionChange(result.kind) && result.state === 'confirmed') {
     const enabling = result.kind === 'enable-protection';
@@ -246,6 +313,7 @@ async function reconcileExpiry(pending, s) {
   showResult(result);
 }
 async function refresh() {
+  accountChecked = false;
   const s = session.capture();
   const pending = pendingFor(s.owner);
   if (pending) {
@@ -260,9 +328,9 @@ async function refresh() {
   const [acct, balance] = await Promise.all([getPolicy(s.owner), rest(`/cosmos/bank/v1beta1/balances/${s.owner}`)]);
   const fingerprint = acct?.active_signing_key ? await sha256(unb64(acct.active_signing_key.public_key)) : null;
   const saved = JSON.parse(localStorage.getItem(localKey(s.owner)) || 'null');
-  s.assert(); policy = acct;
+  s.assert(); policy = acct; chainFingerprint = fingerprint; accountChecked = true;
   const amount = balance.balances?.find(coin => coin.denom === 'peaka')?.amount || '0';
-  $('balance').textContent = `${formatDora(amount)} test DORA`;
+  uiText('balance', `${formatDora(amount)} test DORA`);
   $('account').textContent = json({ protection: !acct ? 'Not registered' : pendingPolicy(acct) ? 'Changes pending activation' : acct.policy.self_enforced ? 'Self-protection enabled' : 'Self-protection disabled',
     policy: acct?.policy || null, chain_signing_fingerprint: fingerprint,
     local_signing_fingerprint: saved?.public_key_sha256 || null, matches: fingerprint ? fingerprint === saved?.public_key_sha256 : null });
@@ -309,7 +377,7 @@ async function generate() {
     await saveNewSeed({ session, storage: localStorage, chain: config.chain_id, seed, password,
       binding: { ...binding(s.owner, 'signing'), public_key_sha256: signHash } }); s.assert();
     signing = sk; recovery = rk; recoveryRecord = encryptedRecovery;
-    signingVerified = recoveryVerified = false;
+    signingVerified = recoveryVerified = signDownloaded = recoveryDownloaded = false;
     notice('Generated two independent keys. Download both encrypted backups and re-import both files for verification before registration.');
     log('Keys generated in the browser', { signing_fingerprint: signHash, recovery_fingerprint: recHash });
   } catch (error) { sk?.secretKey.fill(0); rk?.secretKey.fill(0); throw error; }
@@ -324,6 +392,7 @@ async function loadKey(record, role, verifyBackup = false) {
     const hash = await sha256(derived.publicKey); s.assert();
     if (hash !== record.public_key_sha256) throw new Error('Backup public key fingerprint mismatch');
     const acct = await getPolicy(s.owner); s.assert();
+    const fingerprint = acct?.active_signing_key ? await sha256(unb64(acct.active_signing_key.public_key)) : null; s.assert();
     if (role === 'signing') {
       const current = JSON.parse(localStorage.getItem(localKey(s.owner)) || 'null');
       if (current && current.public_key_sha256 !== hash) throw new Error('A different signing key exists locally; overwrite refused');
@@ -335,7 +404,9 @@ async function loadKey(record, role, verifyBackup = false) {
       if (recovery && !bytesEqual(recovery.publicKey, derived.publicKey)) throw new Error('This backup differs from the recovery key just generated');
       recovery?.secretKey.fill(0); recovery = derived; recoveryRecord = record; recoveryVerified = verifyBackup;
     }
-    accepted = true; policy = acct;
+    accepted = true; policy = acct; accountChecked = true;
+    chainFingerprint = fingerprint;
+    if (role === 'signing') importing = false;
     notice(verifyBackup ? 'Encrypted backup decrypted and public key fingerprint verified.' : 'Signing key unlocked.');
   } finally { seed.fill(0); if (!accepted) derived?.secretKey.fill(0); }
 }
@@ -345,6 +416,7 @@ function download(record, role) {
   const link = document.createElement('a'); link.href = url;
   link.download = `pqcauth-${config.chain_id}-${role}-${key.bech32Address.slice(-8)}.json`; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  if (role === 'signing') signDownloaded = true; else recoveryDownloaded = true;
   notice('Download requested. Store the password safely and re-import the downloaded file for verification. Keep the recovery backup separately offline.');
 }
 async function importFile(input, role) {
@@ -354,7 +426,7 @@ async function importFile(input, role) {
   await loadKey(JSON.parse(text), role, true); input.value = '';
 }
 function preview(summary) {
-  $('preview-text').textContent = summary;
+  uiText('preview-text', summary);
   $('confirm-check').checked = false; $('approve').disabled = true;
   $('confirm-check').onchange = () => { $('approve').disabled = !$('confirm-check').checked; };
   return new Promise(resolve => {
@@ -475,10 +547,17 @@ $('generate').onclick = () => run(generate);
 $('unlock').onclick = () => run(() => loadKey(JSON.parse(localStorage.getItem(localKey(key.bech32Address))), 'signing'));
 $('download-sign').onclick = () => run(() => download(JSON.parse(localStorage.getItem(localKey(key.bech32Address))), 'signing'));
 $('download-recovery').onclick = () => run(() => download(recoveryRecord, 'recovery'));
+$('download-saved').onclick = $('retry-sign').onclick = $('download-sign').onclick;
+$('retry-recovery').onclick = $('download-recovery').onclick;
+$('import-toggle').onclick = $('restore-saved').onclick = () => { importing = true; render(); };
+$('import-cancel').onclick = () => { importing = false; render(); };
+$('browse-sign').onclick = () => $('sign-file').click();
+$('browse-recovery').onclick = () => $('recovery-file').click();
 $('sign-file').onchange = () => run(() => importFile($('sign-file'), 'signing'));
 $('recovery-file').onchange = () => run(() => importFile($('recovery-file'), 'recovery'));
 for (const kind of ['register', 'hybrid', 'classic', 'disable-protection', 'enable-protection']) $(kind).onclick = () => run(() => transaction(kind));
 (async () => {
+  setupLanguage(document, localStorage, navigator.language, () => { if (config) render(); });
   try {
     config = (await api('/api/config')).data;
     if (!window.isSecureContext || !navigator.locks) throw new Error('Open http://127.0.0.1:8787 in Chrome');

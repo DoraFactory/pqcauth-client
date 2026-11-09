@@ -47,6 +47,12 @@ try {
     assert.equal(response.status, 200, route); assert(response.headers.get('content-security-policy'));
     assert((await response.text()).length > 0);
   }
+  for (const [name, type] of [['dora-factory-wordmark.png', 'image/png'], ['plex-regular.ttf', 'font/ttf'], ['plex-semibold.ttf', 'font/ttf'], ['space-semibold.ttf', 'font/ttf']]) {
+    const response = await fetch(origin + '/assets/' + name);
+    assert.equal(response.status, 200); assert.equal(response.headers.get('content-type'), type);
+    assert(response.headers.get('content-security-policy').includes("font-src 'self'"));
+    assert((await response.arrayBuffer()).byteLength > 1000);
+  }
   for (const route of ['/package.json', '/../../LICENSE', '/helper.py', '/client-core.js', '/rest/private']) {
     assert.equal((await fetch(origin + route)).status, 404, route);
   }
