@@ -20,6 +20,14 @@ The page connects only to the pinned v1.1.0 long-term testnet and checks chain I
 
 `client-core.js` is a compatibility re-export; implementations live in shared packages. Builds bundle workspace imports into `dist/`. The local server serves only allowlisted built assets and a fixed REST proxy. Old Python helpers and other experiments were not migrated.
 
+## Disable self-protection
+
+In step 05, connect the protected account, unlock the matching signing key, and select **Review and disable protection**. Review the consequences and simulated fee, then confirm in Keplr. This submits `MsgSetProtection(enabled=false)` with PQC and classical signatures; it transfers no funds apart from transaction fees.
+
+This page allows disabling only in `ENFORCEMENT_MODE_OPTIONAL`, with active self-protection and no pending policy change. Inclusion is not activation: the page polls for the policy-version change at H+1 and verifies `self_enforced=false` before reporting success. It also rechecks global enforcement, locks page keys, and retains encrypted backups. Closing or reloading the page does not automatically resend the transaction.
+
+Disabling is not deregistration: on-chain keys and registration remain. Global enforcement can still require PQC even when self-protection is off. This page does not yet support re-enabling protection; use the CLI for that lifecycle operation. Keep both backups.
+
 ## Emergency backup export
 
 Run from the repository root:

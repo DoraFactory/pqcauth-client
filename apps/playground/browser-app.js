@@ -7,6 +7,7 @@ const session = new Session();
 let config, key, signing, recovery, recoveryRecord, signingVerified = false, recoveryVerified = false;
 let busy = false, healthy = false, policy = null, idleTimer, dismissPreview;
 let statusTimer, statusPollAttempts = 0;
+let enforcementMode;
 const json = value => JSON.stringify(value, null, 2);
 const log = (message, detail) => {
   $('log').textContent = `[${new Date().toLocaleTimeString()}] ${message}\n${detail ? json(detail) + '\n' : ''}\n` + $('log').textContent.slice(0, 16000);
@@ -15,6 +16,7 @@ const notice = message => { $('notice').textContent = message; };
 const localKey = (owner, kind) => storageKey(config.chain_id, owner, kind);
 const binding = (owner, role) => ({ chain_id: config.chain_id, network_id: config.network_id, owner, role });
 const pendingFor = owner => JSON.parse(localStorage.getItem(localKey(owner, 'pending')) || 'null');
+const pendingPolicy = acct => BigInt(acct?.policy?.pending_effective_height || '0') > 0n;
 function clearSecrets() {
   signing?.secretKey.fill(0); recovery?.secretKey.fill(0);
   signing = recovery = recoveryRecord = null; signingVerified = recoveryVerified = false;
@@ -66,6 +68,7 @@ async function checkNetwork() {
     throw new Error('Node network, version, or block freshness mismatch; operation stopped');
   }
   if (params.effective_emergency_mode !== 'EMERGENCY_MODE_NORMAL') throw new Error('PQCAuth is in emergency mode; transactions on this page are paused');
+  enforcementMode = params.effective_enforcement_mode;
   $('network').textContent = `${config.chain_id} · ${node.application_version.version} · Block ${header.height}`;
   return params;
 }
@@ -86,6 +89,9 @@ function render() {
     !localStorage.getItem(localKey(key.bech32Address, 'registration'));
   $('hybrid').disabled = busy || pending || !active || !signing;
   $('classic').disabled = busy || pending || !active;
+  const closing = connected && localStorage.getItem(localKey(key.bech32Address, 'disable'));
+  $('disable-protection').disabled = busy || pending || !active || !signing || pendingPolicy(policy) || !!closing ||
+    enforcementMode !== 'ENFORCEMENT_MODE_OPTIONAL' || b64(signing.publicKey) !== policy.active_signing_key.public_key;
   const retryHint = statusPollAttempts < 20 ? 'The page refreshes automatically. You can also click Update protection status.' : 'Automatic queries paused. Click Update protection status to retry.';
   let reason;
   if (!connected) reason = 'Connect Keplr first.';
@@ -100,6 +106,14 @@ function render() {
     reason = 'The unlocked signing key does not match the on-chain key. Lock it and import the correct backup.'; $('hybrid').disabled = true;
   } else reason = 'Protection is active and the signing key is unlocked; ready to test hybrid transfers.';
   $('transfer-status').textContent = reason;
+  $('protection-status').textContent = !connected ? 'Connect Keplr first.' : !policy ? 'This account is not registered.' :
+    closing ? `Disable transaction included; checking activation on-chain. ${retryHint}` :
+    pendingPolicy(policy) ? `Account changes are pending (target block ${policy.policy.pending_effective_height}). Wait and refresh.` :
+    !policy.policy.self_enforced ? 'Account self-protection is disabled; registration and keys are retained.' :
+    enforcementMode !== 'ENFORCEMENT_MODE_OPTIONAL' ? 'This network is not in optional protection mode; disabling is unavailable on this page.' :
+    !signing ? 'Protection is enabled. Unlock the signing key in step 02 before disabling protection.' :
+    b64(signing.publicKey) !== policy.active_signing_key?.public_key ? 'The signing key does not match the chain; import the correct backup.' :
+    'Ready to request disabling. Requires PQC + Keplr signatures; fees only, no transfer.';
   $('backup-status').textContent = `Signing key: ${signing ? 'unlocked' : 'locked'} / ${signingVerified ? 'backup re-imported and verified' : 'backup not verified'}; Recovery key: ${recovery ? 'in memory' : 'not loaded'} / ${recoveryVerified ? 'backup re-imported and verified' : 'backup not verified'}`;
   $('pending').textContent = pending ? `Pending transaction: ${pendingFor(key.bech32Address).txhash}. Refresh to query; do not resend.` : '';
 }
@@ -107,7 +121,7 @@ function scheduleStatusRefresh() {
   clearTimeout(statusTimer);
   if (!key || busy || statusPollAttempts >= 20) return;
   const needsRefresh = pendingFor(key.bech32Address) || localStorage.getItem(localKey(key.bech32Address, 'registration')) ||
-    (policy && !policy.active_signing_key && policy.policy.pending_effective_height !== '0');
+    localStorage.getItem(localKey(key.bech32Address, 'disable')) || pendingPolicy(policy);
   if (!needsRefresh) return;
   const s = session.capture();
   statusTimer = setTimeout(async () => {
@@ -163,12 +177,12 @@ async function queryTx(hash) {
   if (!r.ok) throw new Error(`Transaction query failed (${r.status}): ${r.data.message || r.data.error}`);
   return txResult(r.data.tx_response, true);
 }
-function handleResult(result, owner, kind) {
+function handleResult(result, owner, kind, metadata = {}) {
   // Use local operation metadata, not fields supplied by the RPC response.
   if (kind === 'register' && ['failed', 'rejected'].includes(result.state)) {
     localStorage.removeItem(localKey(owner, 'registration'));
   }
-  showResult({ ...result, owner, kind });
+  showResult({ ...result, owner, kind, targetPolicyVersion: metadata.targetPolicyVersion });
 }
 function showResult(result) {
   const label = { pending: 'Pending: inclusion not confirmed', confirmed: 'Included and executed successfully', failed: 'Included, but execution failed', rejected: 'Rejected by the node; not admitted' }[result.state];
@@ -178,6 +192,12 @@ function showResult(result) {
   $('tx-link').hidden = false; $('tx-link').href = `${config.explorer}/tx/${result.txhash}`;
   $('tx-link').textContent = 'View transaction in the testnet explorer';
   log(label + expectation, result);
+  if (result.kind === 'disable-protection' && result.state === 'confirmed') {
+    localStorage.setItem(localKey(result.owner, 'disable'), json({
+      txhash: result.txhash, policyVersion: result.targetPolicyVersion, effectiveHeight: (BigInt(result.height) + 1n).toString(),
+    }));
+    notice(`Disable transaction included; waiting for the next block (${BigInt(result.height) + 1n}) and state verification. Protection is not yet confirmed disabled.`);
+  }
 }
 async function refresh() {
   const s = session.capture();
@@ -187,7 +207,7 @@ async function refresh() {
     if (tx) {
       const result = txResult(tx, true);
       if (result.txhash.toUpperCase() !== pending.txhash.toUpperCase()) throw new Error('Queried transaction hash does not match');
-      handleResult({ ...pending, ...result }, s.owner, pending.kind);
+      handleResult({ ...pending, ...result }, s.owner, pending.kind, pending);
       localStorage.removeItem(localKey(s.owner, 'pending'));
     }
   }
@@ -197,7 +217,7 @@ async function refresh() {
   s.assert(); policy = acct;
   const amount = balance.balances?.find(coin => coin.denom === 'peaka')?.amount || '0';
   $('balance').textContent = `${formatDora(amount)} test DORA`;
-  $('account').textContent = json({ protection: !acct ? 'Not registered' : acct.active_signing_key ? 'Active' : 'Awaiting activation',
+  $('account').textContent = json({ protection: !acct ? 'Not registered' : pendingPolicy(acct) ? 'Changes pending activation' : acct.policy.self_enforced ? 'Self-protection enabled' : 'Self-protection disabled',
     policy: acct?.policy || null, chain_signing_fingerprint: fingerprint,
     local_signing_fingerprint: saved?.public_key_sha256 || null, matches: fingerprint ? fingerprint === saved?.public_key_sha256 : null });
   const expected = JSON.parse(localStorage.getItem(localKey(s.owner, 'registration')) || 'null');
@@ -211,6 +231,17 @@ async function refresh() {
     localStorage.removeItem(localKey(s.owner, 'registration'));
     notice('Registration is active; both on-chain keys match local expectations. Recovery private key cleared from page memory.');
     log('Both keys verified after registration', { signing: fingerprint, recovery: recHash });
+  }
+  const closing = JSON.parse(localStorage.getItem(localKey(s.owner, 'disable')) || 'null');
+  if (closing && acct && !pendingPolicy(acct) && BigInt(acct.policy.policy_version) >= BigInt(closing.policyVersion)) {
+    if (acct.policy.self_enforced) throw new Error('Disable transaction included, but protection is currently enabled on-chain; check subsequent account changes');
+    clearSecrets();
+    const params = await checkNetwork(); s.assert();
+    localStorage.removeItem(localKey(s.owner, 'disable'));
+    notice(params.effective_enforcement_mode === 'ENFORCEMENT_MODE_OPTIONAL' ?
+      'Verified: PQC self-protection is disabled. Ordinary Keplr transfers are currently allowed. Registration and backups are retained; page keys are locked.' :
+      'Account self-protection is disabled, but global enforcement has changed; ordinary transfers may still require PQC.');
+    log('On-chain disable verification passed', { owner: s.owner, policy_version: acct.policy.policy_version, txhash: closing.txhash });
   }
   render();
 }
@@ -285,11 +316,15 @@ function preview(summary) {
   });
 }
 async function transaction(kind) {
+  if (!['register', 'hybrid', 'classic', 'disable-protection'].includes(kind)) throw new Error('Unsupported operation');
+  const disabling = kind === 'disable-protection', needsPqc = kind === 'hybrid' || disabling;
   const s = session.capture(), wallet = { address: key.bech32Address, pubKey: new Uint8Array(key.pubKey) };
   assertWalletBinding(wallet.address, wallet.pubKey);
   if (pendingFor(s.owner)) throw new Error('A transaction is pending; refresh to query first');
   if (kind !== 'register' && localStorage.getItem(localKey(s.owner, 'registration'))) throw new Error('Refresh and verify both keys after registration first');
-  await checkNetwork(); s.assert();
+  const params = await checkNetwork(); s.assert();
+  if (disabling && params.effective_enforcement_mode !== 'ENFORCEMENT_MODE_OPTIONAL') throw new Error('This network is not in optional protection mode; disabling is unavailable on this page');
+  if (disabling && localStorage.getItem(localKey(s.owner, 'disable'))) throw new Error('A disable transaction is awaiting verification; refresh first');
   const [acct, info] = await Promise.all([getPolicy(s.owner), rest(`/cosmos/auth/v1beta1/account_info/${s.owner}`)]); s.assert();
   if (!info.info) throw new Error('Account is not on-chain yet; send a small amount of test DORA to this address first');
   const { account_number: rawAccountNumber, sequence: rawSequence = '0', pub_key: onChainPub } = info.info;
@@ -314,10 +349,11 @@ async function transaction(kind) {
     fingerprints = { signing: await sha256(signing.publicKey), recovery: await sha256(recovery.publicKey) }; s.assert();
   } else {
     if (!acct?.active_signing_key || !acct.policy.self_enforced) throw new Error('PQC protection is not active yet; refresh later');
-    if (kind === 'hybrid' && (!signing || b64(signing.publicKey) !== acct.active_signing_key.public_key)) throw new Error('Unlock the signing key matching the on-chain key first');
-    messages = [pqc.msgSend(s.owner, s.owner, 'peaka', amount)];
+    if (disabling && pendingPolicy(acct)) throw new Error('Account changes are pending; wait and refresh');
+    if (needsPqc && (!signing || b64(signing.publicKey) !== acct.active_signing_key.public_key)) throw new Error('Unlock the signing key matching the on-chain key first');
+    messages = [disabling ? pqc.msgSetProtection(s.owner, false) : pqc.msgSend(s.owner, s.owner, 'peaka', amount)];
   }
-  const memo = kind === 'register' ? 'PQCAuth test registration' : 'PQCAuth self-transfer test';
+  const memo = kind === 'register' ? 'PQCAuth test registration' : disabling ? 'PQCAuth disable self-protection' : 'PQCAuth self-transfer test';
   const plainBody = pqc.txBody(messages, memo);
   // Even the negative test simulates the protected shape; it removes the extension only for the actual negative transaction.
   const simulationBody = acct ? pqc.txBody(messages, memo, [pqc.pqcExtension({ signer: s.owner,
@@ -335,13 +371,15 @@ async function transaction(kind) {
   const secondUsed = await simulate(gas); s.assert();
   if (secondUsed > gas) throw new Error('Final fee simulation is unstable; rebuild the transaction');
   const auth = makeAuth(gas), fee = gas * BigInt(config.gas_price);
-  const summary = `Network: ${config.chain_id}\nAccount: ${s.owner}\nOperation: ${kind === 'register' ? 'Enable PQCAuth hybrid protection' : kind === 'hybrid' ? 'PQC + Keplr hybrid self-transfer' : 'Keplr-only rejection test'}\n` +
+  const summary = `Network: ${config.chain_id}\nAccount: ${s.owner}\nOperation: ${kind === 'register' ? 'Enable PQCAuth hybrid protection' : disabling ? 'Disable PQC self-protection' : kind === 'hybrid' ? 'PQC + Keplr hybrid self-transfer' : 'Keplr-only rejection test'}\n` +
     (kind === 'register' ? `Signing key SHA-256: \n${fingerprints.signing}\nRecovery key SHA-256: \n${fingerprints.recovery}\n\nOnce registration activates, ordinary Keplr transfers will be rejected; use a PQC client or CLI. Keep both backups and their passwords. Existing Authz / Feegrant grants are not automatically revoked.\n` :
+      disabling ? `Signing key ID: ${acct.active_signing_key.key_id}\nSigning public key SHA-256: ${await sha256(signing.publicKey)}\n\nGlobal enforcement is currently OPTIONAL. After disabling takes effect, ordinary transactions can use Keplr alone; this account loses its PQC second-factor protection.\nThe change takes effect in the block after inclusion. Registration, on-chain keys, and local backups are retained. No transfer; transaction fees only.\n` :
       `Recipient: yourself (${s.owner})\nAmount: 0.001 test DORA\n${kind === 'classic' ? 'Only an explicit pqcauth / 11 result passes the rejection test. Unexpected execution still transfers only to yourself.\n' : ''}`) +
     `\nEstimated fee: ${formatDora(fee)} test DORA\nGas limit: ${gas}\n\nKeep fees and memo unchanged in Keplr; any modification stops broadcasting.`;
+  s.assert();
   if (!(await preview(summary))) throw new Error('Operation cancelled'); s.assert();
   let body = plainBody;
-  if (kind === 'hybrid') {
+  if (needsPqc) {
     const signed = pqc.attachPqcSignature(ml_dsa65, { secretKey: signing.secretKey, networkId: common.networkId,
       chainId: config.chain_id, accountNumber, sequence, signer: s.owner, keyId: acct.active_signing_key.key_id,
       policyVersion: acct.policy.policy_version, messages, memo, auth });
@@ -362,13 +400,15 @@ async function transaction(kind) {
   if (current.bech32Address !== s.owner || !bytesEqual(current.pubKey, wallet.pubKey)) throw new Error('Keplr account changed; broadcast stopped');
   const raw = pqc.txRaw(body, auth, signature), hash = (await sha256(raw)).toUpperCase(); s.assert();
   if (fingerprints) localStorage.setItem(localKey(s.owner, 'registration'), json(fingerprints));
-  log('Signing bytes and local signature checks passed; ready to broadcast', { kind, txhash: hash, gas: gas.toString(), fee: fee.toString(), pqc: kind === 'hybrid' });
+  log('Signing bytes and local signature checks passed; ready to broadcast', { kind, txhash: hash, gas: gas.toString(), fee: fee.toString(), pqc: needsPqc });
   notice('Submitting and waiting for inclusion; do not repeat the operation…');
-  const result = await submitOnce({ hash, raw, meta: { kind, owner: s.owner, created: new Date().toISOString() },
+  const meta = { kind, owner: s.owner, created: new Date().toISOString(),
+    ...(disabling ? { targetPolicyVersion: (BigInt(acct.policy.policy_version) + 1n).toString() } : {}) };
+  const result = await submitOnce({ hash, raw, meta,
     guard: s.assert, persist: pending => pending ? localStorage.setItem(localKey(s.owner, 'pending'), json(pending)) : localStorage.removeItem(localKey(s.owner, 'pending')),
     broadcast: async bytes => (await rest('/cosmos/tx/v1beta1/txs', { tx_bytes: b64(bytes), mode: 'BROADCAST_MODE_SYNC' })).tx_response,
     query: queryTx, onUpdate: update => { s.assert(); notice(update.note); } }); s.assert();
-  handleResult(result, s.owner, kind); await refresh();
+  handleResult(result, s.owner, kind, meta); await refresh();
 }
 
 $('connect').onclick = () => run(connect);
@@ -381,7 +421,7 @@ $('download-sign').onclick = () => run(() => download(JSON.parse(localStorage.ge
 $('download-recovery').onclick = () => run(() => download(recoveryRecord, 'recovery'));
 $('sign-file').onchange = () => run(() => importFile($('sign-file'), 'signing'));
 $('recovery-file').onchange = () => run(() => importFile($('recovery-file'), 'recovery'));
-for (const kind of ['register', 'hybrid', 'classic']) $(kind).onclick = () => run(() => transaction(kind));
+for (const kind of ['register', 'hybrid', 'classic', 'disable-protection']) $(kind).onclick = () => run(() => transaction(kind));
 (async () => {
   try {
     config = (await api('/api/config')).data;

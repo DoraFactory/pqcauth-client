@@ -100,6 +100,12 @@ export function msgSend(from, to, denom, amount) {
   return any("/cosmos.bank.v1beta1.MsgSend", concat(ld(1, from), ld(2, to), ld(3, coin(denom, amount))));
 }
 
+// proto3 omits enabled=false; the owner remains part of the signed message.
+export function msgSetProtection(owner, enabled) {
+  if (typeof enabled !== 'boolean') throw new Error('enabled must be a boolean');
+  return any('/doravota.pqcauth.v1.MsgSetProtection', concat(ld(1, owner), vi(2, enabled ? 1 : 0)));
+}
+
 export function msgRegisterKey(m) {
   return any("/doravota.pqcauth.v1.MsgRegisterKey", concat(
     ld(1, m.owner), vi(2, m.expectedSigningKeyId), vi(3, ALGORITHM_ML_DSA_65), ld(4, m.signingPublicKey),

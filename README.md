@@ -12,7 +12,7 @@ This repository establishes shared protocol and transaction utilities, not a com
 | --- | --- | --- |
 | `packages/core` | v1.1.0 protocol encoding, PQC signing documents, registration proofs, encrypted backup utilities | No network or browser storage access; cryptography comes from injected implementations or pinned dependencies; not a complete transaction decoder |
 | `packages/sdk` | Account-session guards, Direct response checks, amount precision, single-broadcast and inclusion-state handling | Experimental utilities; no vault, complete CosmJS signer adapter, or general chain client |
-| `apps/playground` | PQC key generation and backup, registration, on-chain checks, hybrid self-transfers, classical-only rejection tests | **Holds keys in the web page and broadcasts testnet transactions**; transfers only to the connected account |
+| `apps/playground` | PQC key generation and backup, registration, on-chain checks, hybrid self-transfers, classical-only rejection tests, disabling self-protection | **Holds keys in the web page and broadcasts testnet transactions**; transfers only to the connected account |
 | `apps/extension` | Encrypted signing-backup import, account matching, locking, Keplr direct-connect probes and web bridge, signing and verification | **No broadcasting**; still queries the testnet and is not an offline extension; no general dApp provider |
 | `tools/backup-cli` | Offline export of a v2 encrypted backup to the expanded private key required by the CLI | Produces a plaintext file with `0600` permissions and refuses to overwrite files; emergency use only |
 

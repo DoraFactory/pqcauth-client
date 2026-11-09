@@ -1,5 +1,19 @@
 # Verification records
 
+## 2026-11-09: integrate upstream hardening and local disable-protection flow
+
+Plan: preserve the upstream integer/wallet-binding and registration-reconciliation checks; integrate the local `MsgSetProtection(false)` UI; run the full offline check, then verify the pushed commit in CI.
+
+- Resolved overlap with the English-only UI/documentation update. Signed protocol data, backup formats, storage keys, and historical vectors remain unchanged.
+- Added the optional-mode disable action, matching-key and pending-policy guards, fee preview, PQC + Keplr signing, H+1 policy verification, and retained backups. Account status distinguishes pending changes, enabled self-protection, and disabled self-protection.
+- Preserve local operation metadata when reconciling disable receipts; RPC fields must not replace the expected policy version. Keep the verification marker if the final network check fails.
+- Local validation on Node 24.14.0: `npm run check` passed all **57 tests** (5 protocol, 10 extension, 41 playground, 1 backup CLI), **7 Go-vector checks**, both builds, the English-language check, and packaged-artifact/loopback HTTP checks. The first integrated check passed; no failing test run was discarded. Tests use synthetic keys and mocked nodes/wallets; no real account protection was changed.
+- Added regressions for reload-time disable reconciliation with untrusted RPC metadata, confirmed execution failure, and retrying final verification after a network error or changed global enforcement. CI for the pushed integration commit is tracked separately in GitHub Actions.
+
+## 2026-11-08: original local disable-protection validation
+
+Before integration, the local prototype passed 35 tests and 7 Go-vector checks, both builds, and artifact checks. A read-only testnet simulation of `MsgSetProtection(false)` with public account data and placeholder signatures returned `gas_used=118551`. Simulation did not validate real signatures, broadcast a transaction, or disable protection. This historical result does not replace validation of the integrated code.
+
 ## 2026-11-08: full validation and registration result tracking
 
 - Reran the complete `npm run check` on `7af0e11` with Node 24.14.1. All 43 tests, 7 Go-vector checks, both builds, language checks, and artifact/loopback HTTP checks passed. This closes the local environment limitations recorded on November 6. The pushed commit also passed [GitHub Actions](https://github.com/DoraFactory/pqcauth-client/actions/runs/42472180288).
