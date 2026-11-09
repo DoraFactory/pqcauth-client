@@ -55,6 +55,33 @@ export function formatDora(value) {
   return `${n / 10n ** 18n}${fraction ? '.' + fraction : ''}`;
 }
 
+// The SDK accepts the timeout height itself; expiry begins at timeoutHeight + 1.
+export function transactionTimeout(height, blocks = 120n) {
+  const current = uint64(height, 'block height'), lifetime = uint64(blocks, 'validity blocks');
+  if (current === 0n || lifetime === 0n) throw new Error('Transaction validity requires positive heights');
+  const timeout = current + lifetime;
+  if (timeout > 0x7fffffffffffffffn) throw new Error('Timeout height exceeds the supported block range');
+  return timeout.toString();
+}
+
+// Only an unchanged sequence at a committed state AFTER expiry proves this
+// ordered transaction did not consume the account sequence. An advanced sequence
+// is ambiguous without a receipt and must not authorize another payment.
+export function assessExpiredTransaction(pending, { height, accountNumber, sequence }) {
+  if (pending.timeoutHeight == null || pending.accountNumber == null || pending.sequence == null) return 'legacy';
+  const timeout = uint64(pending.timeoutHeight, 'timeout height');
+  if (timeout === 0n) return 'legacy';
+  const observed = uint64(height, 'state height');
+  if (observed === 0n || observed > 0x7fffffffffffffffn) throw new Error('Invalid committed state height');
+  if (observed <= timeout) return 'waiting';
+  if (uint64(accountNumber, 'account number') !== uint64(pending.accountNumber, 'stored account number')) {
+    throw new Error('Account number changed; pending transaction requires manual review');
+  }
+  const current = uint64(sequence, 'sequence'), original = uint64(pending.sequence, 'stored sequence');
+  if (current < original) throw new Error('Account sequence moved backwards; pending transaction retained');
+  return current === original ? 'expired-unused' : 'review';
+}
+
 // Persist the hash BEFORE the one allowed broadcast; timeout/transport failure remains pending.
 export async function submitOnce({ hash, raw, meta, persist, broadcast, query, guard, onUpdate = () => {},
   wait = () => new Promise(resolve => setTimeout(resolve, 1500)), attempts = 20 }) {

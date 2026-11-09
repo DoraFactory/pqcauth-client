@@ -143,3 +143,21 @@ test('local Cosmos DIRECT signature verification detects modified fees', () => {
   assert(secp256k1.verify(signature, doc, publicKey));
   assert(!secp256k1.verify(signature, pqc.directSignDoc(new Uint8Array([1]), new Uint8Array([3]), 'vota-testnet', '123'), publicKey));
 });
+
+test('transaction validity and expiry respect exact block and sequence boundaries', () => {
+  assert.equal(core.transactionTimeout('100'), '220');
+  assert.equal(core.transactionTimeout('9007199254740993'), '9007199254741113');
+  for (const args of [[0], ['01'], [9007199254740992], ['9223372036854775807'], ['100', 0]]) {
+    assert.throws(() => core.transactionTimeout(...args));
+  }
+  const pending = { timeoutHeight: '220', accountNumber: '42', sequence: '7' };
+  const snapshot = { height: '220', accountNumber: '42', sequence: '7' };
+  assert.equal(core.assessExpiredTransaction(pending, snapshot), 'waiting');
+  assert.equal(core.assessExpiredTransaction(pending, { ...snapshot, height: '221' }), 'expired-unused');
+  assert.equal(core.assessExpiredTransaction(pending, { ...snapshot, height: '221', sequence: '8' }), 'review');
+  assert.equal(core.assessExpiredTransaction({}, snapshot), 'legacy');
+  assert.equal(core.assessExpiredTransaction({ ...pending, timeoutHeight: '0' }, snapshot), 'legacy');
+  for (const change of [{ sequence: '6' }, { accountNumber: '43' }, { height: 9007199254740992 }, { sequence: '01' }]) {
+    assert.throws(() => core.assessExpiredTransaction(pending, { ...snapshot, height: '221', ...change }));
+  }
+});

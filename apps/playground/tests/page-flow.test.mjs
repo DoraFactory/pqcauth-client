@@ -32,12 +32,12 @@ function fixture({ registered = false, mutation, switchAccount = false, missing 
   const signKeys = ml_dsa65.keygen(signSeed), recKeys = ml_dsa65.keygen(recoverySeed);
   let latestHash, accepted = false, acceptedReads = 0, timerId = 0;
   const timers = new Map();
-  const chain = { disabled: false, closing: false, mode: 'ENFORCEMENT_MODE_OPTIONAL', pending: false, reject: false };
+  const chain = { disabled: false, closing: false, mode: 'ENFORCEMENT_MODE_OPTIONAL', pending: false, reject: false, height: '99', version: undefined, stateSequence: sequence, stateAccountNumber: accountNumber };
   const acct = () => {
     if (!registered && !accepted) return null;
     if (!registered && acceptedReads++ < activationDelay) return { policy: { self_enforced: false,
       current_signing_key_id: '0', pending_signing_key_id: '1', pending_effective_height: '101', recovery_key_id: '0', policy_version: '0' }, active_signing_key: null };
-    return { policy: { self_enforced: !chain.disabled, current_signing_key_id: '1', recovery_key_id: '2', policy_version: chain.disabled ? '2' : '1',
+    return { policy: { self_enforced: !chain.disabled, current_signing_key_id: '1', recovery_key_id: '2', policy_version: chain.version ?? (chain.disabled ? '2' : '1'),
       pending_effective_height: chain.closing || chain.pending ? '101' : '0' },
       active_signing_key: { key_id: '1', public_key: core.b64(signKeys.publicKey) } };
   };
@@ -83,7 +83,9 @@ function fixture({ registered = false, mutation, switchAccount = false, missing 
     config = {chain_id:'vota-testnet', network_id:b64(new Uint8Array(32)), gas_price:'10000000000', explorer:'https://example.invalid'};
     key = {bech32Address:mockKeys.owner,pubKey:mockKeys.pubKey};session.change(key.bech32Address);
     signing=mockKeys.signKeys;recovery=mockKeys.recKeys;signingVerified=true;recoveryVerified=true;
-    healthy=true;rest=mockRest;getPolicy=mockPolicy;queryTx=mockQuery;enforcementMode=mockChain.mode;checkNetwork=async()=>({effective_enforcement_mode:mockChain.mode});preview=async()=>true;`);
+    globalThis.originalExpirySnapshot = expirySnapshot;
+    expirySnapshot=async (_owner,height)=>({height, info:{account_number:mockChain.stateAccountNumber,sequence:mockChain.stateSequence},policy:await mockPolicy()});
+    healthy=true;rest=mockRest;getPolicy=mockPolicy;queryTx=mockQuery;enforcementMode=mockChain.mode;checkNetwork=async()=>({effective_enforcement_mode:mockChain.mode,height:mockChain.height});preview=async()=>true;`);
   return { run, calls, elements, store, ctx, timers, chain };
 }
 
@@ -161,7 +163,7 @@ test('page hybrid transfer uses full-sized simulation and a valid PQC signature 
   assert.equal(raw[1][0].length, simulation[1][0].length);
   assert(core.bytesEqual(raw[2][0], simulation[2][0]));
   const body = fields(raw[1][0]), extension = fields(fields(body[1023][0])[2][0]), entry = fields(extension[2][0]);
-  const plain = pqc.txBody(body[1], new TextDecoder().decode(body[2][0]));
+  const plain = pqc.txBody(body[1], new TextDecoder().decode(body[2][0]), [], body[3][0]);
   const doc = pqc.pqcSignDocV1({ networkId: new Uint8Array(32), chainId: 'vota-testnet', accountNumber: 42, sequence: 7,
     signer: owner, keyId: 1, policyVersion: 1, bodyWithoutPqcAuth: plain, authInfo: raw[2][0] });
   assert(ml_dsa65.verify(entry[6][0], pqc.domainSeparated(pqc.TX_CONTEXT, doc), ml_dsa65.keygen(signSeed).publicKey));
@@ -320,7 +322,7 @@ test('disable protection signs the correct lifecycle message and waits for H+1 v
   assert.equal(value[2], undefined, 'false is omitted, never encoded as true');
   const extension = fields(fields(body[1023][0])[2][0]), entry = fields(extension[2][0]);
   const doc = pqc.pqcSignDocV1({ networkId: new Uint8Array(32), chainId: 'vota-testnet', accountNumber: 42, sequence: 7,
-    signer: owner, keyId: 1, policyVersion: 1, bodyWithoutPqcAuth: pqc.txBody(body[1], new TextDecoder().decode(body[2][0])), authInfo: raw[2][0] });
+    signer: owner, keyId: 1, policyVersion: 1, bodyWithoutPqcAuth: pqc.txBody(body[1], new TextDecoder().decode(body[2][0]), [], body[3][0]), authInfo: raw[2][0] });
   assert(ml_dsa65.verify(entry[6][0], pqc.domainSeparated(pqc.TX_CONTEXT, doc), ml_dsa65.keygen(signSeed).publicKey));
   assert.deepEqual(fields(f.calls.simulations[1])[2][0], raw[2][0]);
   assert.equal(fields(f.calls.simulations[1])[1][0].length, raw[1][0].length);
@@ -420,4 +422,193 @@ test('disable verification retains its marker on network error and rechecks chan
   assert.equal(f.store.get(disableKey), undefined);
   assert.match(f.elements.get('notice').textContent, /ordinary transfers may still require PQC/);
   assert.equal(f.calls.broadcasts.length, 1);
+});
+
+test('re-enable uses existing keys, signs true and the timeout, then verifies H+1 activation', async () => {
+  const f = fixture({ registered: true }); f.chain.disabled = true;
+  const backupKey = core.storageKey('vota-testnet', owner);
+  f.store.set(backupKey, JSON.stringify({ public_key_sha256: 'keep-existing-backup' }));
+  await f.run('refresh()');
+  assert.equal(f.elements.get('enable-protection').disabled, false);
+  assert.equal(f.elements.get('disable-protection').disabled, true);
+  await f.run("run(() => transaction('enable-protection'))");
+  const raw = fields(f.calls.broadcasts[0]), body = fields(raw[1][0]), message = fields(body[1][0]);
+  assert.equal(body[1].length, 1);
+  assert.equal(new TextDecoder().decode(message[1][0]), '/doravota.pqcauth.v1.MsgSetProtection');
+  assert.equal(fields(message[2][0])[2][0], 1n);
+  assert.equal(body[3][0], 219n);
+  const entry = fields(fields(fields(body[1023][0])[2][0])[2][0]);
+  const makeDoc = timeout => pqc.pqcSignDocV1({ networkId: new Uint8Array(32), chainId: 'vota-testnet', accountNumber: 42, sequence: 7,
+    signer: owner, keyId: 1, policyVersion: 2, bodyWithoutPqcAuth: pqc.txBody(body[1], new TextDecoder().decode(body[2][0]), [], timeout), authInfo: raw[2][0] });
+  const publicKey = ml_dsa65.keygen(signSeed).publicKey;
+  assert(ml_dsa65.verify(entry[6][0], pqc.domainSeparated(pqc.TX_CONTEXT, makeDoc(219)), publicKey));
+  assert(!ml_dsa65.verify(entry[6][0], pqc.domainSeparated(pqc.TX_CONTEXT, makeDoc(220)), publicKey));
+  assert(secp256k1.verify(raw[3][0], pqc.directSignDoc(raw[1][0], raw[2][0], 'vota-testnet', '42'), pubKey));
+  assert.equal(fields(f.calls.simulations[1])[1][0].length, raw[1][0].length);
+  assert.deepEqual(fields(f.calls.simulations[1])[2][0], raw[2][0]);
+  assert.match(f.elements.get('notice').textContent, /not yet confirmed enabled/);
+  const marker = core.storageKey('vota-testnet', owner, 'enable');
+  assert.equal(JSON.parse(f.store.get(marker)).policyVersion, '3');
+  f.chain.disabled = false; f.chain.closing = false; f.chain.version = '3';
+  const poll = [...f.timers.values()].find(x => x.ms === 3000); assert(poll); await poll.fn();
+  assert.match(f.elements.get('notice').textContent, /Verified: PQC self-protection is enabled/);
+  assert.equal(f.store.get(marker), undefined); assert.equal(f.run('signing'), null);
+  assert.equal(f.store.get(backupKey), JSON.stringify({ public_key_sha256: 'keep-existing-backup' }));
+  assert.equal(f.calls.wallet, 1); assert.equal(f.calls.broadcasts.length, 1);
+});
+
+test('re-enable rejects invalid state, locked or wrong keys and policy-version overflow before signing', async () => {
+  for (const scenario of ['enabled', 'unregistered', 'locked', 'wrong', 'pending', 'overflow']) {
+    const f = fixture({ registered: scenario !== 'unregistered' }); f.chain.disabled = scenario !== 'enabled';
+    if (scenario === 'locked') f.run('signing=null');
+    if (scenario === 'wrong') f.run('signing=ml_dsa65.keygen(new Uint8Array(32).fill(4))');
+    if (scenario === 'pending') f.chain.pending = true;
+    if (scenario === 'overflow') f.chain.version = '18446744073709551615';
+    await assert.rejects(f.run("transaction('enable-protection')"));
+    assert.equal(f.calls.simulations.length, 0, scenario);
+    assert.equal(f.calls.wallet, 0, scenario); assert.equal(f.calls.broadcasts.length, 0, scenario);
+  }
+});
+
+test('re-enable cannot broadcast after cancellation, wallet mutation or account switching', async () => {
+  for (const scenario of ['cancel', 'mutation', 'switch']) {
+    const f = fixture({ registered: true, switchAccount: scenario === 'switch',
+      mutation: scenario === 'mutation' ? doc => { doc.bodyBytes[0] ^= 1; } : undefined });
+    f.chain.disabled = true;
+    if (scenario === 'cancel') f.run('preview=async()=>false');
+    await assert.rejects(f.run("transaction('enable-protection')"));
+    assert.equal(f.calls.broadcasts.length, 0);
+    assert.equal(f.store.get(core.storageKey('vota-testnet', owner, 'enable')), undefined);
+  }
+});
+
+test('reloaded re-enable reconciles the receipt using local policy metadata without another signature', async () => {
+  const initial = fixture({ registered: true, missing: true }); initial.chain.disabled = true;
+  await initial.run("transaction('enable-protection')");
+  const pendingKey = core.storageKey('vota-testnet', owner, 'pending');
+  const resumed = fixture({ registered: true }); resumed.chain.version = '3';
+  resumed.store.set(pendingKey, initial.store.get(pendingKey));
+  resumed.run('clearSecrets(); queryTx=async hash=>({code:0,txhash:hash,height:"100",targetPolicyVersion:"999",kind:"disable-protection"})');
+  await resumed.run('refresh()');
+  assert.match(resumed.elements.get('notice').textContent, /Verified: PQC self-protection is enabled/);
+  assert.equal(resumed.store.get(pendingKey), undefined);
+  assert.equal(resumed.store.get(core.storageKey('vota-testnet', owner, 'enable')), undefined);
+  assert.equal(resumed.calls.wallet, 0); assert.equal(resumed.calls.broadcasts.length, 0);
+});
+
+test('re-enable rejection or execution failure never claims protection is enabled', async () => {
+  for (const options of [{ checkCode: 5 }, { executionCode: 5 }]) {
+    const f = fixture({ registered: true, ...options }); f.chain.disabled = true;
+    await f.run("transaction('enable-protection')");
+    assert.equal(f.store.get(core.storageKey('vota-testnet', owner, 'enable')), undefined);
+    assert.doesNotMatch(f.elements.get('notice').textContent, /Verified:.*enabled/);
+    assert.equal(f.calls.broadcasts.length, 1);
+  }
+});
+
+test('all new transaction kinds bind and persist the validity limit, account sequence and network', async () => {
+  for (const kind of ['register', 'hybrid', 'classic', 'disable-protection', 'enable-protection']) {
+    const f = fixture({ registered: kind !== 'register', missing: true });
+    f.chain.disabled = kind === 'enable-protection';
+    await f.run(`transaction('${kind}')`);
+    const pending = JSON.parse(f.store.get(core.storageKey('vota-testnet', owner, 'pending')));
+    const body = fields(fields(f.calls.broadcasts[0])[1][0]);
+    assert.equal(body[3][0].toString(), pending.timeoutHeight);
+    assert.equal(pending.accountNumber, '42'); assert.equal(pending.sequence, '7');
+    assert.equal(pending.chainId, 'vota-testnet'); assert.equal(pending.networkId, core.b64(new Uint8Array(32)));
+    assert.equal(pending.timeoutHeight, '219');
+  }
+});
+
+test('transaction expiring during wallet confirmation is never broadcast or recorded as pending', async () => {
+  const f = fixture({ registered: true });
+  f.run('let checks=0; checkNetwork=async()=>({height:++checks===1?"99":"220",effective_enforcement_mode:mockChain.mode})');
+  await assert.rejects(f.run("transaction('hybrid')"), /expired while awaiting signatures/);
+  assert.equal(f.calls.wallet, 1); assert.equal(f.calls.broadcasts.length, 0);
+  assert.equal(f.store.get(core.storageKey('vota-testnet', owner, 'pending')), undefined);
+});
+
+test('expired unused transaction releases pending only after timeout and preserves its evidence and backups', async () => {
+  for (const kind of ['register', 'hybrid', 'enable-protection']) {
+    const f = fixture({ registered: kind !== 'register', missing: true }); f.chain.disabled = kind === 'enable-protection';
+    const backupKey = core.storageKey('vota-testnet', owner); f.store.set(backupKey, 'null');
+    await f.run(`transaction('${kind}')`);
+    const pendingKey = core.storageKey('vota-testnet', owner, 'pending');
+    f.chain.height = '219'; await f.run('refresh()'); assert(f.store.get(pendingKey));
+    f.chain.height = '220'; await f.run('refresh()');
+    assert.equal(f.store.get(pendingKey), undefined);
+    assert.equal(f.store.get(core.storageKey('vota-testnet', owner, 'registration')), undefined);
+    const archived = JSON.parse(f.store.get(core.storageKey('vota-testnet', owner, 'last-expired')));
+    assert.equal(archived.state, 'expired'); assert.equal(archived.checkedHeight, '220'); assert.equal(archived.sequence, '7');
+    assert.equal(f.store.get(backupKey), 'null'); assert(f.run('signing'));
+    assert.match(f.elements.get('notice').textContent, /Expired without consuming/);
+    assert.equal(f.calls.wallet, 1); assert.equal(f.calls.broadcasts.length, 1);
+  }
+});
+
+test('advanced sequence, backwards sequence, changed account, RPC failure and account switch retain pending', async () => {
+  for (const scenario of ['advanced', 'backwards', 'account', 'rpc', 'switch', 'network', 'legacy']) {
+    const f = fixture({ registered: true, missing: true }); await f.run("transaction('hybrid')");
+    const pendingKey = core.storageKey('vota-testnet', owner, 'pending'); f.chain.height = '220';
+    if (scenario === 'advanced') f.chain.stateSequence = '8';
+    if (scenario === 'backwards') f.chain.stateSequence = '6';
+    if (scenario === 'account') f.chain.stateAccountNumber = '43';
+    if (scenario === 'rpc') f.run('expirySnapshot=async()=>{throw new Error("RPC unavailable")}');
+    if (scenario === 'switch') f.run('const snapshotBeforeSwitch=expirySnapshot; expirySnapshot=async(...args)=>{const r=await snapshotBeforeSwitch(...args); lock(true); return r}');
+    if (scenario === 'network') { const p=JSON.parse(f.store.get(pendingKey)); p.networkId='wrong'; f.store.set(pendingKey, JSON.stringify(p)); }
+    if (scenario === 'legacy') { const p=JSON.parse(f.store.get(pendingKey)); delete p.timeoutHeight; f.store.set(pendingKey, JSON.stringify(p)); }
+    const before = f.store.get(pendingKey);
+    if (['advanced','legacy'].includes(scenario)) await f.run('refresh()');
+    else await assert.rejects(f.run('refresh()'));
+    assert.equal(f.store.get(pendingKey), before, scenario);
+    assert.equal(f.store.get(core.storageKey('vota-testnet', owner, 'last-expired')), undefined, scenario);
+    assert.equal(f.calls.broadcasts.length, 1, scenario);
+  }
+});
+
+test('late inclusion wins over expiry inference even after the timeout', async () => {
+  for (const failed of [false, true]) {
+    const f = fixture({ registered: true, missing: true }); await f.run("transaction('hybrid')");
+    f.chain.height = '220';
+    f.run(`queryTx=async hash=>({code:${failed ? 5 : 0},txhash:hash,height:'100'}); expirySnapshot=async()=>{throw new Error('must not infer expiry')}`);
+    await f.run('refresh()');
+    assert.equal(JSON.parse(f.elements.get('result').textContent).state, failed ? 'failed' : 'confirmed');
+    assert.equal(f.store.get(core.storageKey('vota-testnet', owner, 'pending')), undefined);
+    assert.equal(f.store.get(core.storageKey('vota-testnet', owner, 'last-expired')), undefined);
+  }
+});
+
+test('fixed-height snapshot requests both states at one height and rejects missing or mismatched headers', async () => {
+  for (const scenario of ['valid', 'missing-policy', 'missing-header', 'wrong-header', 'bad-policy-header', 'error']) {
+    const f = fixture();
+    f.ctx.mockApi = async (path, _body, height) => {
+      assert.equal(height, '220');
+      if (path.includes('/account_info/')) return { status:200, ok:true,
+        height: scenario === 'missing-header' ? null : scenario === 'wrong-header' ? '219' : '220',
+        data:{info:{account_number:'42',sequence:'7'}} };
+      if (scenario === 'missing-policy') return { status:500, ok:false, data:{code:2,message:'codespace pqcauth code 5: PQC account policy not found'} };
+      return { status:scenario==='error'?503:200, ok:scenario!=='error', height:scenario==='bad-policy-header'?'219':'220',data:{policy:{self_enforced:true}} };
+    };
+    f.run('api=mockApi');
+    if (['valid','missing-policy'].includes(scenario)) {
+      const result = await f.run(`originalExpirySnapshot('${owner}','220')`); assert.equal(result.height, '220');
+    } else await assert.rejects(f.run(`originalExpirySnapshot('${owner}','220')`));
+  }
+});
+
+test('reloaded expired registration reconciles without keys or another wallet request', async () => {
+  const initial = fixture({ missing: true }); await initial.run("transaction('register')");
+  const resumed = fixture({ missing: true });
+  const pendingKey = core.storageKey('vota-testnet', owner, 'pending');
+  const registrationKey = core.storageKey('vota-testnet', owner, 'registration');
+  const backupKey = core.storageKey('vota-testnet', owner);
+  for (const key of [pendingKey, registrationKey]) resumed.store.set(key, initial.store.get(key));
+  resumed.store.set(backupKey, JSON.stringify({ public_key_sha256: 'retained-backup' }));
+  resumed.run('clearSecrets()'); resumed.chain.height = '220';
+  await resumed.run('refresh()');
+  assert.equal(resumed.store.get(pendingKey), undefined);
+  assert.equal(resumed.store.get(registrationKey), undefined);
+  assert(resumed.store.get(backupKey));
+  assert.equal(JSON.parse(resumed.store.get(core.storageKey('vota-testnet', owner, 'last-expired'))).state, 'expired');
+  assert.equal(resumed.calls.wallet, 0); assert.equal(resumed.calls.broadcasts.length, 0);
 });

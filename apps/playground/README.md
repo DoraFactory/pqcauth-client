@@ -20,13 +20,23 @@ The page connects only to the pinned v1.1.0 long-term testnet and checks chain I
 
 `client-core.js` is a compatibility re-export; implementations live in shared packages. Builds bundle workspace imports into `dist/`. The local server serves only allowlisted built assets and a fixed REST proxy. Old Python helpers and other experiments were not migrated.
 
-## Disable self-protection
+## Manage self-protection
 
 In step 05, connect the protected account, unlock the matching signing key, and select **Review and disable protection**. Review the consequences and simulated fee, then confirm in Keplr. This submits `MsgSetProtection(enabled=false)` with PQC and classical signatures; it transfers no funds apart from transaction fees.
 
 This page allows disabling only in `ENFORCEMENT_MODE_OPTIONAL`, with active self-protection and no pending policy change. Inclusion is not activation: the page polls for the policy-version change at H+1 and verifies `self_enforced=false` before reporting success. It also rechecks global enforcement, locks page keys, and retains encrypted backups. Closing or reloading the page does not automatically resend the transaction.
 
-Disabling is not deregistration: on-chain keys and registration remain. Global enforcement can still require PQC even when self-protection is off. This page does not yet support re-enabling protection; use the CLI for that lifecycle operation. Keep both backups.
+Disabling is not deregistration: on-chain keys and registration remain. Global enforcement can still require PQC even when self-protection is off. To re-enable protection, unlock the same registered signing key and select **Review and re-enable protection**. It submits `MsgSetProtection(enabled=true)` with PQC + Keplr signatures, without generating new keys. Wait for H+1 and the policy-version/state check. Keep both backups.
+
+## Transaction validity and pending recovery
+
+Every new playground transaction is valid through the preparation block plus 120 blocks. This height is included in simulation and the actual signing bytes, displayed before confirmation, and checked again before broadcast. Block time varies; the limit is not a wall-clock deadline. An expired signature is never automatically replaced or resubmitted.
+
+The local pending record stores the hash, network ID, account number, sequence, and timeout height. Refresh first queries the receipt. After the timeout, if the receipt is still not found, the page checks the account and PQC policy at a fixed committed height using `X-Cosmos-Block-Height`. It releases the pending guard only if the account number matches and the sequence is unchanged. It preserves the last expiry record and all encrypted backups; expired registration tracking is cleared only if the account is still unregistered.
+
+An advanced sequence means the original outcome is unknown without a receipt, so the record remains blocked for investigation. Errors, missing/mismatched state-height headers, account/network changes, and legacy transactions without validity metadata never trigger automatic clearing. Receipt lookup remains available on every refresh. Automatic polling is bounded; when it pauses, use **Update protection status**. These checks trust the configured HTTPS node and are not light-client proofs.
+
+For manual acceptance with a dedicated Keplr test account: register and verify both keys, test a hybrid self-transfer, disable and wait for verified activation, send a small ordinary transfer from Keplr, re-enable and wait, then confirm classical-only rejection and hybrid success. Record each receipt and resulting policy separately. Automated mocks do not establish this real-wallet lifecycle.
 
 ## Emergency backup export
 

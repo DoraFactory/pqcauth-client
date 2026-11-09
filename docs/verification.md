@@ -1,5 +1,18 @@
 # Verification records
 
+## 2026-11-09: re-enable protection and bounded pending transactions
+
+Planned validation: reuse registered signing keys for enable/disable; verify both signatures bind the timeout height and final fees; reject wallet mutations, account changes, invalid policy states, and expiry before broadcast. Reconcile only after the signed timeout at a fixed committed account/policy snapshot, retaining ambiguous or legacy records and backups. Cover reloads, late receipts, stale/missing query-height headers, advanced/backwards sequences, and network mismatches. Run the full offline checks and CI; real Keplr/on-chain acceptance is separate.
+
+- Implemented `MsgSetProtection(true)` using the existing signing key, with PQC + Keplr signatures, policy-version overflow rejection, reload reconciliation, and H+1 state verification. No replacement keys are generated.
+- New transactions carry a 120-block validity window in simulation, PQC sign documents (where applicable), and Keplr Direct bytes. Signing that outlives the window is rejected before broadcast. Pending metadata binds the account number, sequence, chain ID, and network ID.
+- Expiry reconciliation first queries the original receipt, then checks account/policy at one committed height through the fixed proxy. It releases the pending guard only after expiry with the same account number and unchanged sequence. It retains the last expiry evidence and backups, and never signs or rebroadcasts. Legacy, inconsistent, unavailable, or advanced-sequence cases remain unresolved.
+- Chain rule references: deployed Dora Vota commit `7cd976b85de27f43fc06cc434299567f30ef23ca`, `app/ante.go` and `x/pqcauth/keeper/msg_server.go`; Cosmos SDK v0.55.0 `x/auth/ante/basic.go` rejects when block height is strictly greater than the nonzero timeout.
+- Local Node 24.14.0: the complete `npm run check` passed **70 tests** (5 protocol, 10 extension, 54 playground, 1 backup CLI), **7 Go vectors**, both builds, language checks, artifact boundaries, and mocked upstream proxy header checks. The initial existing-suite regression, expanded suite, and final full check all passed; there was no failing run to remediate.
+- Live read-only verification: the restarted local service served the current built HTML/JS. Account and PQC-policy queries through the local proxy both returned HTTP 200 at requested block **15795017**, including matching `X-Cosmos-Block-Height`. Earlier direct upstream account queries also preserved requested block 15794945.
+- Browser inspection in a fresh in-app browser showed both management buttons, a healthy v1.1.0 testnet at block 15795017, and locked/disconnected initial state. This browser did not have Keplr, so it is UI initialization evidence only.
+- No real signatures or broadcasts were performed. The manual Keplr lifecycle (register, hybrid transfer, disable, ordinary transfer, re-enable, rejection/hybrid checks) remains outstanding; instructions are in `apps/playground/README.md`. CI for the pushed commit is tracked separately in GitHub Actions.
+
 ## 2026-11-09: integrate upstream hardening and local disable-protection flow
 
 Plan: preserve the upstream integer/wallet-binding and registration-reconciliation checks; integrate the local `MsgSetProtection(false)` UI; run the full offline check, then verify the pushed commit in CI.

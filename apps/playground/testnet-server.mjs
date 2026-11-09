@@ -22,8 +22,9 @@ const readRoutes = [ /^\/cosmos\/base\/tendermint\/v1beta1\/(node_info|blocks\/l
   /^\/cosmos\/bank\/v1beta1\/balances\/dora1[0-9a-z]{38}$/,
   /^\/cosmos\/tx\/v1beta1\/txs\/[A-Fa-f0-9]{64}$/ ];
 const server = http.createServer(async (req, res) => {
-  const send = (status, data, type = 'application/json') => {
+  const send = (status, data, type = 'application/json', stateHeight) => {
     res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+      ...(stateHeight && /^[1-9][0-9]{0,18}$/.test(stateHeight) ? { 'X-Cosmos-Block-Height': stateHeight } : {}),
       'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin',
       'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'" });
     res.end(typeof data === 'string' || Buffer.isBuffer(data) ? data : JSON.stringify(data));
@@ -44,6 +45,10 @@ const server = http.createServer(async (req, res) => {
     const isRead = req.method === 'GET' && readRoutes.some(pattern => pattern.test(upstreamPath));
     const isWrite = req.method === 'POST' && ['/cosmos/tx/v1beta1/simulate', '/cosmos/tx/v1beta1/txs'].includes(upstreamPath);
     if (!isRead && !isWrite) return send(404, { error: 'Route not available' });
+    const stateHeight = req.headers['x-cosmos-block-height'];
+    if (stateHeight !== undefined && (!isRead || !/^[1-9][0-9]{0,18}$/.test(stateHeight) || BigInt(stateHeight) > 0x7fffffffffffffffn)) {
+      return send(400, { error: 'Invalid query height' });
+    }
     let body;
     if (isWrite) {
       if (req.headers.origin !== origin || req.headers['x-pqc-token'] !== token || req.headers['content-type'] !== 'application/json') {
@@ -58,8 +63,8 @@ const server = http.createServer(async (req, res) => {
       body = JSON.stringify(parsed);
     }
     const result = await fetch(CONFIG.rest + upstreamPath, { method: req.method, body,
-      headers: body ? { 'Content-Type': 'application/json' } : {}, signal: AbortSignal.timeout(20000), redirect: 'error' });
-    return send(result.status, await result.text());
+      headers: body ? { 'Content-Type': 'application/json' } : stateHeight ? { 'X-Cosmos-Block-Height': stateHeight } : {}, signal: AbortSignal.timeout(20000), redirect: 'error' });
+    return send(result.status, await result.text(), 'application/json', result.headers.get('x-cosmos-block-height'));
   } catch (error) { return send(502, { error: `Testnet request failed: ${error.message}` }); }
 });
 server.listen(port, '127.0.0.1', () => console.log(`PQCAuth long-term testnet page: ${origin}`));
