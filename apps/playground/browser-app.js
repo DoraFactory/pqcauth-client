@@ -129,15 +129,24 @@ async function getPolicy(owner) {
   return r.data;
 }
 async function checkNetwork({ startup = false, signal } = {}) {
+  if (startup) {
+    // Connectivity only: protocol parameters are checked before any transaction signing.
+    const r = await api('/api/network-status', undefined, undefined, signal);
+    if (!r.ok || !r.data.result) throw new Error('Testnet status query failed');
+    const status = r.data.result, sync = status.sync_info;
+    if (status.node_info?.network !== config.chain_id || sync?.catching_up !== false ||
+        !Number.isFinite(Date.parse(sync?.latest_block_time)) || Math.abs(Date.now() - Date.parse(sync.latest_block_time)) > 120000) {
+      throw new Error('Testnet status query failed');
+    }
+    const height = pqc.uint64(sync.latest_block_height, 'block height');
+    if (height === 0n || height > 0x7fffffffffffffffn) throw new Error('Invalid block height');
+    return { height: height.toString() };
+  }
   const [node, params, block] = await Promise.all([
     rest('/cosmos/base/tendermint/v1beta1/node_info', undefined, signal), rest('/doravota/pqcauth/v1/params', undefined, signal),
-    startup ? api('/api/network-status', undefined, undefined, signal).then(r => {
-      if (!r.ok || !r.data.result) throw new Error('Testnet status query failed');
-      return r.data.result;
-    }) : rest('/cosmos/base/tendermint/v1beta1/blocks/latest', undefined, signal),
+    rest('/cosmos/base/tendermint/v1beta1/blocks/latest', undefined, signal),
   ]);
-  const header = startup ? { chain_id: block.node_info?.network, height: block.sync_info?.latest_block_height, time: block.sync_info?.latest_block_time } : (block.sdk_block || block.block)?.header;
-  if (startup && block.sync_info?.catching_up !== false) throw new Error('The testnet node is still synchronizing. Please retry shortly.');
+  const header = (block.sdk_block || block.block)?.header;
   if (node.default_node_info?.network !== config.chain_id || header?.chain_id !== config.chain_id ||
       node.application_version?.git_commit !== config.commit || params.params?.network_id !== config.network_id ||
       !Number.isFinite(Date.parse(header?.time)) || Math.abs(Date.now() - Date.parse(header.time)) > 120000) {
@@ -183,7 +192,7 @@ function renderState() {
   $('classic').disabled = busy || pending || !active;
   const closing = connected && changePending(key.bech32Address);
   $('disable-protection').disabled = busy || pending || !active || !signing || pendingPolicy(policy) || !!closing ||
-    enforcementMode !== 'ENFORCEMENT_MODE_OPTIONAL' || b64(signing.publicKey) !== policy.active_signing_key.public_key;
+    (enforcementMode != null && enforcementMode !== 'ENFORCEMENT_MODE_OPTIONAL') || b64(signing.publicKey) !== policy.active_signing_key.public_key;
   $('enable-protection').disabled = busy || pending || !connected || !policy?.active_signing_key ||
     policy.policy.self_enforced !== false || !signing || pendingPolicy(policy) || !!closing ||
     b64(signing.publicKey) !== policy.active_signing_key.public_key;
@@ -207,7 +216,7 @@ function renderState() {
     !policy.policy.self_enforced ? (!signing ? 'Account self-protection is disabled. Unlock the existing signing key to re-enable it; registration and keys are retained.' :
       b64(signing.publicKey) !== policy.active_signing_key?.public_key ? 'The signing key does not match the chain; import the correct backup.' :
       'Ready to re-enable protection with the existing keys. Requires PQC + Keplr signatures; fees only, no transfer.') :
-    enforcementMode !== 'ENFORCEMENT_MODE_OPTIONAL' ? 'This network is not in optional protection mode; disabling is unavailable on this page.' :
+    enforcementMode != null && enforcementMode !== 'ENFORCEMENT_MODE_OPTIONAL' ? 'This network is not in optional protection mode; disabling is unavailable on this page.' :
     !signing ? 'Protection is enabled. Unlock your signing key above before disabling protection.' :
     b64(signing.publicKey) !== policy.active_signing_key?.public_key ? 'The signing key does not match the chain; import the correct backup.' :
     'Ready to request disabling. Requires PQC + Keplr signatures; fees only, no transfer.');
@@ -725,11 +734,10 @@ async function initializeNetwork({ background = false } = {}) {
   if (initializing || busy) return;
   initializing = true; healthy = false;
   $('connect').disabled = !configReady;
+  $('network-status').hidden = true;
   $('retry-network').hidden = false; $('retry-network').disabled = true;
-  uiText('network', 'Checking testnet connectivity…');
   const controller = new AbortController();
   const deadline = setTimeout(() => controller.abort(), 8000);
-  const slow = setTimeout(() => uiText('network', 'The testnet is responding slowly. This check stops after 8 seconds.'), 3000);
   try {
     const response = await api('/api/config', undefined, undefined, controller.signal);
     if (!response.ok || !response.data.chain_id) throw new Error('Local testnet configuration could not be loaded.');
@@ -739,16 +747,17 @@ async function initializeNetwork({ background = false } = {}) {
     render();
     await checkNetwork({ startup: true, signal: controller.signal });
     if (controller.signal.aborted) throw new Error('Testnet check timed out after 8 seconds. Click Retry network check.');
-    healthy = true; $('retry-network').hidden = true;
+    healthy = true; $('retry-network').hidden = true; $('network-status').hidden = true;
     if (!background) notice(window.keplr ? 'Testnet connection is healthy. Connect Keplr.' : 'Testnet connection is healthy. Open this page in Chrome with Keplr installed.');
     touch();
   } catch (error) {
-    uiText('network', 'Testnet unavailable. Retry the network check.');
+    $('network-status').hidden = false;
+    uiText('network', 'Network temporarily unavailable.');
     const message = controller.signal.aborted ? 'Testnet check timed out after 8 seconds. Click Retry network check.' : error.message;
     if (!background || !configReady) resultPopup(message, true);
     log('Initialization failed', { error: message });
   } finally {
-    clearTimeout(deadline); clearTimeout(slow);
+    clearTimeout(deadline);
     initializing = false; $('retry-network').disabled = false;
     render(); notificationsReady = true;
   }

@@ -353,7 +353,7 @@ test('disable refuses locked/wrong keys, pending changes, already disabled accou
     if (scenario === 'unknown') f.chain.mode = undefined;
     f.run('enforcementMode=mockChain.mode');
     await f.run('refresh()');
-    assert(f.elements.get('disable-protection').disabled, scenario);
+    assert.equal(f.elements.get('disable-protection').disabled, scenario !== 'unknown', scenario);
     await assert.rejects(f.run("transaction('disable-protection')"));
     assert.equal(f.calls.wallet, 0, scenario); assert.equal(f.calls.broadcasts.length, 0, scenario);
   }
@@ -925,7 +925,7 @@ test('startup uses lightweight status but transaction network checks still fetch
       if(path.endsWith('params'))return {params:{network_id:config.network_id},effective_emergency_mode:'EMERGENCY_MODE_NORMAL'};
       return {block:{header:{chain_id:config.chain_id,height:'124',time:new Date().toISOString()}}};};`);
   assert.equal((await f.run('originalCheckNetwork({startup:true})')).height, '123');
-  assert.equal(f.run("requests.includes('/api/network-status') && !requests.some(p=>p.endsWith('blocks/latest'))"), true);
+  assert.equal(f.run("requests.length === 1 && requests[0] === '/api/network-status'"), true);
   f.run('requests=[]'); assert.equal((await f.run('originalCheckNetwork()')).height, '124');
   assert.equal(f.run("requests.some(p=>p.endsWith('blocks/latest')) && !requests.includes('/api/network-status')"), true);
   for (const mutation of ["statusResult.sync_info.catching_up=true", "statusResult.node_info.network='wrong'", "statusResult.sync_info.latest_block_time='2000-01-01T00:00:00Z'", "statusResult.sync_info.latest_block_height='0'"]) {
@@ -939,8 +939,8 @@ test('slow background checks do not block wallet access; deadline and manual ret
   const pending = f.run('initializeNetwork({background:true})');
   await Promise.resolve(); await Promise.resolve();
   assert.equal(f.elements.get('connect').disabled, false);
-  const slow = [...f.timers.values()].find(t => t.ms === 3000); slow.fn();
-  assert.match(f.elements.get('network').textContent, /responding slowly/);
+  assert.equal(f.elements.get('network-status').hidden, true);
+  assert.equal([...f.timers.values()].some(t => t.ms === 3000), false);
   [...f.timers.values()].find(t => t.ms === 8000).fn();
   await pending;
   assert.equal(f.elements.get('connect').disabled, false);
@@ -948,9 +948,11 @@ test('slow background checks do not block wallet access; deadline and manual ret
   assert.equal(f.elements.get('retry-network').disabled, false);
   assert.equal(f.run("$('operation-result').open"), false);
   assert.match(f.elements.get('network').textContent, /unavailable/);
+  assert.equal(f.elements.get('network-status').hidden, false);
   f.run("checkNetwork=async()=>{uiText('network','vota-testnet healthy');return {height:'123'}}");
   await f.elements.get('retry-network').onclick();
   assert.equal(f.elements.get('retry-network').hidden, true);
+  assert.equal(f.elements.get('network-status').hidden, true);
   assert.equal(f.elements.get('connect').disabled, false);
   assert.equal(f.store.get('synthetic-backup'), 'unchanged');
   assert.equal(f.calls.wallet, 0);assert.equal(f.calls.broadcasts.length, 0);
@@ -962,6 +964,7 @@ test('configuration failure also offers retry and never leaves the page claiming
   assert.equal(f.elements.get('retry-network').hidden, false);
   assert.equal(f.elements.get('connect').disabled, true);
   assert.match(f.elements.get('network').textContent, /unavailable/);
+  assert.equal(f.elements.get('network-status').hidden, false);
 });
 
 test('wallet connects without a node preflight; account-query failure does not become an unregistered account', async () => {
@@ -990,5 +993,14 @@ test('wallet access can finish while the background network check is still pendi
   assert.equal(f.run('accountChecked'), true);
   f.run("finishNetwork({height:'123'})"); await pending;
   assert.equal(f.run('healthy'), true);
+  assert.equal(f.calls.wallet, 0); assert.equal(f.calls.broadcasts.length, 0);
+});
+
+test('unknown enforcement mode allows a protection preflight but never bypasses its signing guard', async () => {
+  const f = fixture({ registered: true }); await f.run('refresh()');
+  f.run('enforcementMode=undefined;render()');
+  assert.equal(f.elements.get('disable-protection').disabled, false);
+  f.chain.mode = 'ENFORCEMENT_MODE_REQUIRED';
+  await assert.rejects(f.run("transaction('disable-protection')"), /not in optional protection mode/);
   assert.equal(f.calls.wallet, 0); assert.equal(f.calls.broadcasts.length, 0);
 });

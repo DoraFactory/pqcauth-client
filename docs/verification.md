@@ -154,3 +154,17 @@ Follow-up: even a faster startup network check should not gate Keplr access. Pla
 First test run exposed a test-harness assumption: a background failure now intentionally never opens the modal, so its lazily mocked element did not exist. Updated the assertion to read the mock element through the page helper and verify it stays closed. Production behavior was unchanged by this test correction.
 
 Final result: **101/101 tests passed** (5 protocol, 10 extension, 85 playground, 1 CLI), 7 Go vectors, builds, language and artifact checks. The current localhost script contains the background startup and configuration-ready connection gate. The actual connection handler succeeds with a synthetic wallet while the background check is unresolved; a subsequent transaction still fails before signing when network verification fails. No claim of faster upstream latency is made: this change removes that latency from the wallet-access dependency. No user tab reload, user key access or real wallet transaction occurred.
+
+## 2026-11-10: silent background connectivity check
+
+Plan: remove the initial network-status row and slow-response/countdown text from the normal page. Keep Keplr connection available as soon as local configuration loads. Show only a short unavailable message and retry on actual failure, and hide the row after a successful retry. Reuse the timeout/retry/background-connection tests to check visibility and absence of the slow-message timer. Measure public endpoint DNS, TCP, TLS, first-byte and total time without wallet or account access; do not infer server processing time from a single client measurement.
+
+Scope refinement: startup now makes exactly one remote request, RPC `/status`; version/commit and PQC parameter checks remain in the unchanged transaction path. It still rejects wrong chain, stale/invalid height and a syncing node, without blocking Keplr access. The test asserts the exact single-request startup path.
+
+Read-only client samples: RPC status DNS 0.483s, TCP established 0.975s, TLS complete 2.084s, first byte 2.905s, total 2.905s; REST node-info total 5.546s; REST PQC params total 2.471s. These are cumulative curl timings. They show substantial connection/handshake latency and variable response/transfer time; they do not isolate server-side processing, prove a geographic cause or guarantee future latency.
+
+Removing startup params means enforcement mode is initially unknown. The protection button now permits its read-only preflight in that state; the existing transaction guard still rejects non-optional mode before any signing. A regression test covers this case so the quieter startup cannot leave protection controls permanently disabled.
+
+Regression run caught the previous test expectation that an unknown enforcement mode disables the button itself. Updated it to permit only the preflight for unknown mode, while retaining its rejection assertion when the subsequent parameter response is also unknown. Locked/wrong keys, pending policy, disabled protection and known mandatory modes still disable the control; no signing/broadcast guard was relaxed.
+
+Final result: **102/102 tests passed** (5 protocol, 10 extension, 86 playground, 1 CLI), 7 Go vectors, builds, language and packaged-artifact checks. Local HTTP serves the updated page with the network row hidden by default; existing CSS enforces the hidden attribute. No service restart was necessary, no browser tab was reloaded, and no real wallet, backup or transaction was accessed. Browser visual acceptance is not claimed.
