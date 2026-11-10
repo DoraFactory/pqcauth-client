@@ -623,10 +623,15 @@ test('adaptive page hides key setup until connected, then shows only the detecte
   await f.run('connect()');
   assert.equal(f.elements.get('generate').hidden, false); assert.equal(f.elements.get('unlock').hidden, true);
   assert.equal(f.elements.get('backup-flow').hidden, true); assert.equal(f.elements.get('registration-card').hidden, true);
-  f.run('signing = mockKeys.signKeys; recovery = mockKeys.recKeys; render()');
+  f.run("signing = mockKeys.signKeys; recovery = mockKeys.recKeys; $('password').value = 'synthetic-test-password'; localStorage.setItem(localKey(key.bech32Address), JSON.stringify({public_key_sha256:'test'})); render()");
+  assert.equal(f.elements.get('backup-tools').hidden, true, 'No duplicate download/import choices during setup');
+  assert.equal(f.elements.get('password-panel').hidden, true, 'No password entry needed to download');
   assert.equal(f.elements.get('download-sign').hidden, false); assert.equal(f.elements.get('sign-choose').hidden, true);
   assert.equal(f.elements.get('recovery-backup').hidden, true);
   f.run('signDownloaded = true; render()');
+  assert.equal(f.elements.get('password-panel').hidden, false);
+  assert.equal(f.elements.get('password').value, 'synthetic-test-password', 'Hiding the field preserves the existing password');
+  assert.equal(f.elements.get('browse-sign').textContent, 'Choose the file you just saved');
   assert.equal(f.elements.get('sign-choose').hidden, false); assert.equal(f.elements.get('register').disabled, true);
   assert.equal(f.run('signingVerified'), false, 'Requesting a download never verifies a backup');
   f.run('signingVerified = true; render()');

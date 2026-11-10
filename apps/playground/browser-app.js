@@ -148,45 +148,52 @@ function renderView({ connected, hasKey, pending }) {
   show('disable-protection', policy?.policy.self_enforced === true);
   show('receipt-card', connected && (pending || hasReceipt));
   const titles = { checking: 'Checking your account', waiting: 'Waiting for activation', create: 'Create your PQC keys', unlock: 'Welcome back. Unlock your key.',
-    restore: 'Restore your signing key', 'backup-sign': 'Save your signing backup',
-    'backup-recovery': 'Save your recovery backup', register: 'Your backups are verified',
+    restore: 'Restore your signing key', 'backup-sign': 'Save the file for everyday use',
+    'backup-recovery': 'Save the file for account recovery', register: 'Your backups are verified',
     ready: 'Your signing key is ready', mismatch: 'This browser has a different key' };
   const hints = { checking: 'Account status is not confirmed. Refresh to retry; key setup stays paused until the chain responds.', waiting: 'Registration is recorded. Wait for activation and refresh; do not generate or register new keys.', create: 'Create an independent signing key and recovery key. We will guide you through saving and verifying each backup.',
     unlock: 'An encrypted signing key was found for this account in this browser. Enter its backup password to unlock it.',
     restore: 'Select the encrypted signing backup for this account and enter its password. Your Keplr mnemonic is never needed.',
-    'backup-sign': 'First save the signing backup. Then select the downloaded file so we can verify that it decrypts to the same key.',
-    'backup-recovery': 'Signing backup verified. Keep the recovery backup separately offline; it can replace your signing key later.',
+    'backup-sign': 'You will need this file when moving to another computer or browser. There are two files to save; keep this page open until both are checked.',
+    'backup-recovery': 'The first file passed the check. This second file lets you request a replacement signing key if the first is lost. Keep it separately from the first file.',
     register: 'Both encrypted files were re-imported and verified. You can now review registration.',
     ready: 'The unlocked key matches your registered account. Your recovery key is not needed for daily signing.',
     mismatch: 'The saved key does not match the active on-chain key. Export it before making changes. Use a separate browser profile to import the current backup; this page will not overwrite your saved key.' };
-  uiText('vault-title', titles[stage] || 'Connect to get started');
+  uiText('vault-title', stage === 'backup-sign' && signDownloaded ? 'Check the file you just saved' :
+    stage === 'backup-recovery' && !recoveryRecord ? 'Find your saved recovery file' :
+    stage === 'backup-recovery' && recoveryDownloaded ? 'Check your saved recovery file' : titles[stage] || 'Connect to get started');
   uiText('vault-hint', hints[stage] || 'Connect Keplr first.');
   uiText('vault-badge', pending ? 'TRANSACTION PENDING' : stage === 'ready' ? 'UNLOCKED' : stage === 'unlock' ? 'LOCKED' : 'NEXT STEP');
   uiText('account-state', !connected ? 'Connect to get started' : !accountChecked ? 'Checking your account' : pendingPolicy(policy) ? 'Activation pending' :
     !policy ? 'Not protected yet' : policy.policy.self_enforced ? 'PQC protection enabled' : 'PQC protection disabled');
-  show('password-panel', ['create', 'unlock', 'restore', 'backup-sign', 'backup-recovery'].includes(stage));
+  const verifyingFile = (stage === 'backup-sign' && signDownloaded) ||
+    (stage === 'backup-recovery' && (recoveryDownloaded || !recoveryRecord));
+  show('password-panel', ['create', 'unlock', 'restore'].includes(stage) || verifyingFile);
   uiText('password-label', stage === 'create' ? 'Create a backup password' : 'Backup password');
   uiText('password-hint', stage === 'create' ? 'Use at least 12 characters. Keep this password separately from your backup files.' :
+    verifyingFile ? 'Use the password you set earlier. You do not need to create another password.' :
     'This password encrypts your PQC backup. It is not your Keplr password.');
   show('generate', stage === 'create'); show('unlock', stage === 'unlock');
   show('import-toggle', ['create', 'unlock'].includes(stage)); show('import-cancel', importing);
   show('backup-flow', ['restore', 'backup-sign', 'backup-recovery'].includes(stage));
   show('backup-progress', stage !== 'restore');
   uiText('backup-progress', stage === 'backup-recovery' ? 'Backup 2 of 2' : 'Backup 1 of 2');
+  uiText('browse-sign', stage === 'backup-sign' ? 'Choose the file you just saved' : 'Choose everyday-use file');
+  uiText('browse-recovery', recoveryDownloaded ? 'Choose the file you just saved' : 'Choose recovery file');
   show('retry-sign', stage === 'backup-sign' && signDownloaded);
   show('retry-recovery', stage === 'backup-recovery' && recoveryDownloaded && !!recoveryRecord);
   show('sign-backup', ['restore', 'backup-sign'].includes(stage));
   show('download-sign', stage === 'backup-sign' && !signDownloaded);
   show('sign-choose', stage === 'restore' || (stage === 'backup-sign' && signDownloaded));
   uiText('sign-backup-hint', stage === 'restore' ? 'The file must belong to this network, account and signing role.' : signDownloaded ?
-    'Download requested. Now select the file you saved to verify it. A download alone does not confirm a usable backup.' :
-    'Your signing key is encrypted in this browser. Save an external copy before continuing.');
+    'Click below and select the file you just downloaded. Look in your Downloads folder for a name containing "signing". This checks that your saved file works; it does not send the file to a server.' :
+    'Click below to save the first file to your computer. Its name contains "signing". Keep the password you just set; you will need it to use the file.');
   show('recovery-backup', stage === 'backup-recovery');
   show('download-recovery', stage === 'backup-recovery' && !!recoveryRecord && !recoveryDownloaded);
   show('recovery-choose', stage === 'backup-recovery' && (recoveryDownloaded || !recoveryRecord));
-  uiText('recovery-backup-hint', recoveryDownloaded || !recoveryRecord ? 'Select your saved recovery backup to decrypt and verify it.' :
-    'The recovery key is only in page memory. Download it now and keep it separately offline.');
-  show('backup-tools', hasKey && ['ready', 'register', 'mismatch', 'backup-sign', 'backup-recovery'].includes(stage));
+  uiText('recovery-backup-hint', !recoveryRecord ? 'Choose your saved recovery file, with "recovery" in its name. It is no longer loaded in this page. Enter the password used when you saved it.' : recoveryDownloaded ? 'Choose the second file you saved, with "recovery" in its name. We will check that it works with your backup password.' :
+    'Click below to save the second file. Its name contains "recovery". It has not been saved in this browser, so finish this step before closing or refreshing the page.');
+  show('backup-tools', hasKey && ['ready', 'register', 'mismatch'].includes(stage));
   show('restore-saved', stage !== 'mismatch');
   for (const id of ['browse-sign', 'browse-recovery', 'import-toggle', 'import-cancel', 'restore-saved']) $(id).disabled = busy || pending;
   $('download-saved').disabled = $('retry-sign').disabled = busy || !hasKey;
@@ -378,7 +385,7 @@ async function generate() {
       binding: { ...binding(s.owner, 'signing'), public_key_sha256: signHash } }); s.assert();
     signing = sk; recovery = rk; recoveryRecord = encryptedRecovery;
     signingVerified = recoveryVerified = signDownloaded = recoveryDownloaded = false;
-    notice('Generated two independent keys. Download both encrypted backups and re-import both files for verification before registration.');
+    notice('Your keys are ready. Follow the steps to save and check two files before turning on protection. Keep this page open until both are checked.');
     log('Keys generated in the browser', { signing_fingerprint: signHash, recovery_fingerprint: recHash });
   } catch (error) { sk?.secretKey.fill(0); rk?.secretKey.fill(0); throw error; }
   finally { seed.fill(0); recSeed.fill(0); }
@@ -407,7 +414,7 @@ async function loadKey(record, role, verifyBackup = false) {
     accepted = true; policy = acct; accountChecked = true;
     chainFingerprint = fingerprint;
     if (role === 'signing') importing = false;
-    notice(verifyBackup ? 'Encrypted backup decrypted and public key fingerprint verified.' : 'Signing key unlocked.');
+    notice(verifyBackup ? 'The file passed the check. It belongs to this account and works with your password.' : 'Signing key unlocked.');
   } finally { seed.fill(0); if (!accepted) derived?.secretKey.fill(0); }
 }
 function download(record, role) {
@@ -417,7 +424,7 @@ function download(record, role) {
   link.download = `pqcauth-${config.chain_id}-${role}-${key.bech32Address.slice(-8)}.json`; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   if (role === 'signing') signDownloaded = true; else recoveryDownloaded = true;
-  notice('Download requested. Store the password safely and re-import the downloaded file for verification. Keep the recovery backup separately offline.');
+  notice('The browser should now download the file. When it finishes, choose that file below so we can check it works.');
 }
 async function importFile(input, role) {
   const s = session.capture(), file = input.files?.[0];
