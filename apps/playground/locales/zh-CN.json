@@ -299,5 +299,13 @@
   "Saved setup is invalid. Keep your files and retry.": "暂存设置无法读取，请保留备份文件后重试。",
   "Saved backup checks could not be verified. The encrypted setup has been retained.": "暂存的备份检查记录未通过验证，已保留加密设置，没有删除任何备份。",
   "Saved setup needs attention": "暂存的设置需要检查",
-  "The saved setup could not be read safely. Keep your backup files; do not clear browser data. Refresh to retry.": "暂时无法读取已保存的设置。请保留备份文件，不要清除浏览器数据，可以点击刷新重试。"
+  "The saved setup could not be read safely. Keep your backup files; do not clear browser data. Refresh to retry.": "暂时无法读取已保存的设置。请保留备份文件，不要清除浏览器数据，可以点击刷新重试。",
+  "Retry network check": "重新检测网络",
+  "Checking testnet connectivity…": "正在连接测试网…",
+  "The testnet is responding slowly. This check stops after 8 seconds.": "测试网响应较慢，本次检测最多等待 8 秒。",
+  "Testnet unavailable. Retry the network check.": "暂时无法连接测试网，请重新检测。",
+  "Testnet check timed out after 8 seconds. Click Retry network check.": "等待 8 秒仍未完成检测，请点击“重新检测网络”。",
+  "Local testnet configuration could not be loaded.": "无法读取本地测试网配置，请重新检测。",
+  "The testnet node is still synchronizing. Please retry shortly.": "测试网节点仍在同步，请稍后重试。",
+  "Testnet status query failed": "测试网状态查询失败，请重新检测。"
 }

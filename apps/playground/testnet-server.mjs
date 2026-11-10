@@ -42,6 +42,11 @@ const server = http.createServer(async (req, res) => {
         name.endsWith('.css') ? 'text/css' : name.endsWith('.png') ? 'image/png' : name.endsWith('.ttf') ? 'font/ttf' : 'text/html; charset=utf-8');
     }
     if (req.method === 'GET' && req.url === '/api/config') return send(200, { ...CONFIG, token });
+    // Fixed read-only status endpoint; no arbitrary RPC proxy is exposed.
+    if (req.method === 'GET' && req.url === '/api/network-status') {
+      const result = await fetch(CONFIG.rpc + '/status', { signal: AbortSignal.timeout(7000), redirect: 'error' });
+      return send(result.status, await result.text());
+    }
     const upstreamPath = req.url.startsWith('/rest/') ? req.url.slice(5) : '';
     const isRead = req.method === 'GET' && readRoutes.some(pattern => pattern.test(upstreamPath));
     const isWrite = req.method === 'POST' && ['/cosmos/tx/v1beta1/simulate', '/cosmos/tx/v1beta1/txs'].includes(upstreamPath);

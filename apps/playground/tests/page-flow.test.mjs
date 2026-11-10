@@ -59,7 +59,7 @@ function fixture({ registered = false, mutation, switchAccount = false, missing 
     throw new Error('Unexpected mock endpoint: ' + path);
   };
   const ctx = vm.createContext({ ...core, pqc, ml_dsa65, secp256k1, Long, Uint8Array, TextEncoder, TextDecoder,
-    crypto: webcrypto, btoa, atob, console, keyStage, ...draftTools,
+    crypto: webcrypto, btoa, atob, console, keyStage, AbortController, ...draftTools,
     uiText: (id, source) => { element(id).textContent = source; },
     setTimeout: (fn, ms) => { const id = ++timerId; timers.set(id, { fn, ms }); return id; },
     clearTimeout: id => timers.delete(id),
@@ -82,7 +82,7 @@ function fixture({ registered = false, mutation, switchAccount = false, missing 
   });
   vm.runInContext(handlers, ctx);
   const run = source => vm.runInContext(source, ctx);
-  run(`globalThis.originalQueryTx = queryTx;
+  run(`globalThis.originalQueryTx = queryTx; globalThis.originalCheckNetwork = checkNetwork;
     config = {chain_id:'vota-testnet', network_id:b64(new Uint8Array(32)), gas_price:'10000000000', explorer:'https://example.invalid'};
     key = {bech32Address:mockKeys.owner,pubKey:mockKeys.pubKey};session.change(key.bech32Address);
     signing=mockKeys.signKeys;recovery=mockKeys.recKeys;signingVerified=true;recoveryVerified=true;
@@ -914,4 +914,51 @@ test('draft write failure publishes no keys and matching chain state cannot clea
   f.run("const d=setupFor(key.bech32Address);const signPub=d.receipts.signing.publicKey,recPub=d.receipts.recovery.publicKey;delete d.receipts.recovery;localStorage.setItem(localKey(key.bech32Address,'setup-draft-v1'),json(d));getPolicy=async()=>({policy:{self_enforced:true,pending_effective_height:'0',recovery_key_id:'2'},active_signing_key:{public_key:signPub}});rest=async(path,...args)=>path.endsWith('/keys/2')?{key:{public_key:recPub}}:mockRest(path,...args)");
   await assert.rejects(f.run('refresh()'), /backup checks could not be verified/);
   assert.equal(f.run('!!setupFor(key.bech32Address)'), true);
+});
+
+test('startup uses lightweight status but transaction network checks still fetch and validate a full latest block', async () => {
+  const f = fixture();
+  f.run(`config.commit='expected';config.network_id='expected-network';globalThis.requests=[];
+    globalThis.statusResult={node_info:{network:config.chain_id},sync_info:{latest_block_height:'123',latest_block_time:new Date().toISOString(),catching_up:false}};
+    api=async(path,_body,_height,signal)=>{requests.push(path);return {ok:true,data:{result:statusResult}}};
+    rest=async(path)=>{requests.push(path);if(path.endsWith('node_info'))return {default_node_info:{network:config.chain_id},application_version:{git_commit:config.commit,version:'v1.1.0'}};
+      if(path.endsWith('params'))return {params:{network_id:config.network_id},effective_emergency_mode:'EMERGENCY_MODE_NORMAL'};
+      return {block:{header:{chain_id:config.chain_id,height:'124',time:new Date().toISOString()}}};};`);
+  assert.equal((await f.run('originalCheckNetwork({startup:true})')).height, '123');
+  assert.equal(f.run("requests.includes('/api/network-status') && !requests.some(p=>p.endsWith('blocks/latest'))"), true);
+  f.run('requests=[]'); assert.equal((await f.run('originalCheckNetwork()')).height, '124');
+  assert.equal(f.run("requests.some(p=>p.endsWith('blocks/latest')) && !requests.includes('/api/network-status')"), true);
+  for (const mutation of ["statusResult.sync_info.catching_up=true", "statusResult.node_info.network='wrong'", "statusResult.sync_info.latest_block_time='2000-01-01T00:00:00Z'", "statusResult.sync_info.latest_block_height='0'"]) {
+    f.run("statusResult.node_info.network=config.chain_id;statusResult.sync_info={latest_block_height:'123',latest_block_time:new Date().toISOString(),catching_up:false}");
+    f.run(mutation); await assert.rejects(f.run('originalCheckNetwork({startup:true})'));
+  }
+});
+
+test('slow startup stops after its deadline, shows retry, and succeeds without reloading or touching stored backups', async () => {
+  const f = fixture(); f.run("clearSecrets();key=null;window.isSecureContext=true;localStorage.setItem('synthetic-backup','unchanged');api=async()=>({ok:true,data:config});checkNetwork=({signal})=>new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true}))");
+  const pending = f.run('initializeNetwork()');
+  await Promise.resolve(); await Promise.resolve();
+  const slow = [...f.timers.values()].find(t => t.ms === 3000); slow.fn();
+  assert.match(f.elements.get('network').textContent, /responding slowly/);
+  [...f.timers.values()].find(t => t.ms === 8000).fn();
+  await pending;
+  assert.equal(f.elements.get('connect').disabled, true);
+  assert.equal(f.elements.get('retry-network').hidden, false);
+  assert.equal(f.elements.get('retry-network').disabled, false);
+  assert.equal(f.elements.get('operation-result').open, true);
+  assert.match(f.elements.get('network').textContent, /unavailable/);
+  f.run("checkNetwork=async()=>{uiText('network','vota-testnet healthy');return {height:'123'}}");
+  await f.elements.get('retry-network').onclick();
+  assert.equal(f.elements.get('retry-network').hidden, true);
+  assert.equal(f.elements.get('connect').disabled, false);
+  assert.equal(f.store.get('synthetic-backup'), 'unchanged');
+  assert.equal(f.calls.wallet, 0);assert.equal(f.calls.broadcasts.length, 0);
+});
+
+test('configuration failure also offers retry and never leaves the page claiming verification is in progress', async () => {
+  const f = fixture(); f.run("clearSecrets();key=null;config=undefined;api=async()=>{throw Error('local connection failed')}");
+  await f.run('initializeNetwork()');
+  assert.equal(f.elements.get('retry-network').hidden, false);
+  assert.equal(f.elements.get('connect').disabled, true);
+  assert.match(f.elements.get('network').textContent, /unavailable/);
 });

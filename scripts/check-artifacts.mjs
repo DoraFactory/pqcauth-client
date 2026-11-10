@@ -25,8 +25,8 @@ const reservation = net.createServer(); reservation.listen(0, '127.0.0.1'); awai
 const port = reservation.address().port; await new Promise(resolve => reservation.close(resolve));
 // Replace upstream fetch only in this test process: exercise proxy headers without chain requests.
 const stub = `globalThis.fetch = async (_url, options) => new Response(JSON.stringify({
-  requestedHeight: options.headers['X-Cosmos-Block-Height'] ?? null
-}), { headers: { 'x-cosmos-block-height': options.headers['X-Cosmos-Block-Height'] ?? '100' } });
+  requestedUrl: _url, requestedHeight: options.headers?.['X-Cosmos-Block-Height'] ?? null
+}), { headers: { 'x-cosmos-block-height': options.headers?.['X-Cosmos-Block-Height'] ?? '100' } });
 await import('./apps/playground/testnet-server.mjs');`;
 const child = spawn(process.execPath, ['--input-type=module', '-e', stub], {
   cwd: root, env: { ...process.env, PQC_TEST_PORT: String(port) }, stdio: ['ignore','pipe','pipe'],
@@ -57,6 +57,11 @@ try {
     assert.equal((await fetch(origin + route)).status, 404, route);
   }
   assert.equal((await fetch(origin + '/api/config', { headers: { Origin: 'https://evil.invalid' } })).status, 403);
+  const status = await fetch(origin + '/api/network-status');
+  assert.equal(status.status, 200);
+  assert.equal((await status.json()).requestedUrl, 'https://vota-testnet-rpc.dorafactory.org/status');
+  assert.equal((await fetch(origin + '/api/network-status?url=https://evil.invalid')).status, 404);
+  assert.equal((await fetch(origin + '/api/network-status', { method: 'POST' })).status, 404);
   const accountRoute = '/rest/cosmos/auth/v1beta1/account_info/dora1rnl0x4c644dlzct5a8fej29drft3va5njyvp52';
   const pinned = await fetch(origin + accountRoute, { headers: { 'X-Cosmos-Block-Height': '123' } });
   assert.equal(pinned.status, 200); assert.equal(pinned.headers.get('x-cosmos-block-height'), '123');

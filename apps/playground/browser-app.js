@@ -9,7 +9,7 @@ const $ = id => document.getElementById(id);
 const session = new Session();
 let config, key, signing, recovery, recoveryRecord, signingVerified = false, recoveryVerified = false;
 let busy = false, healthy = false, policy = null, idleTimer, dismissPreview;
-let statusTimer, statusPollAttempts = 0;
+let statusTimer, statusPollAttempts = 0, initializing = false;
 let enforcementMode;
 let accountChecked = false;
 let lastNotice = '', noticeRevision = 0, notificationsReady = false;
@@ -108,8 +108,8 @@ window.addEventListener('storage', event => {
 });
 window.addEventListener('pagehide', clearSecrets);
 
-async function api(path, body, height) {
-  const response = await fetch(path, { method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(25000),
+async function api(path, body, height, signal) {
+  const response = await fetch(path, { method: body ? 'POST' : 'GET', signal: signal || AbortSignal.timeout(25000),
     headers: body ? { 'Content-Type': 'application/json', 'X-PQC-Token': config.token } : height ? { 'X-Cosmos-Block-Height': height } : {},
     body: body ? JSON.stringify(body) : undefined });
   let data;
@@ -117,8 +117,8 @@ async function api(path, body, height) {
   catch { throw new Error(`The node returned an unreadable response (${response.status}). Please retry.`); }
   return { status: response.status, data, ok: response.ok, height: response.headers.get('x-cosmos-block-height') };
 }
-async function rest(path, body) {
-  const r = await api('/rest' + path, body);
+async function rest(path, body, signal) {
+  const r = await api('/rest' + path, body, undefined, signal);
   if (!r.ok) throw new Error(`Testnet query failed (${r.status}): ${r.data.message || r.data.error || 'Unknown error'}`);
   return r.data;
 }
@@ -128,12 +128,16 @@ async function getPolicy(owner) {
   if (!r.ok || !r.data.policy) throw new Error(`Cannot confirm PQC account state (${r.status}): ${r.data.message || r.data.error || 'Unknown error'}. Your files are unchanged. Please retry.`);
   return r.data;
 }
-async function checkNetwork() {
+async function checkNetwork({ startup = false, signal } = {}) {
   const [node, params, block] = await Promise.all([
-    rest('/cosmos/base/tendermint/v1beta1/node_info'), rest('/doravota/pqcauth/v1/params'),
-    rest('/cosmos/base/tendermint/v1beta1/blocks/latest'),
+    rest('/cosmos/base/tendermint/v1beta1/node_info', undefined, signal), rest('/doravota/pqcauth/v1/params', undefined, signal),
+    startup ? api('/api/network-status', undefined, undefined, signal).then(r => {
+      if (!r.ok || !r.data.result) throw new Error('Testnet status query failed');
+      return r.data.result;
+    }) : rest('/cosmos/base/tendermint/v1beta1/blocks/latest', undefined, signal),
   ]);
-  const header = (block.sdk_block || block.block)?.header;
+  const header = startup ? { chain_id: block.node_info?.network, height: block.sync_info?.latest_block_height, time: block.sync_info?.latest_block_time } : (block.sdk_block || block.block)?.header;
+  if (startup && block.sync_info?.catching_up !== false) throw new Error('The testnet node is still synchronizing. Please retry shortly.');
   if (node.default_node_info?.network !== config.chain_id || header?.chain_id !== config.chain_id ||
       node.application_version?.git_commit !== config.commit || params.params?.network_id !== config.network_id ||
       !Number.isFinite(Date.parse(header?.time)) || Math.abs(Date.now() - Date.parse(header.time)) > 120000) {
@@ -716,6 +720,37 @@ async function transaction(kind) {
   handleResult(result, s.owner, kind, meta); await refresh();
 }
 
+async function initializeNetwork() {
+  if (initializing) return;
+  initializing = true; healthy = false;
+  $('connect').disabled = true;
+  $('retry-network').hidden = false; $('retry-network').disabled = true;
+  uiText('network', 'Checking testnet connectivity…');
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), 8000);
+  const slow = setTimeout(() => uiText('network', 'The testnet is responding slowly. This check stops after 8 seconds.'), 3000);
+  try {
+    const response = await api('/api/config', undefined, undefined, controller.signal);
+    if (!response.ok || !response.data.chain_id) throw new Error('Local testnet configuration could not be loaded.');
+    config = response.data;
+    if (!window.isSecureContext || !navigator.locks) throw new Error('Open http://127.0.0.1:8787 in Chrome');
+    await checkNetwork({ startup: true, signal: controller.signal });
+    if (controller.signal.aborted) throw new Error('Testnet check timed out after 8 seconds. Click Retry network check.');
+    healthy = true; $('retry-network').hidden = true;
+    notice(window.keplr ? 'Testnet connection is healthy. Connect Keplr.' : 'Testnet connection is healthy. Open this page in Chrome with Keplr installed.');
+    touch();
+  } catch (error) {
+    uiText('network', 'Testnet unavailable. Retry the network check.');
+    const message = controller.signal.aborted ? 'Testnet check timed out after 8 seconds. Click Retry network check.' : error.message;
+    resultPopup(message, true); log('Initialization failed', { error: message });
+  } finally {
+    clearTimeout(deadline); clearTimeout(slow);
+    initializing = false; $('retry-network').disabled = false;
+    render(); notificationsReady = true;
+  }
+}
+
+$('retry-network').onclick = () => initializeNetwork();
 $('operation-result-close').onclick = () => $('operation-result').close();
 $('create-recovery').onclick = () => run(createRecovery);
 $('connect').onclick = () => run(connect);
@@ -737,11 +772,5 @@ $('recovery-file').onchange = () => run(() => importFile($('recovery-file'), 're
 for (const kind of ['register', 'hybrid', 'classic', 'disable-protection', 'enable-protection']) $(kind).onclick = () => run(() => transaction(kind));
 (async () => {
   setupLanguage(document, localStorage, navigator.language, () => { if (config) render(); });
-  try {
-    config = (await api('/api/config')).data;
-    if (!window.isSecureContext || !navigator.locks) throw new Error('Open http://127.0.0.1:8787 in Chrome');
-    await checkNetwork(); healthy = true;
-    notice(window.keplr ? 'Testnet connection is healthy. Connect Keplr.' : 'Testnet connection is healthy. Open this page in Chrome with Keplr installed.');
-    touch(); render(); notificationsReady = true;
-  } catch (error) { resultPopup(error.message, true); log('Initialization failed', { error: error.message }); }
+  await initializeNetwork();
 })();
