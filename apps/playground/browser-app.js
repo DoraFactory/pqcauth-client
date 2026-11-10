@@ -233,7 +233,14 @@ function renderView({ connected, hasKey, pending }) {
     signingVerified, recoveryVerified, importing, matches, awaitingActivation: !!policy && !policy.active_signing_key });
   const show = (id, visible) => { $(id).hidden = !visible; };
   show('welcome', !connected); show('vault', connected);
-  show('connect', !connected); show('refresh', connected); show('lock', connected && !!(signing || recovery));
+  show('connect', !connected); show('wallet-menu', connected);
+  if (connected) {
+    $('wallet-short-address').textContent = `${key.bech32Address.slice(0, 9)}…${key.bech32Address.slice(-6)}`;
+    $('wallet-short-address').title = key.bech32Address;
+  } else {
+    $('wallet-menu').open = false; $('wallet-short-address').textContent = ''; $('wallet-short-address').title = '';
+  }
+  show('refresh', connected); show('lock', connected && !!(signing || recovery));
   show('registration-card', stage === 'register');
   show('tests-card', connected && accountChecked && !!policy?.policy.self_enforced);
   show('management-card', connected && accountChecked && !!policy?.active_signing_key);
@@ -815,6 +822,13 @@ async function initializeNetwork({ background = false } = {}) {
   }
 }
 
+document.addEventListener('click', event => {
+  const menu = $('wallet-menu');
+  if (menu.open && !menu.contains(event.target)) menu.open = false;
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') $('wallet-menu').open = false;
+});
 $('transaction-progress').oncancel = event => event.preventDefault();
 $('retry-network').onclick = () => initializeNetwork();
 $('operation-result-close').onclick = () => $('operation-result').close();

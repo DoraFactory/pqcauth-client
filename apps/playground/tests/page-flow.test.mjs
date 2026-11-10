@@ -1099,3 +1099,23 @@ test('localized memo is committed identically in simulations, review, wallet req
   assert.equal(f.calls.wallet, 1); assert.equal(f.calls.broadcasts.length, 1);
   assert.equal(f.run("$('transaction-progress').open"), false);
 });
+
+test('header wallet menu shows the selected account and clears on disconnect without losing refresh or lock controls', async () => {
+  const f = fixture(); f.run('clearSecrets();key=null;render()');
+  assert.equal(f.elements.get('connect').hidden, false);
+  assert.equal(f.elements.get('wallet-menu').hidden, true);
+  await f.run('connect()');
+  assert.equal(f.elements.get('connect').hidden, true);
+  assert.equal(f.elements.get('wallet-menu').hidden, false);
+  assert.equal(f.elements.get('wallet-short-address').textContent, `${owner.slice(0,9)}…${owner.slice(-6)}`);
+  assert.equal(f.elements.get('wallet-short-address').title, owner);
+  assert.equal(f.elements.get('address').textContent, owner);
+  assert.equal(f.elements.get('refresh').hidden, false);
+  f.run("$('wallet-menu').open=true;signing=mockKeys.signKeys;render()");
+  assert.equal(f.elements.get('lock').hidden, false);
+  f.run('lock(true)');
+  assert.equal(f.elements.get('wallet-menu').hidden, true);
+  assert.equal(f.elements.get('wallet-menu').open, false);
+  assert.equal(f.elements.get('wallet-short-address').textContent, '');
+  assert.equal(f.elements.get('connect').hidden, false);
+});
