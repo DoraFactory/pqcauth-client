@@ -255,7 +255,7 @@ function renderView({ connected, hasKey, pending }) {
     stage === 'backup-recovery' && !recoveryRecord ? 'Prepare the second file' :
     stage === 'backup-recovery' && recoveryDownloaded ? 'Check your saved recovery file' : titles[stage] || 'Connect to get started');
   uiText('vault-hint', stage === 'unlock' && setupFor(key.bech32Address) && !policy ? 'An unfinished setup is saved in this browser. Enter its password to continue with the same two files.' : stage === 'backup-recovery' && !recoveryRecord ? 'The second key is no longer available in this page. If you never saved its file, create a new second key below. Your first file stays unchanged.' : hints[stage] || 'Connect Keplr first.');
-  uiText('vault-badge', pending ? 'TRANSACTION PENDING' : stage === 'ready' ? 'UNLOCKED' : stage === 'unlock' ? 'LOCKED' : 'NEXT STEP');
+  uiText('vault-badge', pending ? 'TRANSACTION PENDING' : stage === 'ready' ? 'UNLOCKED' : stage === 'unlock' ? 'PQC KEY LOCKED' : 'NEXT STEP');
   uiText('account-state', !connected ? 'Connect to get started' : !accountChecked ? 'Checking your account' : pendingPolicy(policy) ? 'Activation pending' :
     !policy ? 'Not protected yet' : policy.policy.self_enforced ? 'PQC protection enabled' : 'PQC protection disabled');
   const verifyingFile = (stage === 'backup-sign' && signDownloaded) ||

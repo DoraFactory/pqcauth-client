@@ -83,7 +83,7 @@
   "The saved key does not match the active on-chain key. Export it before making changes. Use a separate browser profile to import the current backup; this page will not overwrite your saved key.": "本地保存的密钥与链上当前密钥不匹配。请先导出保存；可在独立浏览器配置中导入正确备份。本页面不会覆盖已有密钥。",
   "TRANSACTION PENDING": "交易待确认",
   "UNLOCKED": "已解锁",
-  "LOCKED": "已锁定",
+  "PQC KEY LOCKED": "PQC 密钥待解锁",
   "NEXT STEP": "当前步骤",
   "Activation pending": "等待生效",
   "Not protected yet": "尚未开启保护",
