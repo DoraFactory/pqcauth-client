@@ -1004,3 +1004,24 @@ test('unknown enforcement mode allows a protection preflight but never bypasses 
   await assert.rejects(f.run("transaction('disable-protection')"), /not in optional protection mode/);
   assert.equal(f.calls.wallet, 0); assert.equal(f.calls.broadcasts.length, 0);
 });
+
+test('unregistered local setup has resume copy while registered accounts have unlock copy', async () => {
+  for (const registered of [false, true]) {
+    const f = fixture({ registered });
+    await f.run("(async()=>{localStorage.setItem(localKey(key.bech32Address),json({public_key_sha256:await sha256(signing.publicKey)}));clearSecrets();await refresh()})()");
+    assert.equal(f.elements.get('vault-title').textContent, registered ? 'Unlock your PQC key' : 'Continue setting up PQC protection');
+    assert.equal(f.elements.get('vault-badge').textContent, registered ? 'PQC KEY LOCKED' : 'SETUP INCOMPLETE');
+    assert.equal(f.elements.get('unlock').textContent, registered ? 'Unlock signing key' : 'Continue setup');
+    assert.equal(f.elements.get('unlock').hidden, false);
+    assert.equal(f.elements.get('password-panel').hidden, false);
+    if (!registered) {
+      assert.equal(f.elements.get('account-state').textContent, 'PQC protection not registered');
+      assert.match(f.elements.get('vault-hint').textContent, /not registered yet/);
+      assert.equal(f.elements.get('generate').hidden, true);
+    }
+  }
+  const draft = await generatedSetup(); draft.run('lock()'); await draft.run('refresh()');
+  assert.equal(draft.elements.get('vault-title').textContent, 'Continue setting up PQC protection');
+  assert.match(draft.elements.get('vault-hint').textContent, /unfinished setup/);
+  assert.equal(draft.elements.get('unlock').textContent, 'Continue setup');
+});

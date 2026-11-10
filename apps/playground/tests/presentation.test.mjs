@@ -9,7 +9,7 @@ const html = readFileSync(new URL('../browser.html', import.meta.url), 'utf8');
 test('presentation detects create, unlock, restore, sequential backup, ready and mismatch states', () => {
   const base = { connected: true };
   const cases = [
-    [{}, 'create'], [{ stored: true }, 'unlock'],
+    [{}, 'create'], [{ stored: true }, 'resume'],
     [{ stored: true, signing: true }, 'backup-sign'],
     [{ stored: true, signing: true, signingVerified: true }, 'backup-recovery'],
     [{ stored: true, signing: true, signingVerified: true, recoveryVerified: true }, 'register'],

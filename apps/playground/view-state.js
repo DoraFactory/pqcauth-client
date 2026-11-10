@@ -11,7 +11,7 @@ export function keyStage(s) {
     return s.signing ? 'ready' : 'unlock';
   }
   if (!s.stored && !s.signing) return 'create';
-  if (!s.signing) return 'unlock';
+  if (!s.signing) return 'resume';
   if (!s.signingVerified) return 'backup-sign';
   if (!s.recoveryVerified) return 'backup-recovery';
   return 'register';

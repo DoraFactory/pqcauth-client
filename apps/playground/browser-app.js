@@ -239,11 +239,12 @@ function renderView({ connected, hasKey, pending }) {
   show('enable-protection', policy?.policy.self_enforced === false);
   show('disable-protection', policy?.policy.self_enforced === true);
   show('receipt-card', connected && (pending || hasReceipt));
-  const titles = { checking: 'Checking your account', waiting: 'Waiting for activation', create: 'Create your PQC keys', unlock: 'Welcome back. Unlock your key.',
+  const titles = { checking: 'Checking your account', waiting: 'Waiting for activation', create: 'Create your PQC keys', unlock: 'Unlock your PQC key', resume: 'Continue setting up PQC protection',
     restore: 'Restore your signing key', 'backup-sign': 'Save the file for everyday use',
     'backup-recovery': 'Save the file for account recovery', register: 'Your backups are verified',
     ready: 'Your signing key is ready', mismatch: 'This browser has a different key' };
   const hints = { checking: 'Account status is not confirmed. Refresh to retry; key setup stays paused until the chain responds.', waiting: 'Registration is recorded. Wait for activation and refresh; do not generate or register new keys.', create: 'Create an independent signing key and recovery key. We will guide you through saving and verifying each backup.',
+    resume: 'This account is not registered yet. This browser has a key saved from an earlier setup or import. Enter the backup password used then to continue with backup checks and registration.',
     unlock: 'An encrypted signing key was found for this account in this browser. Enter its backup password to unlock it.',
     restore: 'Select the encrypted signing backup for this account and enter its password. Your Keplr mnemonic is never needed.',
     'backup-sign': 'You will need this file when moving to another computer or browser. Your unfinished setup is saved here, but you still need to keep both downloaded files.',
@@ -254,19 +255,21 @@ function renderView({ connected, hasKey, pending }) {
   uiText('vault-title', stage === 'backup-sign' && signDownloaded ? 'Check the file you just saved' :
     stage === 'backup-recovery' && !recoveryRecord ? 'Prepare the second file' :
     stage === 'backup-recovery' && recoveryDownloaded ? 'Check your saved recovery file' : titles[stage] || 'Connect to get started');
-  uiText('vault-hint', stage === 'unlock' && setupFor(key.bech32Address) && !policy ? 'An unfinished setup is saved in this browser. Enter its password to continue with the same two files.' : stage === 'backup-recovery' && !recoveryRecord ? 'The second key is no longer available in this page. If you never saved its file, create a new second key below. Your first file stays unchanged.' : hints[stage] || 'Connect Keplr first.');
-  uiText('vault-badge', pending ? 'TRANSACTION PENDING' : stage === 'ready' ? 'UNLOCKED' : stage === 'unlock' ? 'PQC KEY LOCKED' : 'NEXT STEP');
+  uiText('vault-hint', stage === 'resume' && setupFor(key.bech32Address) ? 'This account is not registered yet. An unfinished setup is saved in this browser. Enter your previous backup password to continue, then finish checking your backups before enabling protection.' : stage === 'backup-recovery' && !recoveryRecord ? 'The second key is no longer available in this page. If you never saved its file, create a new second key below. Your first file stays unchanged.' : hints[stage] || 'Connect Keplr first.');
+  uiText('vault-badge', pending ? 'TRANSACTION PENDING' : stage === 'ready' ? 'UNLOCKED' : stage === 'unlock' ? 'PQC KEY LOCKED' : stage === 'resume' ? 'SETUP INCOMPLETE' : 'NEXT STEP');
   uiText('account-state', !connected ? 'Connect to get started' : !accountChecked ? 'Checking your account' : pendingPolicy(policy) ? 'Activation pending' :
-    !policy ? 'Not protected yet' : policy.policy.self_enforced ? 'PQC protection enabled' : 'PQC protection disabled');
+    !policy ? 'PQC protection not registered' : policy.policy.self_enforced ? 'PQC protection enabled' : 'PQC protection disabled');
   const verifyingFile = (stage === 'backup-sign' && signDownloaded) ||
     (stage === 'backup-recovery' && (recoveryDownloaded || !recoveryRecord));
-  show('password-panel', ['create', 'unlock', 'restore'].includes(stage) || verifyingFile);
+  show('password-panel', ['create', 'resume', 'unlock', 'restore'].includes(stage) || verifyingFile);
   uiText('password-label', stage === 'create' ? 'Create a backup password' : 'Backup password');
   uiText('password-hint', stage === 'create' ? 'Use at least 12 characters. Keep this password separately from your backup files.' :
+    stage === 'resume' ? 'Use your previous backup password to continue. It is not your Keplr password.' :
     verifyingFile ? 'Use the password you set earlier. You do not need to create another password.' :
     'This password encrypts your PQC backup. It is not your Keplr password.');
-  show('generate', stage === 'create'); show('unlock', stage === 'unlock');
-  show('import-toggle', ['create', 'unlock'].includes(stage)); show('import-cancel', importing);
+  show('generate', stage === 'create'); show('unlock', ['resume', 'unlock'].includes(stage));
+  uiText('unlock', stage === 'resume' ? 'Continue setup' : 'Unlock signing key');
+  show('import-toggle', ['create', 'resume', 'unlock'].includes(stage)); show('import-cancel', importing);
   show('backup-flow', ['restore', 'backup-sign', 'backup-recovery'].includes(stage));
   show('backup-progress', stage !== 'restore');
   uiText('backup-progress', stage === 'backup-recovery' ? 'Backup 2 of 2' : 'Backup 1 of 2');

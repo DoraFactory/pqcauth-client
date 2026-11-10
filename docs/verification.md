@@ -168,3 +168,9 @@ Removing startup params means enforcement mode is initially unknown. The protect
 Regression run caught the previous test expectation that an unknown enforcement mode disables the button itself. Updated it to permit only the preflight for unknown mode, while retaining its rejection assertion when the subsequent parameter response is also unknown. Locked/wrong keys, pending policy, disabled protection and known mandatory modes still disable the control; no signing/broadcast guard was relaxed.
 
 Final result: **102/102 tests passed** (5 protocol, 10 extension, 86 playground, 1 CLI), 7 Go vectors, builds, language and packaged-artifact checks. Local HTTP serves the updated page with the network row hidden by default; existing CSS enforces the hidden attribute. No service restart was necessary, no browser tab was reloaded, and no real wallet, backup or transaction was accessed. Browser visual acceptance is not claimed.
+
+## 2026-11-10: distinguish setup from registered-key unlock
+
+Presentation plan: an unregistered account with a stored signing key or encrypted setup draft must say setup is incomplete and offer Continue setup, not Welcome back or key locked. A new account with no local key still offers creation; a registered account offers unlock; failed chain queries remain unknown. Update both language catalogs and the title, account state, badge, explanation, password hint and button together. Preserve encryption, local records, registration guards and the existing resume handler. Add state-based presentation assertions for legacy saved keys, current drafts and registered accounts.
+
+Result: **103/103 tests passed** (5 protocol, 10 extension, 87 playground, 1 CLI), 7 Go vectors, builds, language and artifact checks. HTTP confirms the current built script serves the state-aware copy. No user storage, backup or wallet was accessed; the active browser tab was not reloaded. Changes are presentation-only and do not regenerate or overwrite keys.
