@@ -12,6 +12,7 @@ import { secp256k1 } from '@noble/curves/secp256k1.js';
 import Long from 'long';
 import * as draftTools from '../setup-draft.js';
 import { keyStage } from '../view-state.js';
+import { translate } from '../i18n.js';
 
 // Address derived from classicSeed, not a live wallet address.
 const owner = 'dora1rnl0x4c644dlzct5a8fej29drft3va5njyvp52';
@@ -59,7 +60,7 @@ function fixture({ registered = false, mutation, switchAccount = false, missing 
     throw new Error('Unexpected mock endpoint: ' + path);
   };
   const ctx = vm.createContext({ ...core, pqc, ml_dsa65, secp256k1, Long, Uint8Array, TextEncoder, TextDecoder,
-    crypto: webcrypto, btoa, atob, console, keyStage, AbortController, ...draftTools,
+    crypto: webcrypto, btoa, atob, console, keyStage, translate, AbortController, ...draftTools,
     uiText: (id, source) => { element(id).textContent = source; },
     setTimeout: (fn, ms) => { const id = ++timerId; timers.set(id, { fn, ms }); return id; },
     clearTimeout: id => timers.delete(id),
@@ -82,7 +83,7 @@ function fixture({ registered = false, mutation, switchAccount = false, missing 
   });
   vm.runInContext(handlers, ctx);
   const run = source => vm.runInContext(source, ctx);
-  run(`globalThis.originalQueryTx = queryTx; globalThis.originalCheckNetwork = checkNetwork;
+  run(`globalThis.originalPreview = preview; globalThis.originalQueryTx = queryTx; globalThis.originalCheckNetwork = checkNetwork;
     config = {chain_id:'vota-testnet', network_id:b64(new Uint8Array(32)), gas_price:'10000000000', explorer:'https://example.invalid'};
     key = {bech32Address:mockKeys.owner,pubKey:mockKeys.pubKey};session.change(key.bech32Address);
     signing=mockKeys.signKeys;recovery=mockKeys.recKeys;signingVerified=true;recoveryVerified=true;
@@ -1024,4 +1025,77 @@ test('unregistered local setup has resume copy while registered accounts have un
   assert.equal(draft.elements.get('vault-title').textContent, 'Continue setting up PQC protection');
   assert.match(draft.elements.get('vault-hint').textContent, /unfinished setup/);
   assert.equal(draft.elements.get('unlock').textContent, 'Continue setup');
+});
+
+async function waitForPage(f, expression) {
+  for (let i = 0; i < 200; i++) {
+    if (f.run(expression)) return;
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  assert.fail('Page did not reach expected state: ' + expression);
+}
+
+test('transaction progress is immediately visible during slow preparation and closes on error', async () => {
+  const f = fixture();
+  f.run("checkNetwork=()=>new Promise((_resolve,reject)=>{globalThis.failNetwork=reject})");
+  const pending = f.run("run(()=>transaction('register'))");
+  await waitForPage(f, "typeof failNetwork === 'function'");
+  assert.equal(f.run("$('transaction-progress').open"), true);
+  assert.equal(f.elements.get('transaction-progress-title').textContent, 'Preparing your transaction');
+  assert.equal(f.elements.get('transaction-step-1').className, 'current');
+  assert.equal(f.elements.get('notice').hidden, true);
+  f.run("failNetwork(Error('502 unavailable'))"); await pending;
+  assert.equal(f.run("$('transaction-progress').open"), false);
+  assert.equal(f.run("$('operation-result').open"), true);
+  assert.equal(f.calls.wallet, 0); assert.equal(f.calls.broadcasts.length, 0);
+});
+
+test('waiting for Keplr uses the central progress dialog and rejection never broadcasts', async () => {
+  const f = fixture();
+  f.run("window.keplr.signDirect=()=>new Promise((_resolve,reject)=>{globalThis.rejectWallet=reject})");
+  const pending = f.run("run(()=>transaction('register'))");
+  await waitForPage(f, "typeof rejectWallet === 'function'");
+  assert.equal(f.run("$('transaction-progress').open"), true);
+  assert.equal(f.elements.get('transaction-progress-title').textContent, 'Confirm in Keplr');
+  assert.equal(f.elements.get('transaction-step-4').className, 'current');
+  assert.equal(f.elements.get('notice').hidden, true);
+  f.run("rejectWallet(Error('User rejected signature'))"); await pending;
+  assert.equal(f.run("$('transaction-progress').open"), false);
+  assert.equal(f.run("$('operation-result').open"), true);
+  assert.match(f.elements.get('operation-result-text').textContent, /rejected/);
+  assert.equal(f.calls.broadcasts.length, 0);
+});
+
+test('human review shows account effect and exact fee, collapses technical data, and cancellation stops signing', async () => {
+  const f = fixture(); f.run('preview=originalPreview');
+  const pending = f.run("run(()=>transaction('register'))");
+  await waitForPage(f, "$('preview').open");
+  assert.equal(f.run("$('transaction-progress').open"), false);
+  assert.equal(f.elements.get('review-title').textContent, 'Enable PQC protection');
+  assert.match(f.elements.get('review-effect').textContent, /No DORA is transferred/);
+  assert.equal(f.elements.get('review-owner').textContent, owner);
+  assert.equal(f.elements.get('review-network').textContent, 'vota-testnet');
+  assert.equal(f.elements.get('review-amount').textContent, 'No transfer');
+  assert.equal(f.elements.get('review-fee').textContent, '0.00212 test DORA');
+  assert.equal(f.elements.get('preview-details').open, false);
+  assert.match(f.elements.get('preview-text').textContent, /Signing key SHA-256/);
+  assert.match(f.elements.get('review-memo').textContent, /Enable PQC protection/);
+  assert.equal(f.elements.get('approve').disabled, true);
+  f.elements.get('cancel').onclick(); await pending;
+  assert.equal(f.run("$('transaction-progress').open || $('preview').open"), false);
+  assert.equal(f.calls.wallet, 0); assert.equal(f.calls.broadcasts.length, 0);
+});
+
+test('localized memo is committed identically in simulations, review, wallet request and broadcast', async () => {
+  const f = fixture();
+  f.run("document.documentElement={lang:'zh-CN'};preview=async(_summary,review)=>{globalThis.reviewedMemo=review.memo;return true}");
+  await f.run("transaction('register')");
+  const expectedMemo = translate('Enable PQC protection; no transfer; network fee only', 'zh-CN');
+  assert.equal(f.run('reviewedMemo'), expectedMemo);
+  for (const raw of [...f.calls.simulations, ...f.calls.broadcasts]) {
+    const body = fields(raw)[1][0];
+    assert.equal(new TextDecoder().decode(fields(body)[2][0]), expectedMemo);
+  }
+  assert.equal(f.calls.wallet, 1); assert.equal(f.calls.broadcasts.length, 1);
+  assert.equal(f.run("$('transaction-progress').open"), false);
 });

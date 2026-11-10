@@ -64,5 +64,6 @@ test('real HTML includes all literal element IDs used by the page', () => {
   const app = readFileSync(new URL('../browser-app.js', import.meta.url), 'utf8');
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
   assert.equal(new Set(ids).size, ids.length, 'No duplicate element IDs');
+  for (const id of [...Array.from({length:5}, (_,i)=>`transaction-step-${i+1}`), ...['title','effect','owner','network','amount','fee','memo'].map(field=>`review-${field}`)]) assert(ids.includes(id), `Missing dynamic element ${id}`);
   for (const [, id] of app.matchAll(/(?:\$\(|uiText\(|show\()'([^']+)'/g)) assert(ids.includes(id), `Missing element ${id}`);
 });

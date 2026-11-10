@@ -1,6 +1,6 @@
 import { setupDraft, readSetupDraft, recordSetupCheck, hasSetupCheck } from './setup-draft.js';
 import { keyStage } from './view-state.js';
-import { uiText, setupLanguage } from './i18n.js';
+import { uiText, setupLanguage, translate } from './i18n.js';
 import { ml_dsa65, Long, pqc, secp256k1 } from './pqc-bundle.js';
 import { Session, b64, unb64, bytesEqual, sha256, storageKey, sealSeed, openSeed,
   assertSigned, assertWalletBinding, txResult, isExpectedRejection, isMissingPolicy, parseDora, formatDora, submitOnce, transactionTimeout, assessExpiredTransaction } from './client-core.js';
@@ -10,7 +10,7 @@ const session = new Session();
 let config, key, signing, recovery, recoveryRecord, signingVerified = false, recoveryVerified = false;
 let busy = false, healthy = false, configReady = false, policy = null, idleTimer, dismissPreview;
 let statusTimer, statusPollAttempts = 0, initializing = false;
-let enforcementMode;
+let enforcementMode, activeTransaction = false;
 let accountChecked = false;
 let lastNotice = '', noticeRevision = 0, notificationsReady = false;
 let importing = false, signDownloaded = false, recoveryDownloaded = false, chainFingerprint = null, hasReceipt = false;
@@ -31,6 +31,7 @@ function resultPopup(message, failed = false) {
 function notice(message) {
   lastNotice = message; noticeRevision++;
   uiText('notice', message);
+  if (activeTransaction) { uiText('transaction-progress-detail', message); $('notice').hidden = true; return; }
   $('notice').hidden = !busy;
   if (!busy && notificationsReady) resultPopup(message);
 }
@@ -618,7 +619,39 @@ async function importFile(input, role) {
     await loadKey(JSON.parse(text), role, true);
   } finally { input.value = ''; } // Allow selecting the same file again after a failed request.
 }
-function preview(summary) {
+function transactionProgress(step, title, detail) {
+  uiText('transaction-progress-title', title);
+  uiText('transaction-progress-detail', detail);
+  for (let i = 1; i <= 5; i++) $(`transaction-step-${i}`).className = i < step ? 'complete' : i === step ? 'current' : '';
+  $('notice').hidden = true;
+  if (!$('transaction-progress').open) $('transaction-progress').showModal();
+}
+function operationReview(kind, owner, fee, memo) {
+  const titles = { register: 'Enable PQC protection', hybrid: 'Test a protected transfer', classic: 'Test rejection without PQC',
+    'disable-protection': 'Turn off PQC protection', 'enable-protection': 'Turn PQC protection back on' };
+  const effects = {
+    register: 'Register your signing and recovery public keys for this account. Once active, ordinary transactions need both PQC and Keplr signatures. No DORA is transferred; you pay only the network fee.',
+    hybrid: 'Send 0.001 test DORA to your own account using both signatures. You also pay the network fee.',
+    classic: 'Submit a Keplr-only self-transfer to check that PQC protection rejects it. If it unexpectedly succeeds, 0.001 test DORA goes to your own account and a network fee is charged.',
+    'disable-protection': 'After this change activates, ordinary transactions can use Keplr alone. PQC second-factor protection is removed, but your registered keys and backups remain. No DORA is transferred; you pay only the network fee.',
+    'enable-protection': 'Use your existing registered keys to require PQC and Keplr signatures again after activation. No DORA is transferred; you pay only the network fee.'
+  };
+  return { title: titles[kind], effect: effects[kind], owner, network: config.chain_id,
+    amount: ['register', 'disable-protection', 'enable-protection'].includes(kind) ? 'No transfer' : '0.001 test DORA to yourself',
+    fee: `${formatDora(fee)} test DORA`, memo };
+}
+function transactionMemo(kind) {
+  const source = kind === 'register' ? 'Enable PQC protection; no transfer; network fee only' :
+    kind === 'disable-protection' ? 'Turn off PQC protection; no transfer; network fee only' :
+    kind === 'enable-protection' ? 'Re-enable PQC protection; no transfer; network fee only' :
+    kind === 'hybrid' ? 'PQC + Keplr self-transfer test: 0.001 DORA' : 'Keplr-only rejection test: 0.001 DORA to self';
+  return translate(source, document.documentElement?.lang || 'en');
+}
+function preview(summary, review) {
+  if ($('transaction-progress').open) $('transaction-progress').close();
+  $('preview-overview').hidden = !review;
+  if (review) for (const field of ['title', 'effect', 'owner', 'network', 'amount', 'fee', 'memo']) uiText(`review-${field}`, review[field]);
+  $('preview-details').open = false;
   uiText('preview-text', summary);
   $('confirm-check').checked = false; $('approve').disabled = true;
   $('confirm-check').onchange = () => { $('approve').disabled = !$('confirm-check').checked; };
@@ -630,6 +663,16 @@ function preview(summary) {
   });
 }
 async function transaction(kind) {
+  activeTransaction = true;
+  try {
+    transactionProgress(1, 'Preparing your transaction', 'Checking the network and account. No signature or transaction has been submitted yet.');
+    return await executeTransaction(kind);
+  } finally {
+    activeTransaction = false;
+    if ($('transaction-progress').open) $('transaction-progress').close();
+  }
+}
+async function executeTransaction(kind) {
   if (!['register', 'hybrid', 'classic', 'disable-protection', 'enable-protection'].includes(kind)) throw new Error('Unsupported operation');
   const disabling = kind === 'disable-protection', enabling = kind === 'enable-protection';
   const changing = protectionChange(kind), needsPqc = kind === 'hybrid' || changing;
@@ -670,7 +713,7 @@ async function transaction(kind) {
     messages = [changing ? pqc.msgSetProtection(s.owner, enabling) : pqc.msgSend(s.owner, s.owner, 'peaka', amount)];
   }
   const targetPolicyVersion = changing ? pqc.uint64(pqc.uint64(acct.policy.policy_version) + 1n, 'next policy version').toString() : undefined;
-  const memo = kind === 'register' ? 'PQCAuth test registration' : enabling ? 'PQCAuth enable self-protection' : disabling ? 'PQCAuth disable self-protection' : 'PQCAuth self-transfer test';
+  const memo = transactionMemo(kind);
   const plainBody = pqc.txBody(messages, memo, [], timeoutHeight);
   // Even the negative test simulates the protected shape; it removes the extension only for the actual negative transaction.
   const simulationBody = acct ? pqc.txBody(messages, memo, [pqc.pqcExtension({ signer: s.owner,
@@ -683,8 +726,10 @@ async function transaction(kind) {
     if (!/^[1-9][0-9]*$/.test(used || '')) throw new Error('Simulation returned no valid gas usage');
     return BigInt(used);
   };
+  transactionProgress(2, 'Estimating the network fee', 'Asking the node to estimate this transaction. No funds are being moved.');
   let gas = (await simulate(2000000n)) * 14n / 10n + 30000n; s.assert();
   if (gas > 2000000n) throw new Error('Simulated fees exceed this test page limit; check chain state');
+  uiText('transaction-progress-detail', 'Checking the final fee estimate before asking you to approve.');
   const secondUsed = await simulate(gas); s.assert();
   if (secondUsed > gas) throw new Error('Final fee simulation is unstable; rebuild the transaction');
   const auth = makeAuth(gas), fee = gas * BigInt(config.gas_price);
@@ -695,7 +740,8 @@ async function transaction(kind) {
       `Recipient: yourself (${s.owner})\nAmount: 0.001 test DORA\n${kind === 'classic' ? 'Only an explicit pqcauth / 11 result passes the rejection test. Unexpected execution still transfers only to yourself.\n' : ''}`) +
     `\nEstimated fee: ${formatDora(fee)} test DORA\nGas limit: ${gas}\nValid through block: ${timeoutHeight}\n\nKeep fees and memo unchanged in Keplr; any modification stops broadcasting.`;
   s.assert();
-  if (!(await preview(summary))) throw new Error('Operation cancelled'); s.assert();
+  transactionProgress(3, 'Review your operation', 'Check what will change and the estimated fee before continuing.');
+  if (!(await preview(summary, operationReview(kind, s.owner, fee, memo)))) throw new Error('Operation cancelled'); s.assert();
   let body = plainBody;
   if (needsPqc) {
     const signed = pqc.attachPqcSignature(ml_dsa65, { secretKey: signing.secretKey, networkId: common.networkId,
@@ -706,7 +752,7 @@ async function transaction(kind) {
   }
   const expected = { bodyBytes: new Uint8Array(body), authInfoBytes: new Uint8Array(auth), chainId: config.chain_id,
     accountNumber: Long.fromString(accountNumber, true) };
-  notice('Waiting for signature confirmation in Keplr…');
+  transactionProgress(4, 'Confirm in Keplr', 'Open the Keplr window or side panel to review and sign. Compare the account, fee and memo with your review. You can reject the request in Keplr.');
   // Separate copies prevent an injected provider from changing the reference used for comparison.
   const returned = await window.keplr.signDirect(config.chain_id, s.owner,
     { ...expected, bodyBytes: new Uint8Array(body), authInfoBytes: new Uint8Array(auth), accountNumber: Long.fromString(accountNumber, true) },
@@ -716,12 +762,14 @@ async function transaction(kind) {
   if (!secp256k1.verify(signature, pqc.directSignDoc(body, auth, config.chain_id, accountNumber), wallet.pubKey)) throw new Error('Keplr classical signature verification failed');
   const current = await window.keplr.getKey(config.chain_id); s.assert();
   if (current.bech32Address !== s.owner || !bytesEqual(current.pubKey, wallet.pubKey)) throw new Error('Keplr account changed; broadcast stopped');
+  uiText('transaction-progress-title', 'Checking your signed transaction');
+  uiText('transaction-progress-detail', 'Your Keplr signature has been received. Checking it and the latest chain state before submitting.');
   const finalNetwork = await checkNetwork(); s.assert();
   if (pqc.uint64(finalNetwork.height) > BigInt(timeoutHeight)) throw new Error('Transaction expired while awaiting signatures; prepare and confirm a new transaction');
   const raw = pqc.txRaw(body, auth, signature), hash = (await sha256(raw)).toUpperCase(); s.assert();
   if (fingerprints) localStorage.setItem(localKey(s.owner, 'registration'), json(fingerprints));
   log('Signing bytes and local signature checks passed; ready to broadcast', { kind, txhash: hash, gas: gas.toString(), fee: fee.toString(), pqc: needsPqc });
-  notice('Submitting and waiting for inclusion; do not repeat the operation…');
+  transactionProgress(5, 'Waiting for chain confirmation', 'Submitting your signed transaction and checking its result. Do not submit it again.');
   const meta = { kind, owner: s.owner, created: new Date().toISOString(),
     chainId: config.chain_id, networkId: config.network_id, accountNumber, sequence, timeoutHeight,
     ...(changing ? { targetPolicyVersion } : {}) };
@@ -729,7 +777,9 @@ async function transaction(kind) {
     guard: s.assert, persist: pending => pending ? localStorage.setItem(localKey(s.owner, 'pending'), json(pending)) : localStorage.removeItem(localKey(s.owner, 'pending')),
     broadcast: async bytes => (await rest('/cosmos/tx/v1beta1/txs', { tx_bytes: b64(bytes), mode: 'BROADCAST_MODE_SYNC' })).tx_response,
     query: queryTx, onUpdate: update => { s.assert(); notice(update.note); } }); s.assert();
-  handleResult(result, s.owner, kind, meta); await refresh();
+  handleResult(result, s.owner, kind, meta);
+  uiText('transaction-progress-detail', 'Checking the latest on-chain protection state. An included transaction may still be waiting for activation.');
+  await refresh();
 }
 
 async function initializeNetwork({ background = false } = {}) {
@@ -765,6 +815,7 @@ async function initializeNetwork({ background = false } = {}) {
   }
 }
 
+$('transaction-progress').oncancel = event => event.preventDefault();
 $('retry-network').onclick = () => initializeNetwork();
 $('operation-result-close').onclick = () => $('operation-result').close();
 $('create-recovery').onclick = () => run(createRecovery);
