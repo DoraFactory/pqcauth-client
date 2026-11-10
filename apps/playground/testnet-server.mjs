@@ -5,6 +5,9 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), 'dist');
+const portalRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '../portal/dist');
+const portalAssets = new Map([['/signer/', 'index.html'], ['/signer/index.html', 'index.html'], ['/signer/app.js', 'app.js'], ['/signer/style.css', 'style.css']]);
+for (const name of ['dora-factory-wordmark.png', 'plex-regular.ttf', 'plex-semibold.ttf', 'space-semibold.ttf']) portalAssets.set('/signer/assets/' + name, 'assets/' + name);
 const port = Number(process.env.PQC_TEST_PORT || 8787);
 const origin = `http://127.0.0.1:${port}`;
 const token = randomBytes(32).toString('hex');
@@ -31,10 +34,14 @@ const server = http.createServer(async (req, res) => {
     res.end(typeof data === 'string' || Buffer.isBuffer(data) ? data : JSON.stringify(data));
   };
   try {
-    const pageNavigation = req.method === 'GET' && ['/', '/browser.html'].includes(req.url) && req.headers['sec-fetch-mode'] === 'navigate';
+    const pageNavigation = req.method === 'GET' && ['/', '/browser.html', '/signer/', '/signer/index.html'].includes(req.url) && req.headers['sec-fetch-mode'] === 'navigate';
     if (req.headers.host !== `127.0.0.1:${port}` || (!pageNavigation && (
         (req.headers.origin && req.headers.origin !== origin) || req.headers['sec-fetch-site'] === 'cross-site'))) {
       return send(403, { error: 'Only the local test page can access this service' });
+    }
+    if (req.method === 'GET' && portalAssets.has(req.url)) {
+      const name = portalAssets.get(req.url);
+      return send(200, await readFile(path.join(portalRoot, name)), name.endsWith('.js') ? 'text/javascript' : name.endsWith('.css') ? 'text/css' : name.endsWith('.png') ? 'image/png' : name.endsWith('.ttf') ? 'font/ttf' : 'text/html; charset=utf-8');
     }
     if (req.method === 'GET' && assets.has(req.url)) {
       const name = assets.get(req.url);

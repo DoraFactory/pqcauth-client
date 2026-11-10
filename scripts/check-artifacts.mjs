@@ -6,6 +6,17 @@ import net from 'node:net';
 import { once } from 'node:events';
 const root = new URL('../', import.meta.url);
 const read = p => readFile(new URL(p, root), 'utf8');
+const signerManifest = JSON.parse(await read('apps/signer/dist/manifest.json'));
+assert.equal(signerManifest.manifest_version, 3);
+assert.deepEqual(signerManifest.externally_connectable.matches, ['http://127.0.0.1/*']);
+assert.equal(signerManifest.content_scripts, undefined);
+assert.equal(signerManifest.web_accessible_resources, undefined);
+for (const name of ['worker.js', 'approve.js', 'manager.js']) {
+  const js = await read('apps/signer/dist/' + name);
+  assert(!/from\s*['"]@dorafactory\//.test(js));
+  assert(!js.includes('8790'), 'New signer must not depend on the Keplr bridge');
+}
+assert(!(await read('apps/portal/dist/app.js')).includes('PBKDF2-SHA256-600000'), 'Portal must not bundle backup decryption');
 const manifest = JSON.parse(await read('apps/extension/dist/manifest.json'));
 assert.equal(manifest.manifest_version, 3);
 for (const name of ['app.js', manifest.background.service_worker, ...manifest.content_scripts.flatMap(x => x.js)]) {
@@ -42,7 +53,7 @@ try {
     child.on('error', fail); child.on('exit', failExit); child.stdout.on('data', ready);
   });
   const origin = `http://127.0.0.1:${port}`;
-  for (const route of ['/', '/browser-app.js', '/pqc-bundle.js', '/browser.css']) {
+  for (const route of ['/', '/browser-app.js', '/pqc-bundle.js', '/browser.css', '/signer/', '/signer/app.js', '/signer/style.css', '/signer/assets/dora-factory-wordmark.png']) {
     const response = await fetch(origin + route);
     assert.equal(response.status, 200, route); assert(response.headers.get('content-security-policy'));
     assert((await response.text()).length > 0);

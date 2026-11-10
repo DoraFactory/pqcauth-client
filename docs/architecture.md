@@ -1,56 +1,73 @@
-# Architecture and implementation order
+# Architecture and integration direction
 
-## Actual dependencies after migration
+## Product entry point
 
-```mermaid
-flowchart TD
-  Web[Playground web prototype] --> SDK[SDK transaction safety utilities]
-  Web --> Backup[Core backup utilities]
-  Web --> Protocol[Core protocol encoding]
-  Ext[Chrome integration lab] --> Backup
-  Ext --> Protocol
-  SDK --> Bytes[Core byte utilities]
-  Ext --> Bridge[Temporary localhost bridge]
-  Bridge --> Keplr[Keplr]
-  Web --> Keplr
-```
+The Dora Vota Explorer is the intended user-facing entry point. Add a **PQCAuth** navigation item and reuse its connected wallet account. A separate public PQC website is not planned. The local portal in this repository is an integration harness for the SDK and signer, retained for development and regression checks.
 
-The web prototype still holds keys and broadcasts. The extension still queries the network, uses a temporary bridge, and only tests signing of expired transactions. Sharing code does not change either flow's permission boundaries.
+The Explorer can display registration/protection state, guide setup, request lifecycle actions, display progress and transaction receipts. It must not accept PQC passwords, seeds or encrypted backups. Account-switch events invalidate outstanding operations and public signer-account bindings.
 
-## Target architecture (not complete)
+## Phase 2 implementation
 
 ```mermaid
 sequenceDiagram
   actor User
-  participant UI as Explorer or standalone PQC web page
-  participant SDK as PQCAuth TypeScript SDK
+  participant UI as Explorer (local portal during development)
+  participant SDK as Typed PQC client
   participant Signer as PQC extension
   participant Keplr
   participant Chain as Dora Vota
-  User->>UI: Initiate transaction
-  UI->>SDK: Construct request
-  SDK->>Chain: Query and simulate
-  SDK->>Signer: Request signing of a fixed transaction
-  Signer->>User: Independently parse and display; unlock and confirm
+  User->>UI: Choose operation with connected account
+  UI->>SDK: Restricted operation intent
+  SDK->>Signer: Request approval for account and intent
+  Signer->>Chain: Independently check pinned network and account state
+  Signer->>User: Unlock in extension, review action and fee
   User->>Signer: Approve
-  Signer-->>SDK: PQC signature
-  SDK->>Keplr: Direct transaction with PQC authorization
-  Keplr->>User: Confirm classical signature
+  Signer->>Chain: Recheck current policy and sequence
+  Signer-->>SDK: Public proofs and canonical transaction bytes
+  SDK->>SDK: Verify intent, PQC signatures and exact bytes
+  SDK->>Keplr: Request Direct signature
+  Keplr->>User: Confirm same account, fee and memo
   Keplr-->>SDK: Classical signature
-  SDK->>SDK: Check returned document and verify signatures
-  SDK->>Chain: Broadcast and query execution result
-  SDK-->>UI: Status and hash
+  SDK->>SDK: Verify returned bytes and classical signature
+  SDK->>Chain: Recheck, submit once, query receipt
+  SDK-->>UI: Receipt; protection activation is checked separately
 ```
 
-The extension owns keys and transaction confirmation; the SDK coordinates only public data and signatures. Other authorized dApps may replace the Explorer. The extension must not trust page-supplied summaries: it must parse and check the actual signing bytes, requiring renewed confirmation after changes. Registration, recovery, and other management operations need dedicated approval semantics.
+The signer constructs allowed transactions from operation intent; it has no arbitrary-byte signing endpoint. It uses its own pinned REST endpoint and public chain identity. This is an **online signer**, not an air-gapped device or a light client. Registration proofs are sent to the fixed node during simulation; private material is never sent. Public proofs/transaction signatures reach the requesting website only after the extension approval.
 
-## Next stage
+`packages/core` owns v1.1.0 encoding and encrypted-backup primitives. `packages/sdk` owns the typed intent-provider contract, public signature verification, pinned-state queries and transaction safety helpers. `apps/signer` owns encrypted key storage and approval. `apps/portal` holds only public account/session/transaction state and connects directly to Keplr. It does not use the old localhost bridge.
 
-1. Define TypeScript APIs, data models, and CosmJS integration boundaries. Add interoperability tests before publishing a release.
-2. Implement a web-to-extension provider with per-site authorization, request IDs and lifecycle, account-switch invalidation, duplicate/concurrency controls, payload limits, and a method allowlist.
-3. Independently parse and confirm transactions inside the extension. Reject unsupported messages; do not merely expose arbitrary-byte signing.
-4. Keep network queries and broadcasting in the SDK/web page. An offline extension checks inputs against local account bindings but cannot independently establish current chain state. Define trusted inputs or proofs without claiming light-client verification.
-5. Use dedicated test accounts to validate registration, hybrid signing, rejection, backup restoration, and rotation on-chain before Explorer integration.
-6. Review security, distribution, and updates. Consider generating and using recovery keys on a genuinely disconnected device.
+The current production-facing API is not yet published. ESM implementations have TypeScript declarations for the provider and verification contract; a complete CosmJS OfflineSigner adapter is not claimed.
 
-Native ML-DSA Cosmos accounts, consensus keys, mobile clients, and a complete wallet replacement are outside this stage.
+## Key storage
+
+| Data | Location | Lifetime |
+| --- | --- | --- |
+| Keplr mnemonic/private key | Keplr | Never imported into this project |
+| Encrypted PQC signing seed | Extension local storage | Persists across restart; password required to use |
+| Encrypted recovery setup draft | Extension local storage | Retained until both backups are checked and active matching registration is independently observed in an approval window |
+| Decrypted signing/recovery key | Extension approval memory | Cleared after operation, failure or window closure; request lifetime capped at five minutes |
+| Backup password | Extension input/memory | Never persisted; cleared after completion/failure |
+| Backup files | User-selected download location | User-managed, separate from the password |
+| Public key metadata and site grants | Extension storage | Grants can be revoked in the manager |
+| Pending transaction metadata | Website local storage | Reconciled by hash and pinned state; never automatically rebroadcast |
+
+Browser isolation reduces exposure to website code. It does not eliminate compromised-extension updates, compromised operating systems or phishing. Unpacked developer installation is not a signed production distribution channel.
+
+## Account-aware transaction routing
+
+The same Explorer action selects the classic wallet path or PQC + Keplr path from the effective account and transaction policy. Ordinary accounts do not need the PQC extension. All transaction entry points need the shared check; support for individual PQC message types can ship incrementally. See [verified Explorer/widget sources and routing requirements](explorer-integration.md).
+
+## Explorer rollout
+
+1. Confirm the Explorer repository, wallet adapter, account-switch events and exact testnet HTTPS origin. Add that exact origin to the provider and manifest allowlists; do not enable arbitrary websites.
+2. Add the PQCAuth navigation route using the Explorer's existing account. Query state and display distinct unknown/unregistered/pending/active/off states.
+3. Reuse the SDK and signer for registration and enabling/disabling protection. Keep key setup and all password/file handling inside the extension.
+4. Validate real extension loading, origins, Keplr prompts, signature byte preservation, inclusion, H+1 activation and backup restoration with a dedicated account.
+5. Integrate other Explorer transaction actions individually. Adding the PQCAuth route does **not** automatically make existing transfer, staking, governance or IBC actions dual-signature capable. Each needs a decoded, supported signing intent and negative tests. Until supported, protected accounts should receive a clear explanation before an unsupported signing attempt.
+
+The current intent set is registration, a fixed 0.001 DORA self-transfer, disable and re-enable. Native ML-DSA Cosmos accounts, consensus keys, mobile clients, mainnet, generic dApp signing and a full wallet replacement are outside this stage.
+
+## Preserved laboratories
+
+`apps/playground` still holds keys in a webpage and broadcasts testnet transactions. `apps/extension` remains the old non-broadcasting bridge/connectivity experiment. They are retained as regression references, not the intended final custody architecture. The new portal shares the old playground's per-account operation lock and pending-transaction key to avoid concurrent submissions from the two test interfaces.

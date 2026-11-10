@@ -1,0 +1,24 @@
+import {setupLanguage,translate} from '../../playground/i18n.js';
+import {unlock,erase} from './vault.js';
+const tr=s=>translate(s,document.documentElement.lang);
+setupLanguage(document,localStorage,navigator.language,render);
+async function render(){
+  const entries=await chrome.storage.local.get(null);
+  const accounts=document.getElementById('accounts'),grants=document.getElementById('grants');accounts.replaceChildren();grants.replaceChildren();
+  for(const [key,v] of Object.entries(entries)){
+    if(key.startsWith('vault:')){
+      const card=document.createElement('section'),address=document.createElement('code'),text=document.createElement('p');address.textContent=v.owner;text.textContent=tr('Encrypted signing key saved. It is unlocked only inside an approval window.');card.append(address,text);
+      // Export only after explicit password entry in the extension's own page.
+      const password=document.createElement('input');password.type='password';password.autocomplete='off';password.placeholder=tr('Backup password');password.setAttribute('aria-label',tr('Backup password'));card.append(password);
+      for(const role of ['signing','recovery'])if(v.records[role]){
+        const button=document.createElement('button');button.textContent=tr(role==='signing'?'Download signing backup':'Download recovery backup');
+        button.onclick=async()=>{button.disabled=true;try{const keys=await unlock(v.records[role],password.value,v.owner,role);erase(keys);const url=URL.createObjectURL(new Blob([JSON.stringify(v.records[role])],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`pqcauth-${role}-${v.owner}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}catch(e){document.getElementById('status').textContent=e.message;}finally{password.value='';button.disabled=false;}};card.append(button);
+      }accounts.append(card);
+    }else if(key.startsWith('grant:')){
+      const card=document.createElement('section'),label=document.createElement('code'),button=document.createElement('button');label.textContent=key.slice(6);button.textContent=tr('Revoke website access');button.onclick=async()=>{await chrome.storage.local.remove(key);await render();};card.append(label,button);grants.append(card);
+    }
+  }
+  if(!accounts.children.length)accounts.textContent=tr('No PQC keys saved yet. Start from the testnet page.');
+  if(!grants.children.length)grants.textContent=tr('No websites are authorized.');
+}
+render();

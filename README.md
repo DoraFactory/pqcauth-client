@@ -4,14 +4,18 @@ PQCAuth client SDK and browser signer extension for Dora Vota, enabling post-qua
 
 **Experimental testnet client; not audited for production use.** This implementation comes from the Dora Vota v1.1.0 web prototype and standalone Chrome extension integration experiment. Software-wallet testing is limited to Keplr; compatibility with all Cosmos wallets is not claimed.
 
-This repository establishes shared protocol and transaction utilities, not a complete TypeScript SDK release. Source code is ESM JavaScript. All workspaces are `private` and are not published to npm.
+The intended product entry point is a **PQCAuth tab in the Dora Vota Explorer**, backed by an independent PQC signer extension. The local portal is a development harness, not another public website.
+
+Source code is ESM JavaScript with a typed intent-provider and verification interface. This is not a complete CosmJS OfflineSigner adapter or a published TypeScript SDK release. All workspaces are `private` and are not published to npm.
 
 ## Current capabilities
 
 | Component | Implemented | Boundaries |
 | --- | --- | --- |
 | `packages/core` | v1.1.0 protocol encoding, PQC signing documents, registration proofs, encrypted backup utilities | No network or browser storage access; cryptography comes from injected implementations or pinned dependencies; not a complete transaction decoder |
-| `packages/sdk` | Account-session guards, Direct response checks, amount precision, single-broadcast and inclusion-state handling | Experimental utilities; no vault, complete CosmJS signer adapter, or general chain client |
+| `packages/sdk` | Typed extension intents, public PQC verification, pinned chain-state checks, session/Direct guards, single-broadcast and inclusion handling | No vault or complete CosmJS signer adapter |
+| `apps/signer` | Independent MV3 vault, backup setup/import, origin permissions, readable approval, restricted registration/transfer/protection intents | Testnet; online state checks; real-wallet acceptance pending |
+| `apps/portal` | Key-free webpage using the signer and Keplr directly, with public pending metadata | Local integration harness for the future Explorer route |
 | `apps/playground` | PQC key generation and backup, registration, on-chain checks, hybrid self-transfers, classical-only rejection tests, enabling/disabling self-protection, bounded pending-transaction reconciliation | **Holds keys in the web page and broadcasts testnet transactions**; transfers only to the connected account |
 | `apps/extension` | Encrypted signing-backup import, account matching, locking, Keplr direct-connect probes and web bridge, signing and verification | **No broadcasting**; still queries the testnet and is not an offline extension; no general dApp provider |
 | `tools/backup-cli` | Offline export of a v2 encrypted backup to the expanded private key required by the CLI | Produces a plaintext file with `0600` permissions and refuses to overwrite files; emergency use only |
@@ -29,9 +33,18 @@ npm ci --ignore-scripts
 npm run check
 ```
 
-`check` builds both applications and runs offline tests, Go signature-vector checks, and artifact checks. It does not connect to a wallet or broadcast transactions.
+`check` builds all applications and runs offline tests, Go signature-vector checks, and artifact checks. It does not connect to a wallet or broadcast transactions.
 
-### Test web page
+### New signer integration
+
+1. Start the local service with `npm start`.
+2. In Chrome extensions, choose **Load unpacked** and load **`apps/signer/dist/`** (Dora PQC Signer).
+3. Open **http://127.0.0.1:8787/signer/**. Connect Keplr, then connect PQC Signer.
+4. Complete key setup/import in the extension window. Review an operation in the extension, then confirm it in Keplr.
+
+The old bridge is not used. See [signer installation and migration](apps/signer/README.md), [architecture](docs/architecture.md) and [phase-two evidence](docs/phase2-signer.md). Existing web keys are not copied automatically; users import their own encrypted backup inside the extension.
+
+### Original web laboratory
 
 ```sh
 npm start
@@ -39,11 +52,11 @@ npm start
 
 Open **http://127.0.0.1:8787/**. If an older prototype occupies port 8787, stop that service first or use `PQC_TEST_PORT=8788 npm start`. Browser storage is isolated by port; migrate through encrypted backups rather than deleting the old vault. Do not use the `localhost` alias.
 
-The playground uses the Dora Factory visual style and offers persistent English / Simplified Chinese switching. Account and local-key detection reveal the appropriate next step; downloading a backup never replaces re-import verification. The extension UI is unchanged.
+The playground uses the Dora Factory visual style and offers persistent English / Simplified Chinese switching. Account and local-key detection reveal the appropriate next step; downloading a backup never replaces re-import verification. The original extension laboratory remains unchanged.
 
 See the [playground instructions](apps/playground/README.md). Never enter a Keplr mnemonic or use mainnet keys.
 
-### Chrome extension
+### Original Chrome connectivity laboratory
 
 Enable Developer mode at `chrome://extensions`, select **Load unpacked**, and load **`apps/extension/dist/`**. Click **Dora PQC Auth Lab** to open its interface.
 
@@ -64,6 +77,8 @@ packages/core/        Network-free protocol and backup utilities
 packages/sdk/         Keyless transaction safety utilities
 apps/playground/      Long-term testnet web prototype with broadcasting
 apps/extension/       Non-broadcasting Chrome signing lab and temporary bridge
+apps/signer/          Independent MV3 key vault and intent-based approval
+apps/portal/          Key-free development harness for Explorer integration
 fixtures/go-v1.1.0/   Existing public Go-generated signature vectors
 scripts/             Artifact and local-service checks
 tools/backup-cli/     Offline emergency backup export

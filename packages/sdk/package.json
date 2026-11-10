@@ -4,10 +4,26 @@
   "type": "module",
   "license": "Apache-2.0",
   "name": "@dorafactory/pqcauth-sdk",
-  "exports": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./signer-config": "./src/signer-config.js",
+    "./signer-protocol": {
+      "types": "./src/signer-protocol.d.ts",
+      "default": "./src/signer-protocol.js"
+    },
+    "./signer-chain": "./src/signer-chain.js",
+    "./signer-client": {
+      "types": "./src/signer-client.d.ts",
+      "default": "./src/signer-client.js"
+    },
+    "./signer-id": "./src/signer-id.js"
+  },
   "dependencies": {
     "@noble/curves": "2.4.0",
     "@noble/hashes": "2.4.0",
     "@dorafactory/pqcauth-core": "0.1.0"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
   }
 }

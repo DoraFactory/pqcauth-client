@@ -1,0 +1,71 @@
+import * as p from '@dorafactory/pqcauth-core/protocol';
+import { b64, unb64, bytesEqual } from '@dorafactory/pqcauth-core/bytes';
+import { assertWalletBinding } from './wallet.js';
+import { SIGNER_NETWORK as N, ACTIONS, MEMOS } from './signer-config.js';
+export const canonical = value => JSON.stringify(value);
+export function exact(value, keys) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(k=>!keys.includes(k)) || keys.some(k=>!Object.hasOwn(value,k))) throw Error('Invalid request fields');
+}
+export function publicBytes(value, size) {
+  if (typeof value !== 'string' || value.length > size * 2) throw Error('Invalid public bytes');
+  const bytes = unb64(value);
+  if (bytes.length !== size || b64(bytes) !== value) throw Error('Invalid public bytes');
+  return bytes;
+}
+export function walletRequest(r) {
+  exact(r, ['owner','walletPublicKey']);
+  assertWalletBinding(r.owner, publicBytes(r.walletPublicKey,33)); return r;
+}
+export function intentRequest(r) {
+  exact(r, ['owner','walletPublicKey','kind']); walletRequest({owner:r.owner,walletPublicKey:r.walletPublicKey});
+  if (!ACTIONS.includes(r.kind)) throw Error('Unsupported transaction intent'); return r;
+}
+export function validatePlan(d) {
+  exact(d,['v','kind','owner','walletPublicKey','chainId','networkId','accountNumber','sequence','keyId','policyVersion','timeoutHeight','gasLimit','feeAmount','memo','signingPublicKey','recoveryPublicKey']);
+  intentRequest({kind:d.kind,owner:d.owner,walletPublicKey:d.walletPublicKey});
+  if(d.v!==1 || d.chainId!==N.chainId || d.networkId!==N.networkId || d.memo!==MEMOS[d.kind]) throw Error('Plan network or memo mismatch');
+  for(const field of ['accountNumber','sequence','keyId','policyVersion','timeoutHeight','gasLimit','feeAmount']) {
+    if(typeof d[field]!=='string' || d[field].length>30 || !/^(0|[1-9][0-9]*)$/.test(d[field])) throw Error('Invalid numeric field');
+    if(field!=='feeAmount') p.uint64(d[field],field);
+  }
+  if(d.feeAmount.length>30 || BigInt(d.gasLimit)<1n || BigInt(d.gasLimit)>2000000n || BigInt(d.feeAmount)!==BigInt(d.gasLimit)*BigInt(N.gasPrice) || BigInt(d.timeoutHeight)<1n || BigInt(d.timeoutHeight)>0x7fffffffffffffffn) throw Error('Fee or validity exceeds limits');
+  publicBytes(d.signingPublicKey,1952); publicBytes(d.recoveryPublicKey,1952);
+  if(d.signingPublicKey===d.recoveryPublicKey) throw Error('Signing and recovery keys must differ');
+  if(d.kind==='register' && (d.keyId!=='1'||d.policyVersion!=='0')) throw Error('Invalid registration key version');
+  return d;
+}
+export function unsignedParts(d, proofs = {}) {
+  validatePlan(d);
+  const message = d.kind==='register' ? p.msgRegisterKey({owner:d.owner,expectedSigningKeyId:1,
+    signingPublicKey:publicBytes(d.signingPublicKey,1952), recoveryPublicKey:publicBytes(d.recoveryPublicKey,1952),
+    signingKeyProof:proofs.signing ? publicBytes(proofs.signing,3309) : new Uint8Array(3309),
+    recoveryKeyProof:proofs.recovery ? publicBytes(proofs.recovery,3309) : new Uint8Array(3309)}) :
+    d.kind==='transfer' ? p.msgSend(d.owner,d.owner,'peaka','1000000000000000') : p.msgSetProtection(d.owner,d.kind==='enable');
+  const auth=p.authInfo({pubkey:publicBytes(d.walletPublicKey,33),sequence:d.sequence,denom:'peaka',feeAmount:d.feeAmount,gasLimit:d.gasLimit});
+  return {message,auth,body:p.txBody([message],d.memo,[],d.timeoutHeight)};
+}
+export function buildSignedParts(d, proofs) {
+  const u=unsignedParts(d,proofs);
+  return {...u,body:d.kind==='register'?u.body:p.txBody([u.message],d.memo,[p.pqcExtension({signer:d.owner,keyId:d.keyId,policyVersion:d.policyVersion,signature:publicBytes(proofs.transaction,3309)})],d.timeoutHeight)};
+}
+export function proofDocument(d,role) {
+  return p.domainSeparated(p.REGISTER_CONTEXT,p.keyProofDocV1({networkId:unb64(N.networkId),chainId:N.chainId,owner:d.owner,
+    proposedKeyId:role==='signing'?1:2,publicKey:publicBytes(role==='signing'?d.signingPublicKey:d.recoveryPublicKey,1952),role:role==='signing'?1:2,purpose:role==='signing'?'register-signing':'register-recovery',currentPolicyVersion:0}));
+}
+export function transactionDocument(d,proofs={}) {
+  const u=unsignedParts(d,proofs);
+  return p.domainSeparated(p.TX_CONTEXT,p.pqcSignDocV1({networkId:unb64(N.networkId),chainId:N.chainId,accountNumber:d.accountNumber,sequence:d.sequence,signer:d.owner,keyId:d.keyId,policyVersion:d.policyVersion,bodyWithoutPqcAuth:u.body,authInfo:u.auth}));
+}
+export function verifySignerResult(request, account, result, algorithm) {
+  intentRequest(request);if(account.owner!==request.owner)throw Error('Signer account mismatch');
+  exact(result,['plan','proofs','bodyBytes','authInfoBytes']); const d=validatePlan(result.plan);
+  if(['owner','walletPublicKey','kind'].some(k=>request[k]!==d[k]) || account.signingPublicKey!==d.signingPublicKey || account.recoveryPublicKey!==d.recoveryPublicKey) throw Error('Signer result differs from approved account or intent');
+  exact(result.proofs,d.kind==='register'?['signing','recovery']:['transaction']);
+  if(d.kind==='register') {
+    for(const role of ['signing','recovery']) if(!algorithm.verify(publicBytes(result.proofs[role],3309),proofDocument(d,role),publicBytes(role==='signing'?d.signingPublicKey:d.recoveryPublicKey,1952))) throw Error('Invalid registration proof');
+  } else if(!algorithm.verify(publicBytes(result.proofs.transaction,3309),transactionDocument(d),publicBytes(d.signingPublicKey,1952))) throw Error('Invalid PQC transaction signature');
+  for(const field of ['bodyBytes','authInfoBytes']) if(typeof result[field]!=='string'||result[field].length>40000)throw Error('Invalid transaction byte envelope');
+  const built=buildSignedParts(d,result.proofs);
+  if(!bytesEqual(unb64(result.bodyBytes),built.body)||!bytesEqual(unb64(result.authInfoBytes),built.auth)) throw Error('Signer returned modified transaction bytes');
+  return built;
+}

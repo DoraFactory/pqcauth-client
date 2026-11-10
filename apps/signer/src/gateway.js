@@ -1,0 +1,26 @@
+import { SIGNER_CHANNEL, SIGNER_NETWORK as N } from '@dorafactory/pqcauth-sdk/signer-config';
+import { exact, walletRequest, intentRequest } from '@dorafactory/pqcauth-sdk/signer-protocol';
+export function validateExternal(message,sender){
+  if(sender.id||sender.origin!==N.origin||!Number.isInteger(sender.tab?.id)||sender.frameId!==0||typeof sender.documentId!=='string'||!sender.documentId)throw Error('Only the approved top-level test page can connect');
+  const url=new URL(sender.url);if(url.origin!==N.origin)throw Error('Unapproved website');
+  if(JSON.stringify(message).length>4096)throw Error('Request too large');
+  exact(message,['channel','method','args']);if(message.channel!==SIGNER_CHANNEL)throw Error('Unknown channel');
+  if(['connect','getAccount'].includes(message.method))walletRequest(message.args);
+  else if(message.method==='sign')intentRequest(message.args);
+  else if(message.method==='ping')exact(message.args,[]);
+  else throw Error('Unsupported signer method');
+  return message;
+}
+export function isApprovalSender(sender,extensionId,pending){
+  return !!pending&&sender.id===extensionId&&typeof sender.documentId==='string'&&!!sender.documentId&&(!sender.tab||(sender.tab.id===pending.uiTabId&&sender.tab.windowId===pending.windowId))&&(sender.frameId===undefined||sender.frameId===0)&&sender.url===`chrome-extension://${extensionId}/approve.html#${pending.id}`&&Date.now()<pending.expires;
+}
+export const grantKey=(origin,owner)=>'grant:'+origin+':'+owner;
+export class PendingApproval {
+  current=null;
+  begin(request,sender,reply){
+    if(this.current)throw Error('Another approval is open. Complete or close it first.');
+    const id=crypto.randomUUID();this.current={id,request,sender,reply,expires:Date.now()+300000};return this.current;
+  }
+  take(id){if(!this.current||this.current.id!==id)throw Error('Request closed or expired');return this.current;}
+  finish(id,result,error){const p=this.take(id);this.current=null;p.reply(error?{ok:false,error}:{ok:true,result});return p;}
+}

@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Dora PQC Signer",
+  "version": "0.1.0",
+  "description": "PQC second-factor signer for the Dora Vota testnet.",
+  "minimum_chrome_version": "120",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwpmq1MF8mCa7vxxds8cB3BslRZzb8ZbXsrxO/SS8oOqrnv2yLUGQUUd/VlsXUkopcIwm2SN+UPzH2HKP18ztfPwwTf7GGEWpx/Fly+DtFXzowP0sP+g0xc8+ZXKo4SSnM1+GVCdgM75rouRWzeLZ8vG906UhP5pforonspsHVbXwIAP+3EBJJCH6Dnb49TOLukm3CpDZ+fZj/pC+wLmU07ObmHLvsPinyfQ7JkYvYF5gwMFJ8hZYANRQPGMzC0AB+EnRXpV7jx15Wwu//8+GZ7XDknesJ5QiZjoAB4TkdDWXJmPjyRZU43EXBXN91ahIn7E7rCsgmv3wy2+TfslbTwIDAQAB",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://vota-testnet-rest.dorafactory.org/*",
+    "http://127.0.0.1/*"
+  ],
+  "externally_connectable": {
+    "matches": [
+      "http://127.0.0.1/*"
+    ]
+  },
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Dora PQC Signer"
+  },
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self'; style-src 'self'; connect-src https://vota-testnet-rest.dorafactory.org; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  }
+}

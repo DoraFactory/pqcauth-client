@@ -1,0 +1,25 @@
+import { SIGNER_CHANNEL } from './signer-config.js';
+import { SIGNER_EXTENSION_ID } from './signer-id.js';
+import { walletRequest, intentRequest, exact } from './signer-protocol.js';
+export class PqcSignerClient {
+  constructor(runtime=globalThis.chrome?.runtime){this.runtime=runtime;}
+  request(method,args={}) {
+    if(method==='connect'||method==='getAccount')walletRequest(args);
+    else if(method==='sign')intentRequest(args);
+    else if(method==='ping')exact(args,[]);
+    else throw Error('Unsupported signer method');
+    return new Promise((resolve,reject)=>{
+      if(!this.runtime?.sendMessage)return reject(Error('Install PQC Signer in Chrome, then reload this page.'));
+      const timer=setTimeout(()=>reject(Error('Signer request expired. Close its window and try again.')),305000);
+      this.runtime.sendMessage(SIGNER_EXTENSION_ID,{channel:SIGNER_CHANNEL,method,args},response=>{
+        clearTimeout(timer);
+        if(this.runtime.lastError)return reject(Error('PQC Signer is unavailable. Check that it is installed and enabled.'));
+        if(response?.ok!==true)return reject(Error(response?.error||'Signer closed or unavailable.'));
+        resolve(response.result);
+      });
+    });
+  }
+  connect(wallet){return this.request('connect',wallet);}
+  getAccount(wallet){return this.request('getAccount',wallet);}
+  sign(intent){return this.request('sign',intent);}
+}

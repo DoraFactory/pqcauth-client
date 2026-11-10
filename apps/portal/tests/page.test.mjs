@@ -1,0 +1,43 @@
+import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import {readFileSync} from 'node:fs';
+import Long from 'long';import {ml_dsa65} from '@noble/post-quantum/ml-dsa.js';import {secp256k1} from '@noble/curves/secp256k1.js';
+import * as p from '@dorafactory/pqcauth-core/protocol';import * as bytes from '@dorafactory/pqcauth-core/bytes';import * as sdk from '@dorafactory/pqcauth-sdk';
+import {verifySignerResult} from '@dorafactory/pqcauth-sdk/signer-protocol';import {assertPlanState} from '@dorafactory/pqcauth-sdk/signer-chain';import {SIGNER_NETWORK as N} from '@dorafactory/pqcauth-sdk/signer-config';
+import {generateVault} from '../../signer/src/vault.js';import {prepare,approve} from '../../signer/src/engine.js';import {wallet,owner,pub,classicSeed,fakeChain} from '../../signer/tests/fixtures.mjs';
+const password='synthetic-page-password',vault=await generateVault(owner,password);vault.verified={signing:true,recovery:true};
+const source=readFileSync(new URL('../src/app.js',import.meta.url),'utf8').replace(/^import[\s\S]*?;\n/gm,'');
+function fixture({registered=false,mutation,switched=false,rejected=false,missing=false,tamper=false}={}){
+  const nodes=new Map(),store=new Map(),events=new Map(),calls={pqc:0,keplr:0,broadcast:0,queries:0},chain=fakeChain(vault,registered);let hash;
+  const node=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',hidden:false,disabled:false,open:false,showModal(){this.open=true;},close(){this.open=false;},click(){return this.onclick?.();}});return nodes.get(id);};
+  const originalQuery=chain.query;chain.query=async(path,body)=>{
+    if(path.endsWith('/txs')){calls.broadcast++;hash=(await bytes.sha256(bytes.unb64(body.tx_bytes))).toUpperCase();return {tx_response:{code:0,txhash:hash}};}
+    if(path.includes('/txs/')){calls.queries++;if(missing)throw Error('not found');return {tx_response:{code:0,txhash:hash,height:'101'}};}
+    return originalQuery(path,body);
+  };
+  class Signer{async request(){return {version:1};}async connect(){return vault;}async getAccount(){return vault;}async sign(intent){calls.pqc++;if(rejected)throw Error('User rejected');const prepared=await prepare(chain,intent,vault,password);const result=await approve(chain,prepared);if(tamper)result.bodyBytes=btoa('evil');return result;}}
+  const ctx=vm.createContext({p,...bytes,...sdk,ml_dsa65,secp256k1,Long,verifySignerResult,assertPlanState,N,Uint8Array,TextEncoder,TextDecoder,AbortSignal,crypto,
+    PqcSignerClient:Signer,SignerChain:class{constructor(){return chain;}},
+    document:{getElementById:node},setupLanguage(){},uiText:(id,s)=>node(id).textContent=s,
+    localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},
+    navigator:{language:'en',locks:{request:async(n,o,fn)=>fn({})}},window:{addEventListener:(name,f)=>events.set(name,f),keplr:{
+      experimentalSuggestChain:async()=>{},enable:async()=>{},getKey:async()=>({bech32Address:owner,pubKey:pub,algo:'secp256k1'}),
+      signDirect:async(c,o,doc)=>{calls.keplr++;if(switched)events.get('keplr_keystorechange')();if(mutation)mutation(doc);return {signed:doc,signature:{pub_key:{type:'tendermint/PubKeySecp256k1',value:bytes.b64(pub)},signature:bytes.b64(secp256k1.sign(p.directSignDoc(doc.bodyBytes,doc.authInfoBytes,c,String(doc.accountNumber)),classicSeed))}}}}},
+    submitOnce:options=>sdk.submitOnce({...options,wait:async()=>{},attempts:2}),
+  });vm.runInContext(source,ctx);
+  return {node,calls,store,chain,run:s=>vm.runInContext(s,ctx),connect:async()=>{await node('wallet').onclick();await node('connect-signer').onclick();}};
+}
+test('actual portal registers through independent signer, checks Keplr, broadcasts once and shows receipt',async()=>{
+  const f=fixture();await f.connect();await f.node('register').onclick();assert.deepEqual([f.calls.pqc,f.calls.keplr,f.calls.broadcast],[1,1,1]);assert.equal(f.node('result').textContent,'Transaction confirmed.');assert.ok(f.node('progress').open);assert.equal(f.store.size,0);
+});
+test('actual portal transfer refuses modified PQC bytes before Keplr',async()=>{const f=fixture({registered:true,tamper:true});await f.connect();await f.node('transfer').onclick();assert.equal(f.calls.keplr,0);assert.equal(f.calls.broadcast,0);assert.match(f.node('progress-detail').textContent,/modified/);});
+test('wallet byte mutation, account switch and PQC rejection never broadcast',async()=>{
+  for(const options of [{mutation:d=>d.bodyBytes[0]^=1},{switched:true},{rejected:true}]){const f=fixture({registered:true,...options});await f.connect();await f.node('transfer').onclick();assert.equal(f.calls.broadcast,0);assert.equal(f.node('progress-title').textContent,'Operation stopped');}
+});
+test('pending receipt survives refresh and repeated click does not sign or broadcast again',async()=>{
+  const f=fixture({registered:true,missing:true});await f.connect();await f.node('transfer').onclick();assert.equal(f.calls.broadcast,1);assert.equal(f.store.size,1);await f.node('refresh').onclick();await f.node('transfer').onclick();assert.equal(f.calls.broadcast,1);assert.equal(f.calls.pqc,1);
+});
+test('protection toggles use signer and Keplr through the actual page',async()=>{
+  for(const kind of ['disable','enable']){const f=fixture({registered:true});if(kind==='enable')f.chain.state.policy.policy.self_enforced=false;await f.connect();await f.node(kind).onclick();assert.equal(f.calls.broadcast,1);}
+});
+test('portal source has no backup, password, storage vault or private signing imports',()=>{
+  assert.doesNotMatch(source,/sealSeed|openSeed|\.secretKey|\.keygen\(|type=.password|vaultKey/);
+});

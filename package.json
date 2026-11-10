@@ -17,11 +17,13 @@
     "test": "npm run test --workspaces --if-present",
     "check:vectors": "npm run check:vectors -w @dorafactory/pqcauth-core",
     "check:language": "node scripts/check-language.mjs",
-    "check": "npm run check:language && npm run build && npm test && npm run check:vectors && node scripts/check-artifacts.mjs",
+    "check": "npm run check:language && npm run check:types && npm run build && npm test && npm run check:vectors && node scripts/check-artifacts.mjs",
     "start": "npm run start -w @dorafactory/pqcauth-playground",
-    "bridge": "npm run bridge -w @dorafactory/pqcauth-extension"
+    "bridge": "npm run bridge -w @dorafactory/pqcauth-extension",
+    "check:types": "tsc --noEmit --strict --target es2022 --module nodenext --moduleResolution nodenext packages/sdk/tests/types.ts"
   },
   "devDependencies": {
-    "esbuild": "0.25.12"
+    "esbuild": "0.25.12",
+    "typescript": "5.9.3"
   }
 }
