@@ -272,5 +272,21 @@
   "Check your saved recovery file": "检查用于找回的文件",
   "Find your saved recovery file": "选择之前保存的找回文件",
   "Choose your saved recovery file, with \"recovery\" in its name. It is no longer loaded in this page. Enter the password used when you saved it.": "请选择之前保存的找回文件，名称中有 recovery。此页面已没有它的临时副本，请输入保存文件时设置的密码。",
-  "Download did not start? Try again": "没有下载成功？重新下载"
+  "Download did not start? Try again": "没有下载成功？重新下载",
+  "Operation did not complete": "这次操作未完成",
+  "Operation update": "操作提示",
+  "Got it": "知道了",
+  "Account status refreshed.": "账户状态已更新。",
+  "Prepare the second file": "准备第二份文件",
+  "The second key is no longer available in this page. If you never saved its file, create a new second key below. Your first file stays unchanged.": "此页面中已没有第二份密钥的临时副本。如果你还没保存过文件，可以在下方重新创建第二份。第一份文件不会改变。",
+  "Already saved a file with \"recovery\" in its name? Choose it here. Otherwise create the second file first. Use the same password as your first file.": "如果你已保存名称中带 recovery 的文件，可以在这里选择；如果还没保存过，请先创建第二份文件。使用第一份文件的密码即可。",
+  "I have not saved it — create the second file": "我还没保存过，创建第二份文件",
+  "Check the first file before creating the missing second file.": "请先检查第一份文件，再创建缺失的第二份文件。",
+  "A transaction or registration is awaiting verification. Refresh before changing keys.": "有交易或注册等待确认，请先刷新核对，暂时不能更换密钥。",
+  "This account is already registered. Do not create a replacement recovery key here.": "此账户已注册，不能在这里重新创建恢复密钥。",
+  "The second file is ready to save. Your first file is unchanged. Save and check the second file before closing this page.": "第二份文件已准备好，第一份文件没有改变。请保存并检查第二份文件后，再关闭页面。",
+  "Cannot confirm PQC account state ({status}): {error}. Your files are unchanged. Please retry.": "暂时无法查询账户状态（{status}）：{error}。已有文件没有改变，请稍后重试。",
+  "Technical details": "查看错误详情",
+  "The testnet could not be reached. Your saved files have not been deleted. Please try again shortly. If you were submitting a transaction, refresh its status before sending anything again.": "暂时连接不上测试网，已保存的文件没有被删除，请稍后重试。如果刚才正在提交交易，请先刷新查询交易状态，不要重复发送。",
+  "The node returned an unreadable response ({status}). Please retry.": "节点返回的内容暂时无法读取（{status}），请稍后重试。"
 }

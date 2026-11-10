@@ -5,3 +5,5 @@
 
 .language button:hover:enabled{background:var(--soft);color:#b84800;border-color:transparent}
 #sign-choose,#recovery-choose{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+
+#notice{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);width:min(600px,calc(100vw - 32px));z-index:50;box-shadow:0 8px 36px #1b1b2a22;margin:0}#operation-result{width:min(540px,94vw)}#operation-result-text{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}#recovery-choose{margin-top:16px}

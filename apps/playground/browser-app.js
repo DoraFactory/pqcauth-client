@@ -11,27 +11,45 @@ let busy = false, healthy = false, policy = null, idleTimer, dismissPreview;
 let statusTimer, statusPollAttempts = 0;
 let enforcementMode;
 let accountChecked = false;
+let lastNotice = '', noticeRevision = 0, notificationsReady = false;
 let importing = false, signDownloaded = false, recoveryDownloaded = false, chainFingerprint = null, hasReceipt = false;
 const json = value => JSON.stringify(value, null, 2);
 const log = (message, detail) => {
   $('log').textContent = `[${new Date().toLocaleTimeString()}] ${message}\n${detail ? json(detail) + '\n' : ''}\n` + $('log').textContent.slice(0, 16000);
 };
-const notice = message => { uiText('notice', message); };
+function resultPopup(message, failed = false) {
+  $('notice').hidden = true;
+  uiText('operation-result-title', failed ? 'Operation did not complete' : 'Operation update');
+  const networkFailure = failed && /\b50[234]\b|timeout|timed out|fetch failed|failed to fetch|networkerror/i.test(message);
+  uiText('operation-result-text', networkFailure ? 'The testnet could not be reached. Your saved files have not been deleted. Please try again shortly. If you were submitting a transaction, refresh its status before sending anything again.' : message);
+  $('operation-error-details').hidden = !networkFailure;
+  $('operation-error-details').open = false;
+  $('operation-error-text').textContent = networkFailure ? message : '';
+  if (!$('operation-result').open) $('operation-result').showModal();
+}
+function notice(message) {
+  lastNotice = message; noticeRevision++;
+  uiText('notice', message);
+  $('notice').hidden = !busy;
+  if (!busy && notificationsReady) resultPopup(message);
+}
 const localKey = (owner, kind) => storageKey(config.chain_id, owner, kind);
 const binding = (owner, role) => ({ chain_id: config.chain_id, network_id: config.network_id, owner, role });
 const pendingFor = owner => JSON.parse(localStorage.getItem(localKey(owner, 'pending')) || 'null');
 const pendingPolicy = acct => pqc.uint64(acct?.policy?.pending_effective_height ?? '0', 'pending height') > 0n;
 const protectionChange = kind => ['enable-protection', 'disable-protection'].includes(kind);
 const changePending = owner => localStorage.getItem(localKey(owner, 'disable')) || localStorage.getItem(localKey(owner, 'enable'));
-function clearSecrets() {
+function clearSecrets({ keepRecoveryBackup = false } = {}) {
   signing?.secretKey.fill(0); recovery?.secretKey.fill(0);
-  signing = recovery = recoveryRecord = null; signingVerified = recoveryVerified = false;
+  signing = recovery = null;
+  if (!keepRecoveryBackup) recoveryRecord = null;
+  signingVerified = recoveryVerified = false;
   importing = signDownloaded = recoveryDownloaded = false;
   $('password').value = ''; $('sign-file').value = ''; $('recovery-file').value = '';
 }
 function lock(disconnect = false) {
   clearTimeout(statusTimer);
-  clearSecrets(); session.change(disconnect ? null : key?.bech32Address);
+  clearSecrets({ keepRecoveryBackup: !disconnect }); session.change(disconnect ? null : key?.bech32Address);
   dismissPreview?.(false);
   if (disconnect) { key = null; policy = null; chainFingerprint = null; hasReceipt = false; accountChecked = false; uiText('address', 'Not connected'); uiText('balance', '— DORA'); $('account').textContent = 'Reconnect Keplr'; }
   notice(disconnect ? 'Keplr account changed. Reconnect; in-progress signing will not proceed to broadcast.' : 'Keys locked. In-progress signing cancelled; refresh to query already broadcast transactions.');
@@ -49,7 +67,9 @@ async function api(path, body, height) {
   const response = await fetch(path, { method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(25000),
     headers: body ? { 'Content-Type': 'application/json', 'X-PQC-Token': config.token } : height ? { 'X-Cosmos-Block-Height': height } : {},
     body: body ? JSON.stringify(body) : undefined });
-  const data = await response.json();
+  let data;
+  try { data = await response.json(); }
+  catch { throw new Error(`The node returned an unreadable response (${response.status}). Please retry.`); }
   return { status: response.status, data, ok: response.ok, height: response.headers.get('x-cosmos-block-height') };
 }
 async function rest(path, body) {
@@ -60,7 +80,7 @@ async function rest(path, body) {
 async function getPolicy(owner) {
   const r = await api(`/rest/doravota/pqcauth/v1/accounts/${owner}`);
   if (isMissingPolicy(r.status, r.data)) return null;
-  if (!r.ok || !r.data.policy) throw new Error(`Cannot confirm PQC account state: ${r.data.message || r.status}`);
+  if (!r.ok || !r.data.policy) throw new Error(`Cannot confirm PQC account state (${r.status}): ${r.data.message || r.data.error || 'Unknown error'}. Your files are unchanged. Please retry.`);
   return r.data;
 }
 async function checkNetwork() {
@@ -160,9 +180,9 @@ function renderView({ connected, hasKey, pending }) {
     ready: 'The unlocked key matches your registered account. Your recovery key is not needed for daily signing.',
     mismatch: 'The saved key does not match the active on-chain key. Export it before making changes. Use a separate browser profile to import the current backup; this page will not overwrite your saved key.' };
   uiText('vault-title', stage === 'backup-sign' && signDownloaded ? 'Check the file you just saved' :
-    stage === 'backup-recovery' && !recoveryRecord ? 'Find your saved recovery file' :
+    stage === 'backup-recovery' && !recoveryRecord ? 'Prepare the second file' :
     stage === 'backup-recovery' && recoveryDownloaded ? 'Check your saved recovery file' : titles[stage] || 'Connect to get started');
-  uiText('vault-hint', hints[stage] || 'Connect Keplr first.');
+  uiText('vault-hint', stage === 'backup-recovery' && !recoveryRecord ? 'The second key is no longer available in this page. If you never saved its file, create a new second key below. Your first file stays unchanged.' : hints[stage] || 'Connect Keplr first.');
   uiText('vault-badge', pending ? 'TRANSACTION PENDING' : stage === 'ready' ? 'UNLOCKED' : stage === 'unlock' ? 'LOCKED' : 'NEXT STEP');
   uiText('account-state', !connected ? 'Connect to get started' : !accountChecked ? 'Checking your account' : pendingPolicy(policy) ? 'Activation pending' :
     !policy ? 'Not protected yet' : policy.policy.self_enforced ? 'PQC protection enabled' : 'PQC protection disabled');
@@ -190,8 +210,10 @@ function renderView({ connected, hasKey, pending }) {
     'Click below to save the first file to your computer. Its name contains "signing". Keep the password you just set; you will need it to use the file.');
   show('recovery-backup', stage === 'backup-recovery');
   show('download-recovery', stage === 'backup-recovery' && !!recoveryRecord && !recoveryDownloaded);
+  show('create-recovery', stage === 'backup-recovery' && !recoveryRecord);
+  $('create-recovery').disabled = busy || pending || !accountChecked || !!policy || !signing || !signingVerified;
   show('recovery-choose', stage === 'backup-recovery' && (recoveryDownloaded || !recoveryRecord));
-  uiText('recovery-backup-hint', !recoveryRecord ? 'Choose your saved recovery file, with "recovery" in its name. It is no longer loaded in this page. Enter the password used when you saved it.' : recoveryDownloaded ? 'Choose the second file you saved, with "recovery" in its name. We will check that it works with your backup password.' :
+  uiText('recovery-backup-hint', !recoveryRecord ? 'Already saved a file with "recovery" in its name? Choose it here. Otherwise create the second file first. Use the same password as your first file.' : recoveryDownloaded ? 'Choose the second file you saved, with "recovery" in its name. We will check that it works with your backup password.' :
     'Click below to save the second file. Its name contains "recovery". It has not been saved in this browser, so finish this step before closing or refreshing the page.');
   show('backup-tools', hasKey && ['ready', 'register', 'mismatch'].includes(stage));
   show('restore-saved', stage !== 'mismatch');
@@ -218,6 +240,8 @@ function scheduleStatusRefresh() {
 async function run(action, { background = false } = {}) {
   if (busy) return;
   if (!background) { touch(); statusPollAttempts = 0; }
+  const initialNoticeRevision = noticeRevision;
+  let failed = false;
   busy = true; render();
   try {
     // Chrome Web Locks also serializes transaction/key operations across tabs of this origin.
@@ -226,8 +250,12 @@ async function run(action, { background = false } = {}) {
       if (!lock) throw new Error('Another test page is using this account; wait and retry');
       await action();
     });
-  } catch (error) { notice(error.message); log('Operation incomplete', { error: error.message }); }
-  finally { busy = false; render(); scheduleStatusRefresh(); }
+  } catch (error) { failed = true; notice(error.message); log('Operation incomplete', { error: error.message }); }
+  finally {
+    busy = false; render(); scheduleStatusRefresh();
+    $('notice').hidden = true;
+    if (!background) resultPopup(noticeRevision !== initialNoticeRevision ? lastNotice : 'Account status refreshed.', failed);
+  }
 }
 function chainConfig() {
   const coin = { coinDenom: 'DORA', coinMinimalDenom: 'peaka', coinDecimals: 18 };
@@ -390,6 +418,40 @@ async function generate() {
   } catch (error) { sk?.secretKey.fill(0); rk?.secretKey.fill(0); throw error; }
   finally { seed.fill(0); recSeed.fill(0); }
 }
+async function createRecovery() {
+  const s = session.capture(), password = $('password').value;
+  if (!signing || !signingVerified || recovery || recoveryRecord) throw new Error('Check the first file before creating the missing second file.');
+  const assertNoPending = () => {
+    if (pendingFor(s.owner) || changePending(s.owner) || localStorage.getItem(localKey(s.owner, 'registration'))) {
+      throw new Error('A transaction or registration is awaiting verification. Refresh before changing keys.');
+    }
+  };
+  assertNoPending();
+  await checkNetwork(); s.assert();
+  if (await getPolicy(s.owner)) throw new Error('This account is already registered. Do not create a replacement recovery key here.');
+  s.assert(); assertNoPending();
+  // Prove the same password opens the existing first file. Never replace that record.
+  const saved = JSON.parse(localStorage.getItem(localKey(s.owner)) || 'null');
+  const firstSeed = await openSeed(saved, password, binding(s.owner, 'signing'));
+  let first;
+  try {
+    s.assert(); first = ml_dsa65.keygen(firstSeed);
+    if (!bytesEqual(first.publicKey, signing.publicKey) || await sha256(first.publicKey) !== saved.public_key_sha256) {
+      throw new Error('Backup public key fingerprint mismatch');
+    }
+    s.assert();
+  } finally { firstSeed.fill(0); first?.secretKey.fill(0); }
+  const seed = crypto.getRandomValues(new Uint8Array(32));
+  let keys, accepted = false;
+  try {
+    keys = ml_dsa65.keygen(seed);
+    const hash = await sha256(keys.publicKey); s.assert();
+    const record = await sealSeed(seed, password, { ...binding(s.owner, 'recovery'), public_key_sha256: hash }); s.assert();
+    assertNoPending();
+    recovery = keys; recoveryRecord = record; recoveryDownloaded = recoveryVerified = false; accepted = true;
+    notice('The second file is ready to save. Your first file is unchanged. Save and check the second file before closing this page.');
+  } finally { seed.fill(0); if (!accepted) keys?.secretKey.fill(0); }
+}
 async function loadKey(record, role, verifyBackup = false) {
   const s = session.capture(), password = $('password').value;
   const seed = await openSeed(record, password, binding(s.owner, role));
@@ -398,13 +460,19 @@ async function loadKey(record, role, verifyBackup = false) {
     s.assert(); derived = ml_dsa65.keygen(seed);
     const hash = await sha256(derived.publicKey); s.assert();
     if (hash !== record.public_key_sha256) throw new Error('Backup public key fingerprint mismatch');
-    const acct = await getPolicy(s.owner); s.assert();
+    // Re-checking a known local setup file needs no node request. Signing still queries the chain.
+    const expectedRecord = role === 'signing' ? JSON.parse(localStorage.getItem(localKey(s.owner)) || 'null') : recoveryRecord;
+    const expectedKeys = role === 'signing' ? signing : recovery;
+    const localCheck = verifyBackup && accountChecked && !policy && expectedRecord?.public_key_sha256 === hash &&
+      expectedKeys && bytesEqual(expectedKeys.publicKey, derived.publicKey);
+    const acct = localCheck ? null : await getPolicy(s.owner); s.assert();
     const fingerprint = acct?.active_signing_key ? await sha256(unb64(acct.active_signing_key.public_key)) : null; s.assert();
     if (role === 'signing') {
       const current = JSON.parse(localStorage.getItem(localKey(s.owner)) || 'null');
       if (current && current.public_key_sha256 !== hash) throw new Error('A different signing key exists locally; overwrite refused');
       if (acct?.active_signing_key && acct.active_signing_key.public_key !== b64(derived.publicKey)) throw new Error('Backup does not match the current on-chain signing key');
-      localStorage.setItem(localKey(s.owner), json(record)); signing?.secretKey.fill(0); signing = derived;
+      if (!localCheck) localStorage.setItem(localKey(s.owner), json(record));
+      signing?.secretKey.fill(0); signing = derived;
       signingVerified ||= verifyBackup;
     } else {
       if (acct) throw new Error('Registered accounts do not need to load recovery private keys on this page; use the CLI for recovery');
@@ -429,8 +497,10 @@ function download(record, role) {
 async function importFile(input, role) {
   const s = session.capture(), file = input.files?.[0];
   if (!file || file.size > 8192) throw new Error('Select an encrypted backup from this page (up to 8 KB)');
-  const text = await file.text(); s.assert();
-  await loadKey(JSON.parse(text), role, true); input.value = '';
+  try {
+    const text = await file.text(); s.assert();
+    await loadKey(JSON.parse(text), role, true);
+  } finally { input.value = ''; } // Allow selecting the same file again after a failed request.
 }
 function preview(summary) {
   uiText('preview-text', summary);
@@ -546,6 +616,8 @@ async function transaction(kind) {
   handleResult(result, s.owner, kind, meta); await refresh();
 }
 
+$('operation-result-close').onclick = () => $('operation-result').close();
+$('create-recovery').onclick = () => run(createRecovery);
 $('connect').onclick = () => run(connect);
 $('lock').onclick = () => lock();
 $('refresh').onclick = () => run(refresh);
@@ -570,6 +642,6 @@ for (const kind of ['register', 'hybrid', 'classic', 'disable-protection', 'enab
     if (!window.isSecureContext || !navigator.locks) throw new Error('Open http://127.0.0.1:8787 in Chrome');
     await checkNetwork(); healthy = true;
     notice(window.keplr ? 'Testnet connection is healthy. Connect Keplr.' : 'Testnet connection is healthy. Open this page in Chrome with Keplr installed.');
-    touch(); render();
-  } catch (error) { notice(error.message); log('Initialization failed', { error: error.message }); }
+    touch(); render(); notificationsReady = true;
+  } catch (error) { resultPopup(error.message, true); log('Initialization failed', { error: error.message }); }
 })();

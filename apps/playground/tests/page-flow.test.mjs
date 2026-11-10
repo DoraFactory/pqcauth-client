@@ -42,7 +42,7 @@ function fixture({ registered = false, mutation, switchAccount = false, missing 
       pending_effective_height: chain.closing || chain.pending ? '101' : '0' },
       active_signing_key: { key_id: '1', public_key: core.b64(signKeys.publicKey) } };
   };
-  const element = id => { if (!elements.has(id)) elements.set(id, { textContent: '', value: '', disabled: false, close() {}, showModal() {} }); return elements.get(id); };
+  const element = id => { if (!elements.has(id)) elements.set(id, { textContent: '', value: '', disabled: false, open: false, close() { this.open = false; }, showModal() { this.open = true; } }); return elements.get(id); };
   const storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) };
   const mockRest = async (path, body) => {
     if (path.includes('/account_info/')) return { info: { account_number: accountNumber, sequence, pub_key: { '@type': '/cosmos.crypto.secp256k1.PubKey', key: core.b64(pubKey) } } };
@@ -687,4 +687,118 @@ test('real encrypted backups must decrypt and match before sequential setup perm
   await f.run("loadKey(recoveryRecord, 'recovery', true)"); f.run('render()');
   assert.equal(f.elements.get('registration-card').hidden, false); assert.equal(f.elements.get('register').disabled, false);
   assert.equal(f.calls.wallet, 0); assert.equal(f.calls.broadcasts.length, 0);
+});
+
+async function generatedSetup() {
+  const f = fixture();
+  f.run("clearSecrets(); $('password').value = 'synthetic-recovery-password'");
+  await f.run('generate()');
+  f.run('globalThis.firstFile = localStorage.getItem(localKey(key.bech32Address))');
+  await f.run("loadKey(JSON.parse(firstFile), 'signing', true)");
+  return f;
+}
+
+test('known setup files verify locally despite node failure; registration still requires the chain', async () => {
+  const f = await generatedSetup();
+  f.run("getPolicy = async () => { throw new Error('502 unavailable'); }; signingVerified = false");
+  await f.run("loadKey(JSON.parse(firstFile), 'signing', true)");
+  await f.run("loadKey(recoveryRecord, 'recovery', true)");
+  assert.equal(f.run('signingVerified && recoveryVerified'), true);
+  await assert.rejects(f.run("transaction('register')"), /502/);
+  assert.equal(f.calls.wallet, 0); assert.equal(f.calls.broadcasts.length, 0);
+});
+
+test('a missing recovery file can be recreated before registration without changing the first file', async () => {
+  const f = await generatedSetup();
+  f.run('globalThis.oldRecovery = b64(recovery.publicKey); recovery.secretKey.fill(0); recovery = recoveryRecord = null; render()');
+  assert.equal(f.elements.get('create-recovery').hidden, false);
+  assert.equal(f.elements.get('create-recovery').disabled, false);
+  assert.equal(f.elements.get('vault-title').textContent, 'Prepare the second file');
+  await f.run('createRecovery()'); f.run('render()');
+  assert.equal(f.run('localStorage.getItem(localKey(key.bech32Address)) === firstFile'), true);
+  assert.notEqual(f.run('b64(recovery.publicKey)'), f.run('oldRecovery'));
+  assert.equal(f.run('recoveryVerified || recoveryDownloaded'), false);
+  assert.equal(f.elements.get('download-recovery').hidden, false);
+  assert.equal(f.elements.get('create-recovery').hidden, true);
+  assert.equal(f.elements.get('register').disabled, true);
+  await f.run("loadKey(recoveryRecord, 'recovery', true)"); f.run('render()');
+  assert.equal(f.elements.get('register').disabled, false);
+});
+
+test('recovery creation refuses saved memory, wrong password, registered and pending accounts, and RPC failure', async () => {
+  const f = await generatedSetup();
+  await assert.rejects(f.run('createRecovery()'), /missing second file/);
+  f.run('recovery.secretKey.fill(0); recovery = recoveryRecord = null');
+  f.run("$('password').value = 'wrong-password-123'");
+  await assert.rejects(f.run('createRecovery()'), /Wrong backup password/);
+  f.run("$('password').value = 'synthetic-recovery-password'; getPolicy = async () => ({policy:{self_enforced:false}})");
+  await assert.rejects(f.run('createRecovery()'), /already registered/);
+  f.run("getPolicy = async () => { throw new Error('502 unavailable'); }");
+  await assert.rejects(f.run('createRecovery()'), /502/);
+  f.run('getPolicy = mockPolicy');
+  for (const kind of ['pending', 'registration', 'enable', 'disable']) {
+    f.run(`localStorage.setItem(localKey(key.bech32Address, '${kind}'), '{}')`);
+    await assert.rejects(f.run('createRecovery()'), /awaiting verification/);
+    f.run(`localStorage.removeItem(localKey(key.bech32Address, '${kind}'))`);
+  }
+  assert.equal(f.run('recoveryRecord'), null);
+  assert.equal(f.run('localStorage.getItem(localKey(key.bech32Address)) === firstFile'), true);
+});
+
+test('account switch during recovery generation discards new material and preserves the first file', async () => {
+  const f = await generatedSetup();
+  f.run("recovery.secretKey.fill(0); recovery = recoveryRecord = null; getPolicy = async () => { session.change('different'); return null; }");
+  await assert.rejects(f.run('createRecovery()'), /state changed/);
+  assert.equal(f.run('recoveryRecord'), null);
+  assert.equal(f.run('localStorage.getItem(localKey(key.bech32Address)) === firstFile'), true);
+});
+
+test('failed file import can select the same file again; RPC failure does not replace keys', async () => {
+  const f = await generatedSetup();
+  f.run("globalThis.originalSigning = signing; globalThis.importInput = { value:'selected.json', files:[{size:1000,text:async()=>firstFile}] }; getPolicy = async () => { throw new Error('502 unavailable'); }; accountChecked = false");
+  await assert.rejects(f.run("importFile(importInput, 'signing')"), /502/);
+  assert.equal(f.run('importInput.value'), '');
+  assert.equal(f.run('signing === originalSigning'), true);
+  assert.equal(f.run('localStorage.getItem(localKey(key.bech32Address)) === firstFile'), true);
+  f.run('getPolicy = mockPolicy');
+  await f.run("importFile(importInput, 'signing')");
+});
+
+test('foreground results and network errors open a dismissible modal; background refresh does not interrupt', async () => {
+  const f = fixture();
+  await f.run("run(async () => notice('Signing key unlocked.'))");
+  assert.equal(f.elements.get('operation-result').open, true);
+  assert.equal(f.elements.get('operation-result-text').textContent, 'Signing key unlocked.');
+  assert.equal(f.elements.get('notice').hidden, true);
+  f.elements.get('operation-result-close').onclick();
+  assert.equal(f.elements.get('operation-result').open, false);
+  await f.run("run(async () => { throw new Error('502 Bad Gateway'); })");
+  assert.equal(f.elements.get('operation-result').open, true);
+  assert.equal(f.elements.get('operation-result-title').textContent, 'Operation did not complete');
+  assert.match(f.elements.get('operation-result-text').textContent, /saved files have not been deleted/);
+  assert.equal(f.elements.get('operation-error-text').textContent, '502 Bad Gateway');
+  f.elements.get('operation-result-close').onclick();
+  await f.run("run(async () => notice('background status'), {background:true})");
+  assert.equal(f.elements.get('operation-result').open, false);
+});
+
+
+test('HTML gateway failures retain their HTTP status for the error dialog', async () => {
+  const f = fixture();
+  f.run("globalThis.AbortSignal = { timeout: () => undefined }; globalThis.fetch = async () => ({ status:502, json:async()=>{throw new Error('HTML response')} })");
+  await assert.rejects(f.run("api('/rest/test')"), /unreadable response \(502\)/);
+});
+
+
+test('locking clears secret bytes but retains the encrypted second file only for the same account', async () => {
+  const f = await generatedSetup();
+  f.run('globalThis.encryptedSecond = recoveryRecord; globalThis.oldSecretBytes = recovery.secretKey; lock()');
+  assert.equal(f.run('signing'), null); assert.equal(f.run('recovery'), null);
+  assert.equal(f.run('oldSecretBytes.every(byte => byte === 0)'), true);
+  assert.equal(f.run('recoveryRecord === encryptedSecond'), true);
+  f.run("$('password').value = 'synthetic-recovery-password'");
+  await f.run("loadKey(JSON.parse(firstFile), 'signing', true)"); f.run('render()');
+  assert.equal(f.elements.get('download-recovery').hidden, false);
+  assert.equal(f.elements.get('create-recovery').hidden, true);
+  f.run('lock(true)'); assert.equal(f.run('recoveryRecord'), null);
 });

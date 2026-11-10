@@ -65,3 +65,9 @@ The account view checks chain state and the current account's encrypted local ke
 - Pending activation or failed account query: show the waiting/retry state instead of offering new keys.
 
 A browser download request cannot prove the user saved a usable file. Verification still requires selecting the downloaded file and successfully decrypting it with a matching public-key fingerprint. A retry download remains available.
+
+If the second file was never saved and its temporary key was lost through a reload or account switch, the setup page offers to create a new second key. This requires the verified first file and its password, a fresh unregistered chain state, and no pending local transaction/registration. The first file remains unchanged; the new second file must be saved and verified before registration. This is pre-registration setup only, not recovery-key rotation for registered accounts.
+
+Checking a known setup file is local; unlocking/importing an unfamiliar file and preparing any transaction still query chain state. A network failure does not prove a file is invalid. Results and errors appear in a dismissible dialog, progress stays visible at the bottom of the viewport, and technical network errors are expandable.
+
+Same-account locking retains only the encrypted second-file record in page memory so downloading can resume after unlocking. Decrypted secret bytes are wiped; no recovery file is persisted to browser storage. Disconnecting or leaving the page clears this temporary encrypted copy.
