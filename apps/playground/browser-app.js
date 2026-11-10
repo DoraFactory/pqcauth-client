@@ -350,7 +350,6 @@ async function connect() {
   assertWalletBinding(selected.bech32Address, selected.pubKey);
   key = { ...selected, pubKey: new Uint8Array(selected.pubKey) }; session.change(key.bech32Address);
   uiText('address', key.bech32Address);
-  notice('Connected. Checking your account status…');
   render();
   await refresh();
 }
