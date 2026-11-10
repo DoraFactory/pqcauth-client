@@ -1,7 +1,8 @@
+import { setupDraft, readSetupDraft, recordSetupCheck, hasSetupCheck } from './setup-draft.js';
 import { keyStage } from './view-state.js';
 import { uiText, setupLanguage } from './i18n.js';
 import { ml_dsa65, Long, pqc, secp256k1 } from './pqc-bundle.js';
-import { Session, b64, unb64, bytesEqual, sha256, storageKey, sealSeed, openSeed, saveNewSeed,
+import { Session, b64, unb64, bytesEqual, sha256, storageKey, sealSeed, openSeed,
   assertSigned, assertWalletBinding, txResult, isExpectedRejection, isMissingPolicy, parseDora, formatDora, submitOnce, transactionTimeout, assessExpiredTransaction } from './client-core.js';
 
 const $ = id => document.getElementById(id);
@@ -35,6 +36,50 @@ function notice(message) {
 }
 const localKey = (owner, kind) => storageKey(config.chain_id, owner, kind);
 const binding = (owner, role) => ({ chain_id: config.chain_id, network_id: config.network_id, owner, role });
+const setupBinding = owner => ({ chain_id: config.chain_id, network_id: config.network_id, owner });
+const setupFor = owner => readSetupDraft(localStorage.getItem(localKey(owner, 'setup-draft-v1')), setupBinding(owner));
+const savedSigning = owner => JSON.parse(localStorage.getItem(localKey(owner)) || 'null') || setupFor(owner)?.signing || null;
+function persistSetup(owner, signRecord, recRecord, checkedRole, checkedKeys, checkedSigning) {
+  const previous = setupFor(owner);
+  const draft = setupDraft(signRecord, recRecord, setupBinding(owner), previous);
+  if (checkedRole) recordSetupCheck(draft, checkedRole, checkedKeys, ml_dsa65);
+  if (checkedSigning) recordSetupCheck(draft, 'signing', checkedSigning, ml_dsa65);
+  // A single record commits both encrypted keys together before any optional legacy copy.
+  localStorage.setItem(localKey(owner, 'setup-draft-v1'), json(draft));
+  return draft;
+}
+async function resumeSetup() {
+  const s = session.capture(), draft = setupFor(s.owner);
+  if (!draft) return loadKey(savedSigning(s.owner), 'signing');
+  const acct = await getPolicy(s.owner); s.assert();
+  if (acct) return loadKey(savedSigning(s.owner), 'signing');
+  const password = $('password').value;
+  let first, second, accepted = false;
+  try {
+    for (const role of ['signing', 'recovery']) {
+      const seed = await openSeed(draft[role], password, binding(s.owner, role));
+      let pair;
+      try {
+        s.assert(); pair = ml_dsa65.keygen(seed);
+        if (await sha256(pair.publicKey) !== draft[role].public_key_sha256) throw new Error('Backup public key fingerprint mismatch');
+        s.assert();
+        if (role === 'signing') first = pair; else second = pair;
+      } catch (error) { pair?.secretKey.fill(0); throw error; }
+      finally { seed.fill(0); }
+    }
+    const checks = await Promise.all(['signing', 'recovery'].map(role => hasSetupCheck(draft, role, ml_dsa65))); s.assert();
+    const current = savedSigning(s.owner);
+    if (current?.public_key_sha256 !== draft.signing.public_key_sha256) throw new Error('A different signing key exists locally; overwrite refused');
+    localStorage.setItem(localKey(s.owner), json(draft.signing));
+    signing?.secretKey.fill(0); recovery?.secretKey.fill(0);
+    signing = first; recovery = second; recoveryRecord = draft.recovery;
+    [signingVerified, recoveryVerified] = checks;
+    signDownloaded = draft.downloaded.signing; recoveryDownloaded = draft.downloaded.recovery;
+    policy = null; accountChecked = true; importing = false; accepted = true;
+    if (signingVerified && recoveryVerified) $('password').value = '';
+    notice('Your unfinished setup is unlocked. Continue from the next step; no new keys were created.');
+  } finally { if (!accepted) { first?.secretKey.fill(0); second?.secretKey.fill(0); } }
+}
 const pendingFor = owner => JSON.parse(localStorage.getItem(localKey(owner, 'pending')) || 'null');
 const pendingPolicy = acct => pqc.uint64(acct?.policy?.pending_effective_height ?? '0', 'pending height') > 0n;
 const protectionChange = kind => ['enable-protection', 'disable-protection'].includes(kind);
@@ -102,7 +147,21 @@ async function checkNetwork() {
   return { ...params, height: height.toString() };
 }
 function render() {
-  const connected = !!key, hasKey = connected && !!localStorage.getItem(localKey(key.bech32Address));
+  try {
+    if (key) { savedSigning(key.bech32Address); setupFor(key.bech32Address); }
+  } catch {
+    accountChecked = false;
+    for (const id of ['generate', 'unlock', 'register', 'hybrid', 'classic', 'enable-protection', 'disable-protection', 'create-recovery', 'sign-file', 'recovery-file']) $(id).disabled = true;
+    for (const id of ['registration-card', 'tests-card', 'management-card', 'backup-flow', 'backup-tools', 'password-panel']) $(id).hidden = true;
+    $('vault').hidden = false; $('refresh').disabled = busy;
+    uiText('vault-title', 'Saved setup needs attention');
+    uiText('vault-hint', 'The saved setup could not be read safely. Keep your backup files; do not clear browser data. Refresh to retry.');
+    return;
+  }
+  renderState();
+}
+function renderState() {
+  const connected = !!key, hasKey = connected && !!savedSigning(key.bech32Address);
   const pendingRecord = connected && pendingFor(key.bech32Address), pending = !!pendingRecord;
   $('connect').disabled = busy || !healthy;
   $('lock').disabled = !connected;
@@ -153,7 +212,7 @@ function render() {
   renderView({ connected, hasKey, pending });
 }
 function renderView({ connected, hasKey, pending }) {
-  const saved = hasKey ? JSON.parse(localStorage.getItem(localKey(key.bech32Address))) : null;
+  const saved = hasKey ? savedSigning(key.bech32Address) : null;
   const matches = chainFingerprint && saved ? chainFingerprint === saved.public_key_sha256 :
     signing && policy?.active_signing_key ? b64(signing.publicKey) === policy.active_signing_key.public_key : null;
   const stage = keyStage({ connected, checked: accountChecked, stored: hasKey, registered: !!policy, signing: !!signing,
@@ -174,7 +233,7 @@ function renderView({ connected, hasKey, pending }) {
   const hints = { checking: 'Account status is not confirmed. Refresh to retry; key setup stays paused until the chain responds.', waiting: 'Registration is recorded. Wait for activation and refresh; do not generate or register new keys.', create: 'Create an independent signing key and recovery key. We will guide you through saving and verifying each backup.',
     unlock: 'An encrypted signing key was found for this account in this browser. Enter its backup password to unlock it.',
     restore: 'Select the encrypted signing backup for this account and enter its password. Your Keplr mnemonic is never needed.',
-    'backup-sign': 'You will need this file when moving to another computer or browser. There are two files to save; keep this page open until both are checked.',
+    'backup-sign': 'You will need this file when moving to another computer or browser. Your unfinished setup is saved here, but you still need to keep both downloaded files.',
     'backup-recovery': 'The first file passed the check. This second file lets you request a replacement signing key if the first is lost. Keep it separately from the first file.',
     register: 'Both encrypted files were re-imported and verified. You can now review registration.',
     ready: 'The unlocked key matches your registered account. Your recovery key is not needed for daily signing.',
@@ -182,7 +241,7 @@ function renderView({ connected, hasKey, pending }) {
   uiText('vault-title', stage === 'backup-sign' && signDownloaded ? 'Check the file you just saved' :
     stage === 'backup-recovery' && !recoveryRecord ? 'Prepare the second file' :
     stage === 'backup-recovery' && recoveryDownloaded ? 'Check your saved recovery file' : titles[stage] || 'Connect to get started');
-  uiText('vault-hint', stage === 'backup-recovery' && !recoveryRecord ? 'The second key is no longer available in this page. If you never saved its file, create a new second key below. Your first file stays unchanged.' : hints[stage] || 'Connect Keplr first.');
+  uiText('vault-hint', stage === 'unlock' && setupFor(key.bech32Address) && !policy ? 'An unfinished setup is saved in this browser. Enter its password to continue with the same two files.' : stage === 'backup-recovery' && !recoveryRecord ? 'The second key is no longer available in this page. If you never saved its file, create a new second key below. Your first file stays unchanged.' : hints[stage] || 'Connect Keplr first.');
   uiText('vault-badge', pending ? 'TRANSACTION PENDING' : stage === 'ready' ? 'UNLOCKED' : stage === 'unlock' ? 'LOCKED' : 'NEXT STEP');
   uiText('account-state', !connected ? 'Connect to get started' : !accountChecked ? 'Checking your account' : pendingPolicy(policy) ? 'Activation pending' :
     !policy ? 'Not protected yet' : policy.policy.self_enforced ? 'PQC protection enabled' : 'PQC protection disabled');
@@ -214,7 +273,7 @@ function renderView({ connected, hasKey, pending }) {
   $('create-recovery').disabled = busy || pending || !accountChecked || !!policy || !signing || !signingVerified;
   show('recovery-choose', stage === 'backup-recovery' && (recoveryDownloaded || !recoveryRecord));
   uiText('recovery-backup-hint', !recoveryRecord ? 'Already saved a file with "recovery" in its name? Choose it here. Otherwise create the second file first. Use the same password as your first file.' : recoveryDownloaded ? 'Choose the second file you saved, with "recovery" in its name. We will check that it works with your backup password.' :
-    'Click below to save the second file. Its name contains "recovery". It has not been saved in this browser, so finish this step before closing or refreshing the page.');
+    'Click below to download the second file, with "recovery" in its name. An encrypted copy is temporarily saved here until both backups and on-chain registration are confirmed. Keep your own copy separately.');
   show('backup-tools', hasKey && ['ready', 'register', 'mismatch'].includes(stage));
   show('restore-saved', stage !== 'mismatch');
   for (const id of ['browse-sign', 'browse-recovery', 'import-toggle', 'import-cancel', 'restore-saved']) $(id).disabled = busy || pending;
@@ -362,19 +421,36 @@ async function refresh() {
   }
   const [acct, balance] = await Promise.all([getPolicy(s.owner), rest(`/cosmos/bank/v1beta1/balances/${s.owner}`)]);
   const fingerprint = acct?.active_signing_key ? await sha256(unb64(acct.active_signing_key.public_key)) : null;
-  const saved = JSON.parse(localStorage.getItem(localKey(s.owner)) || 'null');
+  const saved = savedSigning(s.owner);
   s.assert(); policy = acct; chainFingerprint = fingerprint; accountChecked = true;
   const amount = balance.balances?.find(coin => coin.denom === 'peaka')?.amount || '0';
   uiText('balance', `${formatDora(amount)} test DORA`);
   $('account').textContent = json({ protection: !acct ? 'Not registered' : pendingPolicy(acct) ? 'Changes pending activation' : acct.policy.self_enforced ? 'Self-protection enabled' : 'Self-protection disabled',
     policy: acct?.policy || null, chain_signing_fingerprint: fingerprint,
     local_signing_fingerprint: saved?.public_key_sha256 || null, matches: fingerprint ? fingerprint === saved?.public_key_sha256 : null });
-  const expected = JSON.parse(localStorage.getItem(localKey(s.owner, 'registration')) || 'null');
-  if (expected && acct?.active_signing_key) {
+  const draft = setupFor(s.owner);
+  if (draft) {
+    if (saved?.public_key_sha256 !== draft.signing.public_key_sha256) throw new Error('A different signing key exists locally; overwrite refused');
+    // Repair a legacy signing-copy write interrupted after the atomic draft commit.
+    if (!localStorage.getItem(localKey(s.owner))) localStorage.setItem(localKey(s.owner), json(draft.signing));
+    if (!acct) {
+      recoveryRecord = draft.recovery;
+      signDownloaded = draft.downloaded.signing; recoveryDownloaded = draft.downloaded.recovery;
+    }
+  }
+  const expected = JSON.parse(localStorage.getItem(localKey(s.owner, 'registration')) || 'null') ||
+    (draft ? { signing: draft.signing.public_key_sha256, recovery: draft.recovery.public_key_sha256 } : null);
+  if (expected && acct?.active_signing_key && !pendingPolicy(acct)) {
     const rec = await rest(`/doravota/pqcauth/v1/accounts/${s.owner}/keys/${acct.policy.recovery_key_id}`);
     const recHash = await sha256(unb64(rec.key.public_key)); s.assert();
-    if (fingerprint !== expected.signing || recHash !== expected.recovery || !acct.policy.self_enforced) {
+    if (fingerprint !== expected.signing || recHash !== expected.recovery || !acct.policy.self_enforced ||
+        (draft && (fingerprint !== draft.signing.public_key_sha256 || recHash !== draft.recovery.public_key_sha256))) {
       throw new Error('On-chain keys or protection state differ from registration expectations. Stop transacting and keep your backups');
+    }
+    if (draft) {
+      const checks = await Promise.all(['signing', 'recovery'].map(role => hasSetupCheck(draft, role, ml_dsa65))); s.assert();
+      if (!checks.every(Boolean)) throw new Error('Saved backup checks could not be verified. The encrypted setup has been retained.');
+      localStorage.removeItem(localKey(s.owner, 'setup-draft-v1'));
     }
     recovery?.secretKey.fill(0); recovery = null; recoveryRecord = null; recoveryVerified = false;
     localStorage.removeItem(localKey(s.owner, 'registration'));
@@ -401,6 +477,7 @@ async function generate() {
   const s = session.capture(), password = $('password').value;
   const existing = await getPolicy(s.owner); s.assert();
   if (existing) throw new Error('This account is registered. Import the matching backup instead of generating replacement keys');
+  if (savedSigning(s.owner) || setupFor(s.owner)) throw new Error('This account already has a key; overwrite refused. Unlock it or import a backup');
   if (password.length < 12) throw new Error('Backup password must have at least 12 characters');
   const seed = crypto.getRandomValues(new Uint8Array(32)), recSeed = crypto.getRandomValues(new Uint8Array(32));
   let sk, rk;
@@ -409,18 +486,20 @@ async function generate() {
     const [signHash, recHash] = await Promise.all([sha256(sk.publicKey), sha256(rk.publicKey)]); s.assert();
     // Encrypt both before committing any persistent state.
     const encryptedRecovery = await sealSeed(recSeed, password, { ...binding(s.owner, 'recovery'), public_key_sha256: recHash }); s.assert();
-    await saveNewSeed({ session, storage: localStorage, chain: config.chain_id, seed, password,
-      binding: { ...binding(s.owner, 'signing'), public_key_sha256: signHash } }); s.assert();
+    const encryptedSigning = await sealSeed(seed, password, { ...binding(s.owner, 'signing'), public_key_sha256: signHash }); s.assert();
+    if (savedSigning(s.owner) || setupFor(s.owner)) throw new Error('Another page saved a key; overwrite refused');
+    persistSetup(s.owner, encryptedSigning, encryptedRecovery);
+    localStorage.setItem(localKey(s.owner), json(encryptedSigning));
     signing = sk; recovery = rk; recoveryRecord = encryptedRecovery;
     signingVerified = recoveryVerified = signDownloaded = recoveryDownloaded = false;
-    notice('Your keys are ready. Follow the steps to save and check two files before turning on protection. Keep this page open until both are checked.');
+    notice('Your unfinished setup is saved encrypted in this browser. Save and check both files before turning on protection. You can resume after a refresh with your password.');
     log('Keys generated in the browser', { signing_fingerprint: signHash, recovery_fingerprint: recHash });
   } catch (error) { sk?.secretKey.fill(0); rk?.secretKey.fill(0); throw error; }
   finally { seed.fill(0); recSeed.fill(0); }
 }
 async function createRecovery() {
   const s = session.capture(), password = $('password').value;
-  if (!signing || !signingVerified || recovery || recoveryRecord) throw new Error('Check the first file before creating the missing second file.');
+  if (!signing || !signingVerified || recovery || recoveryRecord || setupFor(s.owner)) throw new Error('Check the first file before creating the missing second file.');
   const assertNoPending = () => {
     if (pendingFor(s.owner) || changePending(s.owner) || localStorage.getItem(localKey(s.owner, 'registration'))) {
       throw new Error('A transaction or registration is awaiting verification. Refresh before changing keys.');
@@ -431,7 +510,7 @@ async function createRecovery() {
   if (await getPolicy(s.owner)) throw new Error('This account is already registered. Do not create a replacement recovery key here.');
   s.assert(); assertNoPending();
   // Prove the same password opens the existing first file. Never replace that record.
-  const saved = JSON.parse(localStorage.getItem(localKey(s.owner)) || 'null');
+  const saved = savedSigning(s.owner);
   const firstSeed = await openSeed(saved, password, binding(s.owner, 'signing'));
   let first;
   try {
@@ -448,8 +527,9 @@ async function createRecovery() {
     const hash = await sha256(keys.publicKey); s.assert();
     const record = await sealSeed(seed, password, { ...binding(s.owner, 'recovery'), public_key_sha256: hash }); s.assert();
     assertNoPending();
+    persistSetup(s.owner, saved, record, 'signing', signing);
     recovery = keys; recoveryRecord = record; recoveryDownloaded = recoveryVerified = false; accepted = true;
-    notice('The second file is ready to save. Your first file is unchanged. Save and check the second file before closing this page.');
+    notice('The second file is saved encrypted in your unfinished setup. Your first file is unchanged. Download and check the second file to continue.');
   } finally { seed.fill(0); if (!accepted) keys?.secretKey.fill(0); }
 }
 async function loadKey(record, role, verifyBackup = false) {
@@ -461,14 +541,31 @@ async function loadKey(record, role, verifyBackup = false) {
     const hash = await sha256(derived.publicKey); s.assert();
     if (hash !== record.public_key_sha256) throw new Error('Backup public key fingerprint mismatch');
     // Re-checking a known local setup file needs no node request. Signing still queries the chain.
-    const expectedRecord = role === 'signing' ? JSON.parse(localStorage.getItem(localKey(s.owner)) || 'null') : recoveryRecord;
+    const expectedRecord = role === 'signing' ? savedSigning(s.owner) : recoveryRecord;
     const expectedKeys = role === 'signing' ? signing : recovery;
     const localCheck = verifyBackup && accountChecked && !policy && expectedRecord?.public_key_sha256 === hash &&
       expectedKeys && bytesEqual(expectedKeys.publicKey, derived.publicKey);
     const acct = localCheck ? null : await getPolicy(s.owner); s.assert();
     const fingerprint = acct?.active_signing_key ? await sha256(unb64(acct.active_signing_key.public_key)) : null; s.assert();
+    if (!acct && role === 'recovery' && recovery && !bytesEqual(recovery.publicKey, derived.publicKey)) throw new Error('This backup differs from the recovery key just generated');
+    if (!acct) {
+      const first = role === 'signing' ? record : savedSigning(s.owner);
+      const second = role === 'recovery' ? record : recoveryRecord || setupFor(s.owner)?.recovery;
+      if (first && second) {
+        // Validate against current material before persisting any import.
+        if (savedSigning(s.owner)?.public_key_sha256 !== first.public_key_sha256 ||
+            (role === 'recovery' && (recoveryRecord || setupFor(s.owner)?.recovery)?.public_key_sha256 &&
+             (recoveryRecord || setupFor(s.owner).recovery).public_key_sha256 !== record.public_key_sha256)) {
+          throw new Error('Backup public key fingerprint mismatch');
+        }
+        const priorSigning = role === 'recovery' && signingVerified && signing &&
+          await sha256(signing.publicKey) === first.public_key_sha256 ? signing : undefined;
+        s.assert();
+        persistSetup(s.owner, first, second, verifyBackup ? role : undefined, derived, priorSigning);
+      }
+    }
     if (role === 'signing') {
-      const current = JSON.parse(localStorage.getItem(localKey(s.owner)) || 'null');
+      const current = savedSigning(s.owner);
       if (current && current.public_key_sha256 !== hash) throw new Error('A different signing key exists locally; overwrite refused');
       if (acct?.active_signing_key && acct.active_signing_key.public_key !== b64(derived.publicKey)) throw new Error('Backup does not match the current on-chain signing key');
       if (!localCheck) localStorage.setItem(localKey(s.owner), json(record));
@@ -482,6 +579,7 @@ async function loadKey(record, role, verifyBackup = false) {
     accepted = true; policy = acct; accountChecked = true;
     chainFingerprint = fingerprint;
     if (role === 'signing') importing = false;
+    if (signingVerified && recoveryVerified) $('password').value = '';
     notice(verifyBackup ? 'The file passed the check. It belongs to this account and works with your password.' : 'Signing key unlocked.');
   } finally { seed.fill(0); if (!accepted) derived?.secretKey.fill(0); }
 }
@@ -492,6 +590,8 @@ function download(record, role) {
   link.download = `pqcauth-${config.chain_id}-${role}-${key.bech32Address.slice(-8)}.json`; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   if (role === 'signing') signDownloaded = true; else recoveryDownloaded = true;
+  const draft = setupFor(key.bech32Address);
+  if (draft) { draft.downloaded[role] = true; localStorage.setItem(localKey(key.bech32Address, 'setup-draft-v1'), json(draft)); }
   notice('The browser should now download the file. When it finishes, choose that file below so we can check it works.');
 }
 async function importFile(input, role) {
@@ -623,8 +723,8 @@ $('lock').onclick = () => lock();
 $('refresh').onclick = () => run(refresh);
 $('refresh-transfer').onclick = () => run(refresh);
 $('generate').onclick = () => run(generate);
-$('unlock').onclick = () => run(() => loadKey(JSON.parse(localStorage.getItem(localKey(key.bech32Address))), 'signing'));
-$('download-sign').onclick = () => run(() => download(JSON.parse(localStorage.getItem(localKey(key.bech32Address))), 'signing'));
+$('unlock').onclick = () => run(resumeSetup);
+$('download-sign').onclick = () => run(() => download(savedSigning(key.bech32Address), 'signing'));
 $('download-recovery').onclick = () => run(() => download(recoveryRecord, 'recovery'));
 $('download-saved').onclick = $('retry-sign').onclick = $('download-sign').onclick;
 $('retry-recovery').onclick = $('download-recovery').onclick;

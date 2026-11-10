@@ -70,4 +70,8 @@ If the second file was never saved and its temporary key was lost through a relo
 
 Checking a known setup file is local; unlocking/importing an unfamiliar file and preparing any transaction still query chain state. A network failure does not prove a file is invalid. Results and errors appear in a dismissible dialog, progress stays visible at the bottom of the viewport, and technical network errors are expandable.
 
-Same-account locking retains only the encrypted second-file record in page memory so downloading can resume after unlocking. Decrypted secret bytes are wiped; no recovery file is persisted to browser storage. Disconnecting or leaving the page clears this temporary encrypted copy.
+Unfinished setup now persists one browser-local record containing both **encrypted** backup files, download progress and public backup-check receipts. Refreshing or switching away clears plaintext keys; reconnecting to the same account and entering the original password restores the same pair and next step. Downloading a file alone does not mark it verified. Lost browser data still requires external backups.
+
+The draft is bound to chain ID, network ID and account. Public verification receipts are signed over a separate local-only domain and the exact encrypted envelope; they are never transaction signatures. Resume decrypts both files, checks fingerprints and verifies these receipts before restoring verified status. Passwords and plaintext keys are not persisted.
+
+Registration rejection, pending activation, node failure or mismatched on-chain keys retains the draft. Only verified backups plus matching active signing/recovery keys and enabled protection permit removing it. The daily encrypted signing copy remains. An interrupted signing-copy write can be repaired from the atomic draft. Old setups created before this change cannot recover a second key that was never saved; the guarded replacement path above remains available.

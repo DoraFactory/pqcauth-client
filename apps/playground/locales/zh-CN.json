@@ -288,5 +288,16 @@
   "Cannot confirm PQC account state ({status}): {error}. Your files are unchanged. Please retry.": "暂时无法查询账户状态（{status}）：{error}。已有文件没有改变，请稍后重试。",
   "Technical details": "查看错误详情",
   "The testnet could not be reached. Your saved files have not been deleted. Please try again shortly. If you were submitting a transaction, refresh its status before sending anything again.": "暂时连接不上测试网，已保存的文件没有被删除，请稍后重试。如果刚才正在提交交易，请先刷新查询交易状态，不要重复发送。",
-  "The node returned an unreadable response ({status}). Please retry.": "节点返回的内容暂时无法读取（{status}），请稍后重试。"
+  "The node returned an unreadable response ({status}). Please retry.": "节点返回的内容暂时无法读取（{status}），请稍后重试。",
+  "Your unfinished setup is saved encrypted in this browser. Save and check both files before turning on protection. You can resume after a refresh with your password.": "未完成的设置已加密保存在此浏览器中。请保存并检查两份文件，再开启保护。刷新后可输入密码继续。",
+  "The second file is saved encrypted in your unfinished setup. Your first file is unchanged. Download and check the second file to continue.": "第二份文件已加密暂存，第一份文件没有改变。请下载并检查第二份文件，继续完成设置。",
+  "You will need this file when moving to another computer or browser. Your unfinished setup is saved here, but you still need to keep both downloaded files.": "换电脑或浏览器时会用到这份文件。未完成的设置已在此浏览器暂存，但你仍需要另行保存两份下载文件。",
+  "Click below to download the second file, with \"recovery\" in its name. An encrypted copy is temporarily saved here until both backups and on-chain registration are confirmed. Keep your own copy separately.": "点击下方按钮，下载名称中有 recovery 的第二份文件。浏览器暂存的加密副本会在两份备份检查完成、链上注册核对通过后移除，请另外妥善保存。",
+  "Your unfinished setup is unlocked. Continue from the next step; no new keys were created.": "未完成的设置已解锁，可以从下一步继续，没有重新生成密钥。",
+  "An unfinished setup is saved in this browser. Enter its password to continue with the same two files.": "检测到此账户有未完成的设置。输入原来的密码，即可继续使用之前的两份文件。",
+  "Saved setup does not match this account or network. Keep your files and check the account.": "暂存设置与当前账户或网络不匹配，请保留文件并核对账户。",
+  "Saved setup is invalid. Keep your files and retry.": "暂存设置无法读取，请保留备份文件后重试。",
+  "Saved backup checks could not be verified. The encrypted setup has been retained.": "暂存的备份检查记录未通过验证，已保留加密设置，没有删除任何备份。",
+  "Saved setup needs attention": "暂存的设置需要检查",
+  "The saved setup could not be read safely. Keep your backup files; do not clear browser data. Refresh to retry.": "暂时无法读取已保存的设置。请保留备份文件，不要清除浏览器数据，可以点击刷新重试。"
 }

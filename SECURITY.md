@@ -8,6 +8,7 @@ This is an experimental testnet client without an independent security audit. Do
 - Initialization generates signing and recovery keys in the same page and uses the same backup password. Two distinct random keys do not create two independent security environments.
 - The extension is isolated from ordinary web pages, but depends on its own code, updates, browser configuration, and device security. It currently has network permissions and is not a cold wallet or physically isolated signer.
 - Clearing plaintext keys from JavaScript memory is best effort. Password strings and runtime copies cannot be guaranteed to be fully erased.
+- While setup is unfinished, browser storage holds both encrypted key envelopes and public local-only check receipts. Locking clears plaintext but retains this encrypted draft. It is removed only after verified backups and matching active on-chain registration; pending, failed or abandoned setup retains it. This increases encrypted recovery-material exposure on the device until completion.
 - Browser storage is not a backup. Uninstalling, clearing a profile, or losing a device can destroy keys. Verify encrypted backups before migration.
 - Only the explicit v2 PBKDF2-SHA256-600000/AES-GCM backup format is supported. Old plaintext seed files and classical-wallet mnemonics are not automatically accepted.
 - Keplr holds classical private keys. PQC protection does not automatically revoke existing Authz/Feegrant grants and does not replace recovery of a lost classical account.
