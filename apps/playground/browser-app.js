@@ -8,7 +8,7 @@ import { Session, b64, unb64, bytesEqual, sha256, storageKey, sealSeed, openSeed
 const $ = id => document.getElementById(id);
 const session = new Session();
 let config, key, signing, recovery, recoveryRecord, signingVerified = false, recoveryVerified = false;
-let busy = false, healthy = false, policy = null, idleTimer, dismissPreview;
+let busy = false, healthy = false, configReady = false, policy = null, idleTimer, dismissPreview;
 let statusTimer, statusPollAttempts = 0, initializing = false;
 let enforcementMode;
 let accountChecked = false;
@@ -167,7 +167,7 @@ function render() {
 function renderState() {
   const connected = !!key, hasKey = connected && !!savedSigning(key.bech32Address);
   const pendingRecord = connected && pendingFor(key.bech32Address), pending = !!pendingRecord;
-  $('connect').disabled = busy || !healthy;
+  $('connect').disabled = busy || !configReady;
   $('lock').disabled = !connected;
   $('refresh').disabled = busy || !connected;
   $('refresh-transfer').disabled = busy || !connected;
@@ -331,7 +331,7 @@ async function connect() {
   if (!window.keplr) throw new Error('Keplr not found; open this page in Chrome with Keplr installed');
   clearSecrets(); key = null; policy = null; chainFingerprint = null; hasReceipt = false; accountChecked = false; session.change();
   const revision = session.revision;
-  await checkNetwork();
+  if (!configReady) throw new Error('Local testnet configuration could not be loaded.');
   await window.keplr.experimentalSuggestChain(chainConfig());
   await window.keplr.enable(config.chain_id);
   const selected = await window.keplr.getKey(config.chain_id);
@@ -341,7 +341,8 @@ async function connect() {
   assertWalletBinding(selected.bech32Address, selected.pubKey);
   key = { ...selected, pubKey: new Uint8Array(selected.pubKey) }; session.change(key.bech32Address);
   uiText('address', key.bech32Address);
-  notice('Connected. Use a dedicated test account with enough test DORA to pay fees.');
+  notice('Connected. Checking your account status…');
+  render();
   await refresh();
 }
 async function queryTx(hash) {
@@ -720,10 +721,10 @@ async function transaction(kind) {
   handleResult(result, s.owner, kind, meta); await refresh();
 }
 
-async function initializeNetwork() {
-  if (initializing) return;
+async function initializeNetwork({ background = false } = {}) {
+  if (initializing || busy) return;
   initializing = true; healthy = false;
-  $('connect').disabled = true;
+  $('connect').disabled = !configReady;
   $('retry-network').hidden = false; $('retry-network').disabled = true;
   uiText('network', 'Checking testnet connectivity…');
   const controller = new AbortController();
@@ -732,17 +733,20 @@ async function initializeNetwork() {
   try {
     const response = await api('/api/config', undefined, undefined, controller.signal);
     if (!response.ok || !response.data.chain_id) throw new Error('Local testnet configuration could not be loaded.');
-    config = response.data;
     if (!window.isSecureContext || !navigator.locks) throw new Error('Open http://127.0.0.1:8787 in Chrome');
+    config = response.data; configReady = true;
+    // Wallet access needs only local chain configuration; node checks are advisory until a transaction.
+    render();
     await checkNetwork({ startup: true, signal: controller.signal });
     if (controller.signal.aborted) throw new Error('Testnet check timed out after 8 seconds. Click Retry network check.');
     healthy = true; $('retry-network').hidden = true;
-    notice(window.keplr ? 'Testnet connection is healthy. Connect Keplr.' : 'Testnet connection is healthy. Open this page in Chrome with Keplr installed.');
+    if (!background) notice(window.keplr ? 'Testnet connection is healthy. Connect Keplr.' : 'Testnet connection is healthy. Open this page in Chrome with Keplr installed.');
     touch();
   } catch (error) {
     uiText('network', 'Testnet unavailable. Retry the network check.');
     const message = controller.signal.aborted ? 'Testnet check timed out after 8 seconds. Click Retry network check.' : error.message;
-    resultPopup(message, true); log('Initialization failed', { error: message });
+    if (!background || !configReady) resultPopup(message, true);
+    log('Initialization failed', { error: message });
   } finally {
     clearTimeout(deadline); clearTimeout(slow);
     initializing = false; $('retry-network').disabled = false;
@@ -772,5 +776,5 @@ $('recovery-file').onchange = () => run(() => importFile($('recovery-file'), 're
 for (const kind of ['register', 'hybrid', 'classic', 'disable-protection', 'enable-protection']) $(kind).onclick = () => run(() => transaction(kind));
 (async () => {
   setupLanguage(document, localStorage, navigator.language, () => { if (config) render(); });
-  await initializeNetwork();
+  await initializeNetwork({ background: true });
 })();

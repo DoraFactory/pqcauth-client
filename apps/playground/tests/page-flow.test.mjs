@@ -88,7 +88,7 @@ function fixture({ registered = false, mutation, switchAccount = false, missing 
     signing=mockKeys.signKeys;recovery=mockKeys.recKeys;signingVerified=true;recoveryVerified=true;
     globalThis.originalExpirySnapshot = expirySnapshot;
     expirySnapshot=async (_owner,height)=>({height, info:{account_number:mockChain.stateAccountNumber,sequence:mockChain.stateSequence},policy:await mockPolicy()});
-    accountChecked=true;healthy=true;rest=mockRest;getPolicy=mockPolicy;queryTx=mockQuery;enforcementMode=mockChain.mode;checkNetwork=async()=>({effective_enforcement_mode:mockChain.mode,height:mockChain.height});preview=async()=>true;`);
+    accountChecked=true;healthy=true;configReady=true;rest=mockRest;getPolicy=mockPolicy;queryTx=mockQuery;enforcementMode=mockChain.mode;checkNetwork=async()=>({effective_enforcement_mode:mockChain.mode,height:mockChain.height});preview=async()=>true;`);
   return { run, calls, elements, store, ctx, timers, chain };
 }
 
@@ -773,7 +773,7 @@ test('foreground results and network errors open a dismissible modal; background
   assert.equal(f.elements.get('operation-result-text').textContent, 'Signing key unlocked.');
   assert.equal(f.elements.get('notice').hidden, true);
   f.elements.get('operation-result-close').onclick();
-  assert.equal(f.elements.get('operation-result').open, false);
+  assert.equal(f.run("$('operation-result').open"), false);
   await f.run("run(async () => { throw new Error('502 Bad Gateway'); })");
   assert.equal(f.elements.get('operation-result').open, true);
   assert.equal(f.elements.get('operation-result-title').textContent, 'Operation did not complete');
@@ -781,7 +781,7 @@ test('foreground results and network errors open a dismissible modal; background
   assert.equal(f.elements.get('operation-error-text').textContent, '502 Bad Gateway');
   f.elements.get('operation-result-close').onclick();
   await f.run("run(async () => notice('background status'), {background:true})");
-  assert.equal(f.elements.get('operation-result').open, false);
+  assert.equal(f.run("$('operation-result').open"), false);
 });
 
 
@@ -934,18 +934,19 @@ test('startup uses lightweight status but transaction network checks still fetch
   }
 });
 
-test('slow startup stops after its deadline, shows retry, and succeeds without reloading or touching stored backups', async () => {
+test('slow background checks do not block wallet access; deadline and manual retry preserve backups', async () => {
   const f = fixture(); f.run("clearSecrets();key=null;window.isSecureContext=true;localStorage.setItem('synthetic-backup','unchanged');api=async()=>({ok:true,data:config});checkNetwork=({signal})=>new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true}))");
-  const pending = f.run('initializeNetwork()');
+  const pending = f.run('initializeNetwork({background:true})');
   await Promise.resolve(); await Promise.resolve();
+  assert.equal(f.elements.get('connect').disabled, false);
   const slow = [...f.timers.values()].find(t => t.ms === 3000); slow.fn();
   assert.match(f.elements.get('network').textContent, /responding slowly/);
   [...f.timers.values()].find(t => t.ms === 8000).fn();
   await pending;
-  assert.equal(f.elements.get('connect').disabled, true);
+  assert.equal(f.elements.get('connect').disabled, false);
   assert.equal(f.elements.get('retry-network').hidden, false);
   assert.equal(f.elements.get('retry-network').disabled, false);
-  assert.equal(f.elements.get('operation-result').open, true);
+  assert.equal(f.run("$('operation-result').open"), false);
   assert.match(f.elements.get('network').textContent, /unavailable/);
   f.run("checkNetwork=async()=>{uiText('network','vota-testnet healthy');return {height:'123'}}");
   await f.elements.get('retry-network').onclick();
@@ -956,9 +957,38 @@ test('slow startup stops after its deadline, shows retry, and succeeds without r
 });
 
 test('configuration failure also offers retry and never leaves the page claiming verification is in progress', async () => {
-  const f = fixture(); f.run("clearSecrets();key=null;config=undefined;api=async()=>{throw Error('local connection failed')}");
+  const f = fixture(); f.run("clearSecrets();key=null;config=undefined;configReady=false;api=async()=>{throw Error('local connection failed')}");
   await f.run('initializeNetwork()');
   assert.equal(f.elements.get('retry-network').hidden, false);
   assert.equal(f.elements.get('connect').disabled, true);
   assert.match(f.elements.get('network').textContent, /unavailable/);
+});
+
+test('wallet connects without a node preflight; account-query failure does not become an unregistered account', async () => {
+  const f = fixture();
+  f.run("checkNetwork=async()=>{throw Error('unreachable node')};getPolicy=async()=>{throw Error('account query unavailable')}");
+  await assert.rejects(f.run('connect()'), /account query unavailable/);
+  assert.equal(f.run('key.bech32Address'), owner);
+  assert.equal(f.run('accountChecked'), false);
+  f.run('render()');
+  assert.equal(f.elements.get('generate').hidden, true);
+  assert.equal(f.elements.get('registration-card').hidden, true);
+  assert.equal(f.calls.wallet, 0); assert.equal(f.calls.broadcasts.length, 0);
+  await assert.rejects(f.run("transaction('register')"), /unreachable node/);
+  assert.equal(f.calls.wallet, 0); assert.equal(f.calls.broadcasts.length, 0);
+});
+
+test('wallet access can finish while the background network check is still pending', async () => {
+  const f = fixture();
+  f.run("clearSecrets();key=null;configReady=false;window.isSecureContext=true;api=async()=>({ok:true,data:config});checkNetwork=()=>new Promise(resolve=>{globalThis.finishNetwork=resolve})");
+  const pending = f.run('initializeNetwork({background:true})');
+  await Promise.resolve(); await Promise.resolve();
+  assert.equal(f.elements.get('connect').disabled, false);
+  await f.run('connect()');
+  assert.equal(f.run('key.bech32Address'), owner);
+  assert.equal(f.run('initializing'), true);
+  assert.equal(f.run('accountChecked'), true);
+  f.run("finishNetwork({height:'123'})"); await pending;
+  assert.equal(f.run('healthy'), true);
+  assert.equal(f.calls.wallet, 0); assert.equal(f.calls.broadcasts.length, 0);
 });

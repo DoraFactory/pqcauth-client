@@ -307,5 +307,6 @@
   "Testnet check timed out after 8 seconds. Click Retry network check.": "等待 8 秒仍未完成检测，请点击“重新检测网络”。",
   "Local testnet configuration could not be loaded.": "无法读取本地测试网配置，请重新检测。",
   "The testnet node is still synchronizing. Please retry shortly.": "测试网节点仍在同步，请稍后重试。",
-  "Testnet status query failed": "测试网状态查询失败，请重新检测。"
+  "Testnet status query failed": "测试网状态查询失败，请重新检测。",
+  "Connected. Checking your account status…": "钱包已连接，正在查询账户状态…"
 }
