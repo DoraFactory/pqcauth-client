@@ -3,7 +3,7 @@ import Long from 'long';import {ml_dsa65} from '@noble/post-quantum/ml-dsa.js';i
 import * as p from '@dorafactory/pqcauth-core/protocol';import * as bytes from '@dorafactory/pqcauth-core/bytes';import * as sdk from '@dorafactory/pqcauth-sdk';
 import {verifySignerResult} from '@dorafactory/pqcauth-sdk/signer-protocol';import {assertPlanState} from '@dorafactory/pqcauth-sdk/signer-chain';import {SIGNER_NETWORK as N} from '@dorafactory/pqcauth-sdk/signer-config';
 import {generateVault} from '../../signer/src/vault.js';import {prepare,approve} from '../../signer/src/engine.js';import {wallet,owner,pub,classicSeed,fakeChain} from '../../signer/tests/fixtures.mjs';
-const password='synthetic-page-password',vault=await generateVault(owner,password);vault.verified={signing:true,recovery:true};
+const password='synthetic-page-password-R8mQ2vK9xT4pN7zF6bW3jH5c',vault=await generateVault(owner,password);vault.verified={signing:true,recovery:true};
 const source=readFileSync(new URL('../src/app.js',import.meta.url),'utf8').replace(/^import[\s\S]*?;\n/gm,'');
 function fixture({registered=false,mutation,switched=false,rejected=false,missing=false,tamper=false}={}){
   const nodes=new Map(),store=new Map(),events=new Map(),calls={pqc:0,keplr:0,broadcast:0,queries:0},chain=fakeChain(vault,registered);let hash;

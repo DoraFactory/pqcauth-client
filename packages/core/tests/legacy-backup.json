@@ -1,0 +1,12 @@
+{
+  "v": 2,
+  "chain_id": "test-chain",
+  "network_id": "test-network",
+  "owner": "synthetic-owner",
+  "role": "signing",
+  "public_key_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "kdf": "PBKDF2-SHA256-600000",
+  "ct": "ab5wthI7eCOS+0yCJT3e+trcdIVpS3sYya70lqUcKIYrw6A185QZY5IjvPOWGPxe",
+  "salt": "lud8ozfNGHaOPQ56Y2QqMw==",
+  "iv": "ohZVIZ+ywi8z5GcF"
+}

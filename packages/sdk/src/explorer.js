@@ -1,0 +1,152 @@
+import {normalizeMessages} from './explorer-messages.js';
+// Testnet Explorer coordinator. The website never receives PQC secret material.
+import Long from 'long';
+import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
+import { secp256k1 } from '@noble/curves/secp256k1.js';
+import * as p from '@dorafactory/pqcauth-core/protocol';
+import { b64, unb64, bytesEqual, sha256, storageKey } from '@dorafactory/pqcauth-core/bytes';
+import { assertWalletBinding, assertSigned, submitOnce, txResult, assessExpiredTransaction } from './index.js';
+import { PqcSignerClient } from './signer-client.js';
+import { verifySignerResult, intentRequest } from './signer-protocol.js';
+import { SignerChain, assertPlanState, requiresPqc } from './signer-chain.js';
+import { SIGNER_NETWORK as N } from './signer-config.js';
+export { SIGNER_NETWORK, SIGNER_ORIGINS } from './signer-config.js';
+export { SignerChain } from './signer-chain.js';
+export { requiresPqc } from './signer-chain.js';
+export { formatDora } from './index.js';
+
+export function transferIntent(transaction, identity) {
+  if(transaction.chainId!==N.chainId||transaction.signerAddress!==identity.owner)throw Error('Transaction account or network mismatch');
+  if(transaction.fee?.granter||transaction.fee?.payer)throw Error('PQC fee grants and fee payers are not supported yet');
+  const messages=normalizeMessages(transaction.messages,identity.owner),[m]=messages,v=m.value;
+  if(messages.length===1&&m.typeUrl==='/cosmos.staking.v1beta1.MsgDelegate')return intentRequest({...identity,kind:'delegate',validator:v.validatorAddress,amount:v.amount.amount,memo:transaction.memo||''});
+  if(messages.length===1&&m.typeUrl==='/cosmos.bank.v1beta1.MsgSend'&&v.amount.length===1&&v.amount[0].denom==='peaka')return intentRequest({...identity,kind:'send',recipient:v.toAddress,amount:v.amount[0].amount,memo:transaction.memo||''});
+  return intentRequest({...identity,kind:'explorer',messages,memo:transaction.memo||''});
+}
+export function routeTransaction(transaction,state) {
+  // Lifecycle operations have mandatory proofs even when ordinary transfers do not.
+  if(transaction.messages.some(m=>m.typeUrl.startsWith('/doravota.pqcauth.')))throw Error('Manage protection from the PQCAuth tab');
+  if(!requiresPqc(state))return 'classic';
+  if(!state.policy)throw Error('This network requires PQC protection. Register in the PQCAuth tab first.');
+  return 'hybrid';
+}
+export class ExplorerCoordinator {
+  constructor({chain=new SignerChain(),signer=new PqcSignerClient(),keplr=()=>globalThis.keplr,storage=globalThis.localStorage,locks=globalThis.navigator?.locks,capture,progress=()=>{},receipt=()=>{}}){
+    Object.assign(this,{chain,signer,keplr,storage,locks,capture,progress,receipt});
+  }
+  pendingKey(owner){return storageKey(N.chainId,owner,'pending');}
+  pending(owner){return JSON.parse(this.storage.getItem(this.pendingKey(owner))||'null');}
+  persist(owner,result){result?this.storage.setItem(this.pendingKey(owner),JSON.stringify(result)):this.storage.removeItem(this.pendingKey(owner));}
+  async reconcile(owner,state,guard=()=>{}){
+    const r=this.pending(owner);if(!r)return null;
+    if(r.owner!==owner||r.chainId!==N.chainId||r.networkId!==N.networkId||! /^[0-9a-f]{64}$/i.test(r.txhash))throw Error('Invalid pending transaction record');
+    let found;try{found=(await this.chain.query('/cosmos/tx/v1beta1/txs/'+r.txhash)).tx_response;}catch{}
+    guard();
+    if(found){const final=txResult(found,true);if(final.txhash.toUpperCase()!==r.txhash.toUpperCase())throw Error('Receipt hash mismatch');this.persist(owner,null);this.receipt(final);return final;}
+    const expired=assessExpiredTransaction(r,{height:state.height,accountNumber:state.info.account_number,sequence:state.info.sequence??'0'});
+    if(expired==='expired-unused'){this.persist(owner,null);const result={...r,state:'expired-unused'};this.receipt(result);return result;}
+    this.receipt(r);return r;
+  }
+  async settle(owner,hash){
+    const guard=this.capture(owner),pending=this.pending(owner);
+    if(!pending||pending.txhash.toUpperCase()!==hash.toUpperCase())return null;
+    const result=txResult((await this.chain.query('/cosmos/tx/v1beta1/txs/'+hash)).tx_response,true);guard();
+    if(result.txhash.toUpperCase()!==hash.toUpperCase())throw Error('Receipt hash mismatch');
+    if(this.pending(owner)?.txhash?.toUpperCase()===hash.toUpperCase())this.persist(owner,null);
+    this.receipt(result);return result;
+  }
+  async refresh(owner){const guard=this.capture(owner),state=await this.chain.snapshot(owner);guard();await this.reconcile(owner,state,guard);guard();return state;}
+  async identity(owner,guard){
+    const k=await this.keplr()?.getKey(N.chainId);guard();
+    if(!k||k.bech32Address!==owner||k.algo!=='secp256k1'||k.isNanoLedger)throw Error('Select the connected software Keplr account before continuing');
+    assertWalletBinding(owner,k.pubKey);return {owner,walletPublicKey:b64(k.pubKey)};
+  }
+  async connect(owner){
+    const guard=this.capture(owner);this.progress('connect');const identity=await this.identity(owner,guard);
+    await this.signer.request('ping');guard();const account=await this.signer.connect(identity);guard();return account;
+  }
+  async withAccount(owner,work){
+    if(!this.locks)throw Error('Use a browser with account-lock support');
+    const guard=this.capture(owner);
+    return this.locks.request('pqcauth:'+N.chainId+':'+owner,{ifAvailable:true},async lock=>{
+      if(!lock)throw Error('Another tab is preparing a transaction for this account');guard();
+      if(this.pending(owner))throw Error('A transaction is pending. Check its result in PQCAuth before sending again.');
+      return work(guard);
+    });
+  }
+  async manage(kind,owner){
+    if(!['register','enable','disable'].includes(kind))throw Error('Unsupported management operation');
+    return this.withAccount(owner,async guard=>this.hybrid({...await this.identity(owner,guard),kind},guard));
+  }
+  async execute({transaction:input,wallet},classic){
+    if(input.chainId!==N.chainId)return classic();
+    // Freeze the request before any await; the widget can continue rendering independently.
+    const transaction=structuredClone(input),owner=transaction.signerAddress;
+    return this.withAccount(owner,async guard=>{
+      this.progress('checking');const state=await this.chain.snapshot(owner);guard();
+      if(routeTransaction(transaction,state)==='hybrid'){
+        if(wallet!=='Keplr')throw Error('Protected accounts currently require Keplr and PQC Signer');
+        // Validate support before asking the user to connect the plugin.
+        const key=await this.identity(owner,guard),intent=transferIntent(transaction,key);
+        const r=await this.hybrid(intent,guard);
+        return {tx_response:{...r,code:r.code??0}};
+      }
+      let attempted=false;
+      const checkpoint=async(stage,details)=>{
+        guard();this.progress(stage==='broadcast'?'submitting':'classic');
+        const latest=await this.chain.snapshot(owner);guard();
+        if(routeTransaction(transaction,latest)!=='classic'||String(latest.info.sequence??'0')!==String(transaction.signerData.sequence)||String(latest.info.account_number)!==String(transaction.signerData.accountNumber))throw Error('Account state changed. Prepare the transaction again.');
+        if(stage==='broadcast'){
+          if(attempted)throw Error('Repeated broadcast refused');
+          this.persist(owner,{owner,chainId:N.chainId,networkId:N.networkId,kind:'classic',txhash:details.hash,state:'pending'});attempted=true;guard();
+        }
+      };
+      try{
+        const response=await classic(checkpoint);guard();
+        const r=txResult({...response.tx_response,code:Number(response.tx_response.code)});
+        if(r.txhash.toUpperCase()!==this.pending(owner)?.txhash?.toUpperCase())throw Error('Broadcast hash mismatch');
+        if(r.state==='rejected')this.persist(owner,null);
+        this.receipt(r);this.progress(r.state);return response;
+      }catch(e){
+        if(e.txResponse&&attempted){const r=txResult({...e.txResponse,code:Number(e.txResponse.code)});if(r.state==='rejected'&&r.txhash.toUpperCase()===this.pending(owner)?.txhash?.toUpperCase()){this.persist(owner,null);this.receipt(r);}}
+        if(attempted&&this.pending(owner)){
+          const pending=this.pending(owner);this.receipt(pending);this.progress('pending');
+          // The widget receives a hash for polling, not a claim of inclusion.
+          return {tx_response:{txhash:pending.txhash,code:0},broadcastUnknown:true};
+        }
+        throw e;
+      }
+    });
+  }
+  async hybrid(intent,guard){
+    this.progress('pqc');
+    const capabilities=await this.signer.request('ping');guard();
+    // Earlier builds report only protocol version 1 and reject delegation fields.
+    if(['delegate','explorer'].includes(intent.kind)&&(capabilities?.version!==1||!Array.isArray(capabilities.actions)||!capabilities.actions.includes(intent.kind))){
+      const e=Error('Reload Dora PQC Signer in Chrome Extensions, then refresh Explorer. The running signer does not support this transaction type yet.');
+      e.code='SIGNER_UPDATE_REQUIRED';throw e;
+    }
+    let account;
+    try{account=await this.signer.getAccount({owner:intent.owner,walletPublicKey:intent.walletPublicKey});}
+    catch(e){
+      // Only a missing website grant leads to connection; all other failures stop.
+      if(!e.message.includes('Connect and approve this account'))throw e;
+      account=await this.signer.connect({owner:intent.owner,walletPublicKey:intent.walletPublicKey});
+    }
+    guard();const result=await this.signer.sign(intent);guard();
+    const built=verifySignerResult(intent,account,result,ml_dsa65),d=result.plan;
+    this.progress('verifying');assertPlanState(d,await this.chain.snapshot(intent.owner));guard();
+    const expected={bodyBytes:new Uint8Array(built.body),authInfoBytes:new Uint8Array(built.auth),chainId:N.chainId,accountNumber:Long.fromString(d.accountNumber,true)};
+    this.progress('keplr');
+    const signed=await this.keplr().signDirect(N.chainId,intent.owner,{...expected,bodyBytes:new Uint8Array(built.body),authInfoBytes:new Uint8Array(built.auth),accountNumber:Long.fromString(d.accountNumber,true)},{preferNoSetFee:true,preferNoSetMemo:true});guard();
+    assertSigned(expected,signed,unb64(intent.walletPublicKey));const sig=unb64(signed.signature.signature);
+    if(!secp256k1.verify(sig,p.directSignDoc(built.body,built.auth,N.chainId,d.accountNumber),unb64(intent.walletPublicKey)))throw Error('Invalid Keplr signature');
+    const current=await this.identity(intent.owner,guard);if(current.walletPublicKey!==intent.walletPublicKey)throw Error('Keplr account changed');
+    this.progress('verifying');assertPlanState(d,await this.chain.snapshot(intent.owner));guard();
+    const raw=p.txRaw(built.body,built.auth,sig),hash=(await sha256(raw)).toUpperCase();guard();
+    this.progress('submitting');
+    const meta={owner:intent.owner,chainId:N.chainId,networkId:N.networkId,kind:intent.kind,accountNumber:d.accountNumber,sequence:d.sequence,timeoutHeight:d.timeoutHeight};
+    const r=await submitOnce({hash,raw,meta,guard,persist:value=>this.persist(intent.owner,value),broadcast:async bytes=>(await this.chain.query('/cosmos/tx/v1beta1/txs',{tx_bytes:b64(bytes),mode:'BROADCAST_MODE_SYNC'})).tx_response,query:async h=>(await this.chain.query('/cosmos/tx/v1beta1/txs/'+h)).tx_response});
+    this.receipt(r);this.progress(r.state);return r;
+  }
+}

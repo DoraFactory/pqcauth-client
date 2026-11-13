@@ -1,3 +1,4 @@
+import { ACTIONS } from '@dorafactory/pqcauth-sdk/signer-config';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { validateExternal,isApprovalSender,PendingApproval,grantKey } from './gateway.js';
 import { publicAccount,vaultKey } from './vault.js';
@@ -8,7 +9,7 @@ const fail=message=>{const p=approvals.current;if(!p)return;approvals.finish(p.i
 chrome.runtime.onMessageExternal.addListener((message,sender,reply)=>{
   (async()=>{
     await ready;validateExternal(message,sender);
-    if(message.method==='ping'){reply({ok:true,result:{version:1}});return;}
+    if(message.method==='ping'){reply({ok:true,result:{version:1,extensionVersion:chrome.runtime.getManifest().version,actions:[...ACTIONS]}});return;}
     const grant=grantKey(sender.origin,message.args.owner);
     const saved=await chrome.storage.local.get([grant,vaultKey(message.args.owner)]);
     if(message.method!=='connect'&&saved[grant]!==message.args.walletPublicKey)throw Error('Connect and approve this account in PQC Signer first');
@@ -19,7 +20,7 @@ chrome.runtime.onMessageExternal.addListener((message,sender,reply)=>{
     const p=approvals.begin(message,sender,reply);
     timer=setTimeout(()=>fail('Signer request expired'),300000);
     try{
-      const win=await chrome.windows.create({url:chrome.runtime.getURL('approve.html#'+p.id),type:'popup',width:540,height:780,focused:true});
+      const win=await chrome.windows.create({url:chrome.runtime.getURL('approve.html#'+p.id),type:'popup',width:420,height:680,focused:true});
       if(approvals.current!==p){await chrome.windows.remove(win.id).catch(()=>{});return;}
       p.windowId=win.id;p.uiTabId=win.tabs?.[0]?.id;
     }catch(e){fail(e.message);}
@@ -63,4 +64,3 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
 chrome.tabs.onUpdated.addListener((id,change)=>{if(approvals.current?.sender.tab.id===id&&(change.status==='loading'||change.url))fail('Requesting page navigated; request cancelled');});
 chrome.tabs.onRemoved.addListener(id=>{const p=approvals.current;if(p&&(p.sender.tab.id===id||p.uiTabId===id))fail('Signer or requesting page closed');});
 chrome.windows.onRemoved.addListener(id=>{if(approvals.current?.windowId===id)fail('Signer window closed');});
-chrome.action.onClicked.addListener(()=>chrome.tabs.create({url:chrome.runtime.getURL('manager.html')}));

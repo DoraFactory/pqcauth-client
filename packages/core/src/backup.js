@@ -1,4 +1,5 @@
 import { b64, unb64, storageKey } from './bytes.js';
+import { assertStrongPassword } from './password.js';
 
 const encoder = new TextEncoder();
 const aad = record => encoder.encode(JSON.stringify([record.v, record.chain_id, record.network_id, record.owner,
@@ -9,7 +10,7 @@ async function aesKey(password, salt) {
     { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
 export async function sealSeed(seed, password, binding) {
-  if (password.length < 12) throw new Error('Backup password must have at least 12 characters; store it separately');
+  assertStrongPassword(password, binding.owner);
   const record = { v: 2, ...binding, kdf: 'PBKDF2-SHA256-600000' };
   const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await aesKey(password, salt);

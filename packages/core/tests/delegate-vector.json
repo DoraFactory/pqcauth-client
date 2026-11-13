@@ -1,0 +1,12 @@
+{
+  "source": "cosmjs-types 0.11.0 MsgDelegate and Any encoders; synthetic addresses for encoding only",
+  "value": {
+    "delegatorAddress": "dora1example",
+    "validatorAddress": "doravaloper1example",
+    "amount": {
+      "denom": "peaka",
+      "amount": "1000000000000000000"
+    }
+  },
+  "hex": "0a232f636f736d6f732e7374616b696e672e763162657461312e4d736744656c656761746512410a0c646f7261316578616d706c651213646f726176616c6f706572316578616d706c651a1c0a057065616b61121331303030303030303030303030303030303030"
+}

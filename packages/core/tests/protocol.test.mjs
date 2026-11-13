@@ -65,3 +65,10 @@ test('invalid signing input is rejected before invoking the PQC signer', () => {
     keyId: max + 1n, publicKey: empty, role: 1, purpose: 'register-signing' }), /uint64/);
   assert.equal(calls, 0);
 });
+
+test('MsgDelegate bytes match the independent Cosmos protobuf encoder vector',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const vector=JSON.parse(await readFile(new URL('./delegate-vector.json',import.meta.url),'utf8'));
+  const v=vector.value;
+  assert.equal(Buffer.from(p.msgDelegate(v.delegatorAddress,v.validatorAddress,v.amount.denom,v.amount.amount)).toString('hex'),vector.hex);
+});

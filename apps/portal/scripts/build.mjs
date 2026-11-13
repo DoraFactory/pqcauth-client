@@ -3,3 +3,7 @@ process.chdir(fileURLToPath(new URL('../',import.meta.url)));await rm('dist',{re
 await copyFile('index.html','dist/index.html');await copyFile('../signer/style.css','dist/style.css');await cp('../playground/assets','dist/assets',{recursive:true});
 await build({entryPoints:['src/app.js'],outdir:'dist',bundle:true,format:'esm',target:'chrome120',legalComments:'eof'});
 console.log('Key-free signer portal built');
+
+await build({entryPoints:['../../packages/sdk/src/explorer.js'],outfile:'dist/explorer.js',bundle:true,format:'esm',target:'chrome120',legalComments:'eof'});
+
+await copyFile('../../packages/sdk/src/explorer.d.ts','dist/explorer.d.ts');

@@ -1,6 +1,6 @@
 # Phase 2: isolated PQC signer
 
-Scope: a new MV3 signer, a key-free web portal and a typed SDK, using existing v1.1.0 encoders. Keep the current web laboratory and extension connectivity laboratory intact. First integration is limited to the pinned long-term testnet and http://127.0.0.1:8787. Supported intents: registration, protected self-transfer, disable and re-enable protection. No generic blind-signing API, arbitrary recipient or mainnet support.
+Scope: a new MV3 signer, a key-free web portal and a typed SDK, using existing v1.1.0 encoders. Keep the current web laboratory and extension connectivity laboratory intact. The local integration is limited to the pinned long-term testnet and exact origins http://127.0.0.1:8787 and http://127.0.0.1:5173. Supported intents: registration, protected self-transfer, explicit-recipient native DORA send, disable and re-enable protection. No generic blind-signing API or mainnet support.
 
 Key boundary: generate/import, encrypt, backup validation and private-key operations occur only inside extension pages. Website requests contain account public keys and operation intent, never seeds, encrypted backups or passwords. The signer independently queries the fixed chain, computes fees, renders its own approval and reconstructs allowed messages. The portal verifies the returned public PQC proofs/transaction bytes before invoking Keplr, then checks Keplr's response and broadcasts once.
 
@@ -8,9 +8,9 @@ Planned validation: sender origin/frame/document checks, exact request schemas a
 
 ## Product decision
 
-Use the Dora Vota Explorer as the eventual public entry point, with a PQCAuth navigation tab and its existing wallet connection. `apps/portal` remains a local SDK/signer integration harness. No second public website is being deployed. Explorer integration is not yet implemented or enabled in the signer's origin allowlist. See [the rollout](architecture.md#explorer-rollout).
+Use the Dora Vota Explorer as the eventual public entry point, with a PQCAuth navigation tab and its existing wallet connection. `apps/portal` remains a local SDK/signer integration harness. No second public website is being deployed. A local Explorer integration is now implemented on port 5173 and allowlisted. Its source and runtime checks are recorded in [the local work log](local-integration/2026-11-10.md); it has not been pushed or deployed. See [the rollout](architecture.md#explorer-rollout).
 
-## Implementation and checks (2026-11-10)
+## Initial phase-two implementation and checks (2026-11-10, before local Explorer integration)
 
 - Added separate `apps/signer` and key-free `apps/portal`; retained the original web and bridge laboratories.
 - Added typed provider and public-verification interfaces, exact intent schemas, canonical transaction reconstruction, independent pinned-state/fee checks, own-window approval, encrypted backup migration and website permissions.
@@ -28,3 +28,9 @@ Load the new unpacked signer, approve its installation, connect a dedicated Kepl
 Follow-up requirement: the Explorer must route the same existing action by effective account policy, preserving the ordinary Keplr path without requiring the PQC extension. Inspected the current default Explorer ref and its pinned widget source, identified the shared dialog and separate conversion paths, and documented the routing/rollout contract in [Explorer integration](explorer-integration.md). No Explorer or widget source/deployment was modified.
 
 Final local checks: **136/136 tests passed** (5 core, 4 SDK, 10 original extension, 92 original playground, 6 portal, 18 signer, 1 CLI), 7 Go vectors, TypeScript interface check, all builds, language check and packaged-artifact/HTTP checks. Browser observation covers the new portal's initial screen and language controls only; installation, extension approvals, wallet signing and chain receipts remain pending real acceptance.
+
+## Local Explorer follow-up
+
+See [local integration results](local-integration/2026-11-10.md). New native sends bind recipient, amount and memo in both the extension review and the verified returned bytes. The SDK coordinator routes ordinary accounts without invoking the extension and refuses unsupported protected actions. The signer uses lightweight RPC status for height/time and independently checks pinned REST state. These local changes supersede the initial integration limitations above; live transaction receipts remain a separate acceptance gate.
+
+The local signer now uses a 360 x 540 toolbar popup, key management within the same toolbar popup and a compact 420 x 680 approval window. Local version 0.1.2 retains the fix for the browser native-fetch receiver error found during actual connection testing. Reload is required; see the work log for the remaining runtime checks.

@@ -38,7 +38,7 @@ Introduce one transaction coordinator in the widget/signing layer with the compl
 
 The classic branch calls the current wallet adapter unchanged where protocol policy permits it. The hybrid branch uses a dedicated adapter that finalizes messages, fees, memo and timeout before PQC authorization; verifies PQC signatures; passes those exact bytes to Keplr Direct; verifies wallet-returned bytes/signature; and broadcasts once. Fee/memo changes require rebuilding and both approvals again.
 
-Each supported hybrid message must have independent extension decoding, signer/recipient/amount validation and readable review. A transaction with multiple messages is supported only if every message is reviewed and permitted. The current phase-two signer intentionally accepts only registration, fixed self-transfer, disable and enable; it is not yet an adapter for arbitrary Explorer messages.
+Each supported hybrid message must have independent extension decoding, signer/recipient/amount validation and readable review. A transaction with multiple messages is supported only if every message is reviewed and permitted. The local signer accepts lifecycle operations plus all nine message types currently exposed by active Explorer sending buttons. See the local coverage table below. It remains an explicit intent adapter, not a generic adapter for arbitrary Explorer messages.
 
 ## Rollout and acceptance
 
@@ -49,3 +49,23 @@ Each supported hybrid message must have independent extension decoding, signer/r
 5. Rebuild the widget from reviewed source, update the pinned widget manifest/hashes, and build the Explorer. Do not patch a downloaded bundle or bypass hash gates.
 
 For each message family, test ordinary account without the plugin, protected account, disabled protection, pending activation, RPC error, missing/mismatched keys, unsupported Direct wallet, user cancellation, account switch, fee/memo mutation and ambiguous broadcast. Record real Keplr receipts and state assertions separately from mocks. No Explorer/widget source or deployment was changed in the phase-two signer commit.
+
+## Local implementation (not pushed)
+
+The local Explorer and widget branches route all 21 transaction-dialog launch sites through `UniClient.execute`. Widget requests use the existing dialog for progress and results; management operations use the PQCAuth progress dialog. The extension retains independent approval. Checksum-pinned builds and the 0.1.12 extension are local only.
+
+| Explorer action | Reviewed message | Approval contents |
+| --- | --- | --- |
+| Send | MsgSend | Recipient, every coin, exact DORA or base-unit amount |
+| Delegate / undelegate | MsgDelegate / MsgUndelegate | Validator, amount, unbonding notice when applicable |
+| Redelegate | MsgBeginRedelegate | Source and destination validators, amount |
+| Claim rewards / commission | MsgWithdrawDelegatorReward / MsgWithdrawValidatorCommission | Every validator and operation; payout is chain-calculated |
+| Vote | gov.v1.MsgVote | Exact proposal ID, option, metadata |
+| Deposit | gov.v1.MsgDeposit | Exact proposal ID and each deposited coin |
+| IBC transfer | transfer.v1.MsgTransfer | Channel, port, receiver, token, timeout height/timestamp, packet memo |
+
+All reviews also show the transaction memo, network fee and validity height. Each typed message is independently validated and encoded inside the extension. Batch size is bounded to 64 messages/24 KB of decoded review data, and the existing 2 million gas safety limit still applies; exceeding limits stops the operation without silently dropping messages. Non-native assets show exact base units and full denomination, without trusting webpage token symbols or decimals.
+
+Dora-side token-conversion deposits use the same routing (although their current dashboard launcher is hidden). Osmosis swaps and transfers originate on Osmosis, which does not enforce Dora PQCAuth. Retired Wasm execution remains unavailable. Unknown messages, fee grants/payers, multi-signer requests and native ML-DSA wallets are not enabled by this change. Adding a future message type requires a validator, encoder, readable review and tests; this is not blind signing of arbitrary protobuf.
+
+See [the work log](local-integration/2026-11-11.md) for automated results and the remaining manual Keplr/testnet acceptance. No claim of completed live transactions for every operation.

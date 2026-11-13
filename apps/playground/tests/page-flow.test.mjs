@@ -625,14 +625,14 @@ test('adaptive page hides key setup until connected, then shows only the detecte
   await f.run('connect()');
   assert.equal(f.elements.get('generate').hidden, false); assert.equal(f.elements.get('unlock').hidden, true);
   assert.equal(f.elements.get('backup-flow').hidden, true); assert.equal(f.elements.get('registration-card').hidden, true);
-  f.run("signing = mockKeys.signKeys; recovery = mockKeys.recKeys; $('password').value = 'synthetic-test-password'; localStorage.setItem(localKey(key.bech32Address), JSON.stringify({public_key_sha256:'test'})); render()");
+  f.run("signing = mockKeys.signKeys; recovery = mockKeys.recKeys; $('password').value = 'synthetic-test-password-R8mQ2vK9xT4pN7zF6bW3jH5c'; localStorage.setItem(localKey(key.bech32Address), JSON.stringify({public_key_sha256:'test'})); render()");
   assert.equal(f.elements.get('backup-tools').hidden, true, 'No duplicate download/import choices during setup');
   assert.equal(f.elements.get('password-panel').hidden, true, 'No password entry needed to download');
   assert.equal(f.elements.get('download-sign').hidden, false); assert.equal(f.elements.get('sign-choose').hidden, true);
   assert.equal(f.elements.get('recovery-backup').hidden, true);
   f.run('signDownloaded = true; render()');
   assert.equal(f.elements.get('password-panel').hidden, false);
-  assert.equal(f.elements.get('password').value, 'synthetic-test-password', 'Hiding the field preserves the existing password');
+  assert.equal(f.elements.get('password').value, 'synthetic-test-password-R8mQ2vK9xT4pN7zF6bW3jH5c', 'Hiding the field preserves the existing password');
   assert.equal(f.elements.get('browse-sign').textContent, 'Choose the file you just saved');
   assert.equal(f.elements.get('sign-choose').hidden, false); assert.equal(f.elements.get('register').disabled, true);
   assert.equal(f.run('signingVerified'), false, 'Requesting a download never verifies a backup');
@@ -676,13 +676,13 @@ test('failed account detection hides setup and a successful retry restores the c
 });
 
 test('real encrypted backups must decrypt and match before sequential setup permits registration', async () => {
-  const f = fixture(); f.run("clearSecrets(); $('password').value = 'synthetic-ui-password'");
+  const f = fixture(); f.run("clearSecrets(); $('password').value = 'synthetic-ui-password-R8mQ2vK9xT4pN7zF6bW3jH5c'");
   await f.run('generate()'); f.run('render()');
   assert.equal(f.elements.get('register').disabled, true);
   f.run("globalThis.testBackup = JSON.parse(localStorage.getItem(localKey(key.bech32Address))); $('password').value = 'incorrect-password'");
   await assert.rejects(f.run("loadKey(testBackup, 'signing', true)"), /Wrong backup password/);
   assert.equal(f.run('signingVerified'), false);
-  f.run("$('password').value = 'synthetic-ui-password'");
+  f.run("$('password').value = 'synthetic-ui-password-R8mQ2vK9xT4pN7zF6bW3jH5c'");
   await f.run("loadKey(testBackup, 'signing', true)"); f.run('render()');
   assert.equal(f.elements.get('sign-backup').hidden, true); assert.equal(f.elements.get('recovery-backup').hidden, false);
   assert.equal(f.elements.get('register').disabled, true);
@@ -693,7 +693,7 @@ test('real encrypted backups must decrypt and match before sequential setup perm
 
 async function generatedSetup() {
   const f = fixture();
-  f.run("clearSecrets(); $('password').value = 'synthetic-recovery-password'");
+  f.run("clearSecrets(); $('password').value = 'synthetic-recovery-password-R8mQ2vK9xT4pN7zF6bW3jH5c'");
   await f.run('generate()');
   f.run('globalThis.firstFile = localStorage.getItem(localKey(key.bech32Address))');
   await f.run("loadKey(JSON.parse(firstFile), 'signing', true)");
@@ -734,7 +734,7 @@ test('recovery creation refuses saved memory, wrong password, registered and pen
   f.run("localStorage.removeItem(localKey(key.bech32Address, 'setup-draft-v1')); recovery.secretKey.fill(0); recovery = recoveryRecord = null");
   f.run("$('password').value = 'wrong-password-123'");
   await assert.rejects(f.run('createRecovery()'), /Wrong backup password/);
-  f.run("$('password').value = 'synthetic-recovery-password'; getPolicy = async () => ({policy:{self_enforced:false}})");
+  f.run("$('password').value = 'synthetic-recovery-password-R8mQ2vK9xT4pN7zF6bW3jH5c'; getPolicy = async () => ({policy:{self_enforced:false}})");
   await assert.rejects(f.run('createRecovery()'), /already registered/);
   f.run("getPolicy = async () => { throw new Error('502 unavailable'); }");
   await assert.rejects(f.run('createRecovery()'), /502/);
@@ -799,7 +799,7 @@ test('locking clears secret bytes but retains the encrypted second file only for
   assert.equal(f.run('signing'), null); assert.equal(f.run('recovery'), null);
   assert.equal(f.run('oldSecretBytes.every(byte => byte === 0)'), true);
   assert.equal(f.run('recoveryRecord === encryptedSecond'), true);
-  f.run("$('password').value = 'synthetic-recovery-password'");
+  f.run("$('password').value = 'synthetic-recovery-password-R8mQ2vK9xT4pN7zF6bW3jH5c'");
   await f.run("loadKey(JSON.parse(firstFile), 'signing', true)"); f.run('render()');
   assert.equal(f.elements.get('download-recovery').hidden, false);
   assert.equal(f.elements.get('create-recovery').hidden, true);
@@ -813,14 +813,14 @@ function reloadSetup(initial) {
 }
 
 test('encrypted setup survives reload before and after each backup check with the same keys', async () => {
-  const first = fixture(); first.run("clearSecrets(); $('password').value='synthetic-recovery-password'");
+  const first = fixture(); first.run("clearSecrets(); $('password').value='synthetic-recovery-password-R8mQ2vK9xT4pN7zF6bW3jH5c'");
   await first.run('generate()');
   let current = first;
   const hashes = first.run('JSON.stringify([setupFor(key.bech32Address).signing.public_key_sha256,setupFor(key.bech32Address).recovery.public_key_sha256])');
   for (let stage = 0; stage < 3; stage++) {
     const next = reloadSetup(current); await next.run('refresh()');
     assert.equal(next.run('signing === null && recovery === null'), true);
-    next.run("$('password').value='synthetic-recovery-password'");
+    next.run("$('password').value='synthetic-recovery-password-R8mQ2vK9xT4pN7zF6bW3jH5c'");
     await next.run('resumeSetup()'); next.run('render()');
     assert.equal(next.run('JSON.stringify([setupFor(key.bech32Address).signing.public_key_sha256,setupFor(key.bech32Address).recovery.public_key_sha256])'), hashes);
     assert.equal(next.run('signingVerified'), stage >= 1); assert.equal(next.run('recoveryVerified'), stage >= 2);
@@ -831,7 +831,7 @@ test('encrypted setup survives reload before and after each backup check with th
     current = next;
   }
   const stored = [...current.store.values()].join('');
-  assert.equal(stored.includes('synthetic-recovery-password'), false);
+  assert.equal(stored.includes('synthetic-recovery-password-R8mQ2vK9xT4pN7zF6bW3jH5c'), false);
   assert.equal(/"(?:secretKey|seed|password)"/.test(stored), false);
 });
 
@@ -839,7 +839,7 @@ test('wrong password, node failure and account switch retain encrypted setup wit
   const source = await generatedSetup();
   for (const scenario of ['password', 'node', 'switch']) {
     const f = reloadSetup(source), before = [...f.store];
-    f.run(`$('password').value='${scenario === 'password' ? 'wrong-password' : 'synthetic-recovery-password'}'`);
+    f.run(`$('password').value='${scenario === 'password' ? 'wrong-password' : 'synthetic-recovery-password-R8mQ2vK9xT4pN7zF6bW3jH5c'}'`);
     if (scenario === 'node') f.run("getPolicy=async()=>{throw Error('502 unavailable')}");
     if (scenario === 'switch') f.run("getPolicy=async()=>{session.change('other-account');return null}");
     await assert.rejects(f.run('resumeSetup()'));
@@ -851,19 +851,19 @@ test('wrong password, node failure and account switch retain encrypted setup wit
 test('download flags and forged check receipts never bypass backup verification after reload', async () => {
   const source = await generatedSetup();
   source.run("const d=setupFor(key.bech32Address);d.downloaded.signing=d.downloaded.recovery=true;d.receipts.signing.signature='AAAA';d.receipts.recovery=d.receipts.signing;localStorage.setItem(localKey(key.bech32Address,'setup-draft-v1'),json(d))");
-  const f = reloadSetup(source); f.run("$('password').value='synthetic-recovery-password'"); await f.run('resumeSetup()'); f.run('render()');
+  const f = reloadSetup(source); f.run("$('password').value='synthetic-recovery-password-R8mQ2vK9xT4pN7zF6bW3jH5c'"); await f.run('resumeSetup()'); f.run('render()');
   assert.equal(f.run('signingVerified || recoveryVerified'), false);
   assert.equal(f.elements.get('register').disabled, true);
 });
 
 test('partial signing-copy write recovers both keys from the committed encrypted draft', async () => {
   const f = fixture();
-  f.run("clearSecrets();$('password').value='synthetic-recovery-password';globalThis.saveItem=localStorage.setItem;localStorage.setItem=(k,v)=>{if(k===localKey(key.bech32Address))throw Error('storage full');return saveItem(k,v)}");
+  f.run("clearSecrets();$('password').value='synthetic-recovery-password-R8mQ2vK9xT4pN7zF6bW3jH5c';globalThis.saveItem=localStorage.setItem;localStorage.setItem=(k,v)=>{if(k===localKey(key.bech32Address))throw Error('storage full');return saveItem(k,v)}");
   await assert.rejects(f.run('generate()'), /storage full/);
   assert.equal(f.run('signing === null && recovery === null'), true);
   assert.equal(f.run('!!setupFor(key.bech32Address)'), true);
   const next = reloadSetup(f); await next.run('refresh()');
-  next.run("$('password').value='synthetic-recovery-password'"); await next.run('resumeSetup()');
+  next.run("$('password').value='synthetic-recovery-password-R8mQ2vK9xT4pN7zF6bW3jH5c'"); await next.run('resumeSetup()');
   assert.equal(next.run('!!signing && !!recovery && !!localStorage.getItem(localKey(key.bech32Address))'), true);
 });
 
@@ -883,7 +883,7 @@ test('invalid account/network drafts fail closed without overwriting or breaking
 
 test('recovery draft remains on rejection, pending activation or mismatched chain keys and clears only on verified activation', async () => {
   const source = await generatedSetup(); await source.run("loadKey(recoveryRecord,'recovery',true)");
-  const rejected = reloadSetup(source); rejected.run("$('password').value='synthetic-recovery-password'");
+  const rejected = reloadSetup(source); rejected.run("$('password').value='synthetic-recovery-password-R8mQ2vK9xT4pN7zF6bW3jH5c'");
   await rejected.run('resumeSetup()'); rejected.chain.reject = true;
   await rejected.run("transaction('register')");
   assert.equal(rejected.run('!!setupFor(key.bech32Address)'), true);
@@ -908,7 +908,7 @@ test('legacy recovery import carries forward the already verified first backup',
 
 test('draft write failure publishes no keys and matching chain state cannot clear invalid check receipts', async () => {
   const failed = fixture();
-  failed.run("clearSecrets();$('password').value='synthetic-recovery-password';localStorage.setItem=()=>{throw Error('storage full')}");
+  failed.run("clearSecrets();$('password').value='synthetic-recovery-password-R8mQ2vK9xT4pN7zF6bW3jH5c';localStorage.setItem=()=>{throw Error('storage full')}");
   await assert.rejects(failed.run('generate()'), /storage full/);
   assert.equal(failed.store.size, 0); assert.equal(failed.run('signing === null && recovery === null'), true);
   const f = await generatedSetup(); await f.run("loadKey(recoveryRecord,'recovery',true)");

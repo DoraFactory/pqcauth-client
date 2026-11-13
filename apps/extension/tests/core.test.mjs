@@ -98,7 +98,7 @@ test('hybrid signature binds expired height and rejects a different on-chain PQC
 async function syntheticBackup(seed) {
   const kp = core.ml_dsa65.keygen(seed); const r = { v: 2, ...core.binding(owner), public_key_sha256: core.fingerprint(kp.publicKey), kdf: 'PBKDF2-SHA256-600000' };
   const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), te = new TextEncoder();
-  const material = await crypto.subtle.importKey('raw', te.encode('synthetic-test-password'), 'PBKDF2', false, ['deriveKey']);
+  const material = await crypto.subtle.importKey('raw', te.encode('synthetic-test-password-R8mQ2vK9xT4pN7zF6bW3jH5c'), 'PBKDF2', false, ['deriveKey']);
   const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
   const aad = te.encode(JSON.stringify([r.v,r.chain_id,r.network_id,r.owner,r.role,r.public_key_sha256,r.kdf]));
   const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad }, key, seed);
@@ -106,11 +106,11 @@ async function syntheticBackup(seed) {
 }
 test('encrypted backup import verifies account, role, password and live public key', async () => {
   const { record, pub } = await syntheticBackup(new Uint8Array(32).fill(7));
-  const pair = await core.unlockBackup(record, 'synthetic-test-password', owner, pub); pair.secretKey.fill(0);
+  const pair = await core.unlockBackup(record, 'synthetic-test-password-R8mQ2vK9xT4pN7zF6bW3jH5c', owner, pub); pair.secretKey.fill(0);
   await assert.rejects(core.unlockBackup(record, 'wrong', owner, pub), /password/);
-  await assert.rejects(core.unlockBackup(record, 'synthetic-test-password', 'other', pub), /mismatch/);
-  await assert.rejects(core.unlockBackup({ ...record, role: 'recovery' }, 'synthetic-test-password', owner, pub), /role/);
-  await assert.rejects(core.unlockBackup(record, 'synthetic-test-password', owner, 'another-key'), /on-chain/);
+  await assert.rejects(core.unlockBackup(record, 'synthetic-test-password-R8mQ2vK9xT4pN7zF6bW3jH5c', 'other', pub), /mismatch/);
+  await assert.rejects(core.unlockBackup({ ...record, role: 'recovery' }, 'synthetic-test-password-R8mQ2vK9xT4pN7zF6bW3jH5c', owner, pub), /role/);
+  await assert.rejects(core.unlockBackup(record, 'synthetic-test-password-R8mQ2vK9xT4pN7zF6bW3jH5c', owner, 'another-key'), /on-chain/);
   assert.equal(core.safeRecord({ ...record, secretKey: 'must not persist' }).secretKey, undefined);
 });
 test('Go-produced PQC sign doc and signature remain interoperable', () => {

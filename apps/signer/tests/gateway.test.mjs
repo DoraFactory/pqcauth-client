@@ -23,3 +23,9 @@ test('approval must originate from its exact extension page and window before ex
   for(const patch of [{id:'evil'},{url:'chrome-extension://extension/manager.html'},{tab:{id:9,windowId:9}},{frameId:1},{documentId:''}])assert.equal(isApprovalSender({...own,...patch},'extension',pending),false);
   assert.equal(isApprovalSender(own,'extension',{...pending,expires:0}),false);
 });
+test('local Explorer is allowed only at its exact port and matching browser origin',()=>{
+  const explorer={...sender,origin:'http://127.0.0.1:5173',url:'http://127.0.0.1:5173/doravotatestnet/pqcauth'};
+  assert.equal(validateExternal(message,explorer),message);
+  assert.throws(()=>validateExternal(message,{...explorer,url:sender.url}));
+  assert.throws(()=>validateExternal(message,{...explorer,origin:'http://localhost:5173',url:'http://localhost:5173/'}));
+});

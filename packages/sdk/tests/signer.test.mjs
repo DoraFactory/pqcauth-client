@@ -22,9 +22,9 @@ test('independent chain rejects identity mismatch and arbitrary HTTP policy fail
 test('snapshot pins account and policy to the observed block; mismatched height fails closed',async()=>{
   const requests=[];
   const factory=wrong=>new SignerChain(async(url,options)=>{
-    requests.push(options.headers);
+    requests.push(options.headers||{});
     let d={};if(url.endsWith('node_info'))d={default_node_info:{network:N.chainId},application_version:{git_commit:N.commit}};
-    else if(url.endsWith('latest'))d={block:{header:{height:'100',chain_id:N.chainId,time:new Date().toISOString()}}};
+    else if(url.endsWith('/status'))d={result:{node_info:{network:N.chainId},sync_info:{latest_block_height:'100',latest_block_time:new Date().toISOString(),catching_up:false}}};
     else if(url.endsWith('params'))d={params:{network_id:N.networkId},effective_emergency_mode:'EMERGENCY_MODE_NORMAL',effective_enforcement_mode:'ENFORCEMENT_MODE_OPTIONAL'};
     else if(url.includes('account_info'))d={info:{account_number:'12',sequence:'0'}};
     else return new Response(JSON.stringify({code:2,message:'codespace pqcauth code 5: PQC account policy not found'}),{status:500});
@@ -32,4 +32,13 @@ test('snapshot pins account and policy to the observed block; mismatched height 
   });
   assert.equal((await factory(false).snapshot(wallet.owner)).height,'100');assert.ok(requests.slice(2).every(h=>h['X-Cosmos-Block-Height']==='100'));
   await assert.rejects(factory(true).snapshot(wallet.owner),/requested state height/);
+});
+test('default browser fetch keeps its Window receiver for REST and RPC',async()=>{
+  const original=globalThis.fetch;
+  globalThis.fetch=async function(url){
+    assert.equal(this,globalThis,'native browser fetch must not receive a SignerChain instance as this');
+    return new Response(JSON.stringify(url.endsWith('/status')?{result:{node_info:{network:N.chainId},sync_info:{latest_block_height:'100',latest_block_time:new Date().toISOString(),catching_up:false}}}:{ok:true}));
+  };
+  try{const chain=new SignerChain();assert.deepEqual(await chain.query('/fixture'),{ok:true});assert.equal((await chain.status()).height,'100');}
+  finally{globalThis.fetch=original;}
 });

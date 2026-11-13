@@ -1,7 +1,7 @@
 import { SIGNER_NETWORK as N } from './signer-config.js';
 import { uint64 } from '@dorafactory/pqcauth-core/protocol';
 export class SignerChain {
-  constructor(fetcher=globalThis.fetch,base=N.rest){this.fetcher=fetcher;this.base=base;}
+  constructor(fetcher=globalThis.fetch.bind(globalThis),base=N.rest,rpc=N.rpc){this.fetcher=fetcher;this.base=base;this.rpc=rpc;}
   async query(path,body,optional=false,height){
     const r=await this.fetcher(this.base+path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:height?{'X-Cosmos-Block-Height':height}:{},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(20000),cache:'no-store',redirect:'error'});
     let d;try{d=await r.json();}catch{throw Error(`Testnet returned an unreadable response (${r.status})`);}
@@ -10,9 +10,15 @@ export class SignerChain {
     if(height&&r.headers.get('x-cosmos-block-height')!==height)throw Error('Node did not return the requested state height');return d;
   }
   policy(owner){return this.query(`/doravota/pqcauth/v1/accounts/${owner}`,undefined,true);}
+  async status(){
+    const r=await this.fetcher(this.rpc+'/status',{signal:AbortSignal.timeout(10000),cache:'no-store',redirect:'error'});
+    if(!r.ok)throw Error(`Testnet RPC status failed (${r.status})`);
+    const d=(await r.json()).result;
+    if(!d||d.node_info?.network!==N.chainId||d.sync_info?.catching_up!==false)throw Error('Testnet RPC identity or sync state mismatch');
+    return {height:d.sync_info.latest_block_height,chain_id:d.node_info.network,time:d.sync_info.latest_block_time};
+  }
   async snapshot(owner){
-    const [node,block]=await Promise.all([this.query('/cosmos/base/tendermint/v1beta1/node_info'),this.query('/cosmos/base/tendermint/v1beta1/blocks/latest')]);
-    const h=(block.sdk_block||block.block)?.header;
+    const [node,h]=await Promise.all([this.query('/cosmos/base/tendermint/v1beta1/node_info'),this.status()]);
     if(node.default_node_info?.network!==N.chainId||node.application_version?.git_commit!==N.commit||h?.chain_id!==N.chainId||!Number.isFinite(Date.parse(h?.time))||Math.abs(Date.now()-Date.parse(h.time))>120000)throw Error('Testnet identity, version or freshness mismatch');
     const pinned=uint64(h.height).toString();
     const [params,policy,account]=await Promise.all([this.query('/doravota/pqcauth/v1/params',undefined,false,pinned),this.query(`/doravota/pqcauth/v1/accounts/${owner}`,undefined,true,pinned),this.query(`/cosmos/auth/v1beta1/account_info/${owner}`,undefined,false,pinned)]);
@@ -30,6 +36,15 @@ export function assertPlanState(d,s){
   if(d.kind==='register'){if(s.policy)throw Error('Account is already registered');return;}
   const p=s.policy;
   if(!p?.active_signing_key||p.active_signing_key.public_key!==d.signingPublicKey||uint64(p.active_signing_key.key_id).toString()!==d.keyId||uint64(p.policy.policy_version).toString()!==d.policyVersion||uint64(p.policy.pending_effective_height??'0')!==0n)throw Error('PQC policy or signing key changed');
-  if(d.kind==='enable'?p.policy.self_enforced!==false:p.policy.self_enforced!==true)throw Error('Protection state does not permit this operation');
+  if(['send','delegate','explorer'].includes(d.kind)? !requiresPqc(s) : d.kind==='enable'?p.policy.self_enforced!==false:p.policy.self_enforced!==true)throw Error('Protection state does not permit this operation');
   if(d.kind==='disable'&&s.params.effective_enforcement_mode!=='ENFORCEMENT_MODE_OPTIONAL')throw Error('Network does not allow disabling protection');
+}
+
+// Mirrors v1.1.0 classic-account enforcement; absence is distinct from query failure.
+export function requiresPqc(s) {
+  const mode=s.params?.effective_enforcement_mode;
+  if(!['ENFORCEMENT_MODE_OPTIONAL','ENFORCEMENT_MODE_REQUIRED_FOR_REGISTERED','ENFORCEMENT_MODE_REQUIRED'].includes(mode))throw Error('Unknown or disabled enforcement mode');
+  if(s.policy && (typeof s.policy.policy?.self_enforced!=='boolean'||!s.policy.active_signing_key))throw Error('Incomplete PQC account state');
+  if(s.policy && uint64(s.policy.policy.pending_effective_height??'0')!==0n)throw Error('Protection is changing. Refresh after activation.');
+  return !!s.policy?.policy.self_enforced || mode==='ENFORCEMENT_MODE_REQUIRED' || (mode==='ENFORCEMENT_MODE_REQUIRED_FOR_REGISTERED'&&!!s.policy);
 }

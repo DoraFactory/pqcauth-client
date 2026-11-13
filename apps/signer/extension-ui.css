@@ -1,0 +1,248 @@
+/* Dora PQC Signer surfaces: toolbar popup, key manager and approval window. Tokens live in style.css. */
+
+/* ---------- Shell ---------- */
+.signer-popup,.signer-approval{
+  display:flex;flex-direction:column;overflow:hidden;
+  background-color:var(--paper);
+  background-image:radial-gradient(120% 60% at 100% 0%,rgba(255,102,0,.07),transparent 60%);
+}
+.signer-popup{width:360px;height:540px}
+.signer-home{height:480px}
+.signer-approval{height:100vh;min-width:320px}
+
+.signer-popup>header,.signer-approval>header{
+  flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  height:52px;padding:0 16px;border-bottom:1px solid var(--line);
+  background:var(--paper);
+}
+/* The supplied wordmark has an opaque paper backdrop and edge bars; crop it and blend into the header. */
+.signer-brand{display:flex;align-items:center;justify-content:center;width:118px;height:20px;overflow:hidden;flex:0 0 118px}
+.signer-brand img{display:block;width:126px;max-width:none;flex:0 0 126px;mix-blend-mode:multiply}
+
+/* Language switch: segmented control. */
+.signer-popup nav,.signer-approval nav{display:flex;gap:2px;padding:3px;border-radius:10px;background:#f2ebe3;flex-wrap:nowrap}
+.signer-popup nav button,.signer-approval nav button{
+  min-height:26px;padding:0 9px;border:0;border-radius:7px;background:transparent;
+  font:600 11px/18px var(--font-copy);color:var(--muted);box-shadow:none;
+}
+.signer-popup nav button:hover:not(:disabled),.signer-approval nav button:hover:not(:disabled){background:transparent;color:var(--ink)}
+.signer-popup nav button[aria-pressed=true],.signer-approval nav button[aria-pressed=true]{background:var(--surface);color:var(--orange-text);box-shadow:0 1px 3px rgba(27,27,42,.10)}
+
+.signer-popup main,.signer-approval main{flex:1;min-height:0;width:100%;margin:0;padding:18px 16px;overflow-y:auto;overscroll-behavior:contain}
+
+.signer-popup h1,.signer-approval h1{font:600 22px/28px var(--font-display);letter-spacing:-.4px;color:var(--ink)}
+.signer-popup h2,.signer-approval h2{font:600 14px/20px var(--font-copy);color:var(--ink)}
+.signer-popup p,.signer-approval p{font-size:13px;line-height:20px}
+
+#status{margin:12px 0 0;padding:10px 12px;border:1px solid var(--orange-line);border-radius:var(--radius-sm);background:var(--orange-soft);color:var(--ink-2);font-size:12px;line-height:19px;white-space:pre-wrap;overflow-wrap:anywhere}
+#status:empty{display:none}
+
+/* ---------- Toolbar popup (home) ---------- */
+.popup-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.network-badge{
+  display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 8px;border-radius:999px;
+  background:var(--orange-soft);border:1px solid var(--orange-line);color:var(--orange-text);
+  font:600 11px/16px var(--font-copy);white-space:nowrap;
+}
+.network-badge:before{content:'';width:6px;height:6px;border-radius:50%;background:var(--orange);animation:pulse 2.4s ease-out infinite}
+.popup-subtitle{margin:20px 0 10px!important;font:600 11px/16px var(--font-display)!important;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)!important}
+
+/* Account: a dark "pocket" card, the signature surface of the Dora Factory site. */
+.popup-account{
+  position:relative;overflow:hidden;display:flex;flex-direction:column;gap:12px;
+  margin:0 0 10px;padding:16px;border-radius:var(--radius-lg);
+  background:linear-gradient(150deg,var(--pocket-2) 0%,var(--pocket) 70%);
+  box-shadow:0 12px 28px -14px rgba(22,22,34,.65);color:#fff;isolation:isolate;
+}
+.popup-account:before{content:'';position:absolute;inset:0;z-index:-1;opacity:.5;
+  background-image:radial-gradient(rgba(255,255,255,.09) 1px,transparent 1px);background-size:14px 14px;
+  -webkit-mask-image:linear-gradient(120deg,transparent 35%,#000);mask-image:linear-gradient(120deg,transparent 35%,#000)}
+.popup-account:after{content:'';position:absolute;z-index:-1;right:-36px;top:-64px;width:150px;height:150px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,102,0,.5),rgba(255,102,0,0) 66%)}
+.popup-account .key-saved{display:flex;align-items:center;gap:8px;margin:0;font:600 13px/18px var(--font-copy);color:rgba(255,255,255,.92)}
+.popup-account .key-saved:before{content:'';width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#3ddc97;box-shadow:0 0 0 3px rgba(61,220,151,.18)}
+.popup-account .key-saved:after{content:'ML-DSA-65';margin-left:auto;padding:2px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);font:600 10px/16px var(--font-display);letter-spacing:.06em;color:rgba(255,255,255,.78)}
+.popup-account code{display:block;font:500 11px/18px var(--font-mono);color:rgba(255,255,255,.74);letter-spacing:0}
+
+.empty-state{text-align:center;padding:22px 8px 6px}
+.key-symbol{width:60px;height:60px;margin:0 auto 16px;display:grid;place-items:center;border-radius:18px;background:var(--orange-soft);border:1px solid var(--orange-line);color:var(--orange)}
+.key-symbol svg{width:30px;height:30px}
+.empty-state h2{font:600 17px/24px var(--font-display);letter-spacing:-.2px}
+.empty-state p{margin-top:8px;font-size:13px;line-height:20px}
+
+.next-step{position:relative;margin-top:14px;padding:13px 14px 13px 18px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow-card)}
+.next-step:before{content:'';position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:0 3px 3px 0;background:var(--orange)}
+.next-step h2{font:600 13px/19px var(--font-copy);margin-bottom:3px}
+.next-step p{font-size:12px;line-height:19px}
+
+.popup-actions{flex:0 0 auto;display:grid;gap:8px;padding:12px 16px 16px;border-top:1px solid var(--line);background:rgba(255,250,244,.96)}
+.popup-actions button{width:100%;min-height:46px}
+
+/* ---------- Key manager ---------- */
+.signer-manager>header #back{min-height:32px;padding:0 12px;border-radius:9px;font-size:13px}
+.signer-manager>header #back:before{content:'';width:7px;height:7px;border-left:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin-right:2px}
+.signer-manager main>h2{margin:22px 0 10px;font:600 11px/16px var(--font-display);letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+.signer-manager main>h1+h2{margin-top:18px}
+.signer-manager #accounts,.signer-manager #grants{font-size:12px;line-height:19px;color:var(--muted)}
+.signer-manager section{margin:0 0 10px;padding:14px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface);box-shadow:var(--shadow-card)}
+.signer-manager section code{display:block;font:500 12px/19px var(--font-mono);color:var(--ink)}
+.signer-manager section>p{display:flex;align-items:center;gap:7px;margin-top:8px;font-size:12px;line-height:18px;color:var(--ok)}
+.signer-manager section>p:before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+.signer-manager details{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line-strong)}
+.signer-manager summary{display:flex;align-items:center;gap:6px;list-style:none;font:600 13px/20px var(--font-copy);color:var(--orange-text)}
+.signer-manager summary::-webkit-details-marker{display:none}
+.signer-manager summary:after{content:'';width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin:-3px 0 0 2px;transition:transform .15s}
+.signer-manager details[open] summary:after{transform:rotate(225deg);margin-top:3px}
+.signer-manager details p{margin:8px 0 4px;font-size:12px;line-height:19px}
+.signer-manager details input{min-height:42px;font-size:14px}
+.signer-manager details button{width:100%;margin-top:6px}
+.signer-manager #grants section{display:flex;align-items:center;gap:12px}
+.signer-manager #grants section code{flex:1;min-width:0;font-size:11px;line-height:18px;color:var(--ink-2)}
+.signer-manager #grants section button{flex:0 0 auto;min-height:34px;padding:0 12px;font-size:12px;color:var(--danger);border-color:#f3d3c9;background:var(--danger-soft);box-shadow:none}
+.signer-manager #grants section button:hover:not(:disabled){color:#fff;background:var(--danger);border-color:var(--danger)}
+.signer-manager .manager-feedback{flex:0 0 auto;max-height:110px;overflow-y:auto;padding:0 16px}
+.signer-manager .manager-feedback #status{margin:0 0 12px}
+
+/* ---------- Approval window ---------- */
+.signer-approval main{padding:22px 20px}
+.setup-progress{margin:0 0 14px;font:600 11px/16px var(--font-display);letter-spacing:.08em;color:var(--muted)}
+.request-heading{margin-bottom:18px}
+/* Eyebrow with the slanted orange bar from the Dora Factory wordmark. */
+.request-eyebrow{display:flex;align-items:center;gap:8px;margin-bottom:10px;font:600 11px/16px var(--font-display);letter-spacing:.14em;text-transform:uppercase;color:var(--orange-text)}
+.request-eyebrow:before{content:'';width:12px;height:4px;background:var(--orange);transform:skewX(-40deg)}
+.signer-approval h1{font-size:26px;line-height:32px;letter-spacing:-.6px}
+.signer-approval:lang(zh-CN) h1{letter-spacing:0}
+#operation-intent{margin-top:8px;max-width:340px;font-size:13px;line-height:20px;color:var(--muted)}
+
+.request-context{margin:0 0 16px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface);box-shadow:var(--shadow-card);overflow:hidden}
+.request-site{display:flex;align-items:center;gap:12px;padding:14px}
+.site-symbol{flex:0 0 36px;width:36px;height:36px;display:grid;place-items:center;border-radius:11px;background:var(--orange-soft);border:1px solid var(--orange-line);color:var(--orange)}
+.site-symbol svg{width:18px;height:18px}
+.request-site>div{min-width:0}
+.request-site small,.account-caption small{display:block;font:600 10px/14px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}
+#site-origin{display:block;margin-top:2px;font:600 13px/19px var(--font-copy);color:var(--ink);overflow-wrap:anywhere}
+.request-account{padding:12px 14px 14px;border-top:1px solid var(--line);background:var(--surface-2)}
+.request-context:has(#site-context[hidden]) .request-account{border-top:0}
+.account-caption{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+#request-network{padding:1px 7px;border-radius:999px;background:#efe8df;font:600 10px/16px var(--font-mono);color:var(--ink-2)}
+#request-owner{display:block;font:500 12px/19px var(--font-mono);color:var(--ink);overflow-wrap:anywhere}
+
+.request-feedback{display:flex;align-items:flex-start;gap:10px;margin:0 0 16px;padding:11px 13px;border:1px solid var(--orange-line);border-radius:var(--radius);background:var(--orange-soft)}
+.request-feedback #status{margin:0;padding:0;border:0;background:transparent;color:var(--ink-2);font-size:12px;line-height:19px}
+.request-spinner{flex:0 0 14px;width:14px;height:14px;margin-top:3px;border:2px solid var(--orange-line);border-top-color:var(--orange);border-radius:50%;animation:spin .8s linear infinite}
+
+.setup-options{display:grid;gap:10px;margin:4px 0 16px}
+.setup-option{
+  display:flex;align-items:center;gap:14px;width:100%;min-height:78px;padding:14px;text-align:left;
+  border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface);box-shadow:var(--shadow-card);color:var(--ink);
+}
+.setup-option:hover:not(:disabled){border-color:var(--orange-line);background:var(--surface);color:var(--ink);box-shadow:0 10px 24px -14px rgba(255,102,0,.45)}
+.setup-option>span:nth-child(2){flex:1;min-width:0}
+.setup-option strong{display:block;font:600 14px/20px var(--font-copy);color:var(--ink)}
+.setup-option small{display:block;margin-top:3px;font:400 12px/18px var(--font-copy);color:var(--muted)}
+.option-icon{flex:0 0 40px;width:40px;height:40px;display:grid;place-items:center;border-radius:12px;background:var(--orange-soft);border:1px solid var(--orange-line);color:var(--orange)}
+.option-icon svg{width:20px;height:20px}
+.option-arrow{display:grid;place-items:center;color:var(--faint);transition:transform .15s,color .15s}
+.option-arrow svg{width:16px;height:16px}
+.setup-option:hover:not(:disabled) .option-arrow{transform:translateX(3px);color:var(--orange)}
+
+.signer-approval section{margin:0 0 16px;padding:16px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface);box-shadow:var(--shadow-card)}
+.signer-approval section h2{margin-bottom:6px;font:600 15px/21px var(--font-display);letter-spacing:-.1px}
+.signer-approval section p{font-size:12px;line-height:19px}
+#import-select{width:100%;margin-top:12px}
+#import-filename{margin-top:10px;padding:8px 10px;border-radius:var(--radius-sm);background:var(--surface-2);font:500 12px/18px var(--font-mono);color:var(--ink-2);overflow-wrap:anywhere}
+#backups{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+#backup-step{font:600 12px/18px var(--font-copy);color:var(--orange-text)}
+
+#password-wrap{margin:4px 0 16px}
+#password-wrap label{font-size:12px;line-height:18px}
+#password-wrap small{display:block;font-size:12px;line-height:18px}
+#password-help{color:var(--muted)}
+#password-tools{margin-top:6px}
+.password-tools-row{display:flex;justify-content:space-between;gap:8px;margin:2px 0 4px}
+.password-tools-row button{min-height:28px;padding:0;border:0;background:transparent;box-shadow:none;font-size:12px;color:var(--orange-text)}
+.password-tools-row button:hover:not(:disabled){background:transparent;color:var(--orange-press);text-decoration:underline}
+#password-strength{margin:6px 0 14px;font-size:12px;line-height:18px;color:var(--ink-2)}
+#password-strength:empty{display:none}
+#password-tools label{margin-top:4px}
+
+/* Review: amount first, then destination and fee, then full detail. */
+#review-card h2{margin-bottom:12px}
+.review-amount{padding:0 0 14px}
+.review-amount small{display:block;margin-bottom:2px;font:600 10px/14px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}
+.review-amount strong{display:block;font:600 30px/36px var(--font-display);letter-spacing:-.8px;color:var(--ink)}
+.review-fields{margin:0 0 10px}
+.review-fields>div{padding:10px 0;border-top:1px solid var(--line)}
+.review-fields dt{margin-bottom:3px;font-size:11px;line-height:16px;color:var(--muted)}
+.review-fields dd{margin:0;font-size:13px;line-height:19px;color:var(--ink)}
+#destination-address{font-family:var(--font-mono);font-size:12px;overflow-wrap:anywhere}
+#review{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px!important;line-height:19px!important;color:var(--ink-2)!important}
+#review-card details{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line-strong)}
+#review-card summary{font:600 12px/18px var(--font-copy);color:var(--orange-text)}
+#fingerprints{margin-top:8px;padding:10px;border-radius:var(--radius-sm);background:var(--surface-2);font-size:10px;line-height:16px;color:var(--ink-2)}
+
+/* Keep amount, destination and fee in view inside the 420x680 approval window. */
+.signer-approval:has(#review-card:not([hidden])) main{padding:16px 20px}
+.signer-approval:has(#review-card:not([hidden])) .request-heading{margin-bottom:12px}
+.signer-approval:has(#review-card:not([hidden])) .request-heading h1{font-size:21px;line-height:27px}
+.signer-approval:has(#review-card:not([hidden])) :is(#request-kind,#operation-intent,.site-symbol){display:none}
+.signer-approval:has(#review-card:not([hidden])) .request-context{margin-bottom:12px}
+.signer-approval:has(#review-card:not([hidden])) :is(.request-site,.request-account){padding:9px 12px}
+
+.signer-approval .actions{
+  flex:0 0 auto;display:flex;flex-wrap:nowrap;gap:10px;margin:0;padding:14px 20px;
+  border-top:1px solid var(--line);background:rgba(255,250,244,.96);
+}
+.signer-approval .actions button{flex:1;min-height:46px}
+.signer-approval .actions :is(#reject,#back){flex:0 0 92px;color:var(--ink-2)}
+
+/* Finish the compact layouts without changing the pocket-card visual direction. */
+.popup-account .key-saved{flex-wrap:wrap;row-gap:6px}
+.popup-account .key-saved:after{flex-shrink:0}
+.popup-account code,.signer-manager section code{overflow-wrap:anywhere;min-width:0}
+.signer-manager #grants section{flex-wrap:wrap;align-items:flex-start}
+.signer-manager #grants section code{flex-basis:100%;font-size:12px}
+.signer-manager #grants section button{margin-left:auto}
+.signer-popup:lang(zh-CN) .popup-subtitle,.signer-manager:lang(zh-CN) main>h2{letter-spacing:.02em;text-transform:none}
+.signer-approval .actions button{min-width:0;white-space:normal;height:auto;padding:10px 12px}
+.signer-approval .actions #back{flex:0 0 64px}
+.signer-approval .actions #reject{flex:0 0 76px}
+@media(max-width:359px){.signer-approval .actions{padding:12px;gap:6px}.signer-approval .actions button{font-size:12px;padding:8px}.signer-approval .actions #back{flex-basis:48px}.signer-approval .actions #reject{flex-basis:60px}}
+
+/* Shared feedback and empty states continue the same card language. */
+.feedback-copy{min-width:0;flex:1}
+#feedback-title{display:block;font:600 12px/18px var(--font-copy);color:var(--orange-text);margin-bottom:3px}
+.request-feedback.feedback-error{background:var(--danger-soft);border-color:#edc8bd;box-shadow:0 4px 14px -8px #c93a1c33}
+.feedback-error #feedback-title{color:var(--danger)}
+.feedback-error .request-spinner{display:none}
+.feedback-error:before{content:'!';display:grid;place-items:center;width:20px;height:20px;flex:0 0 20px;border:1px solid #df9e8c;border-radius:50%;color:var(--danger);font-weight:600;margin-top:1px}
+.manager-intro{margin:8px 0 0;font-size:12px!important;line-height:19px!important}
+.manager-empty{padding:16px;border:1px dashed var(--line-strong);border-radius:var(--radius);background:var(--surface-2);color:var(--muted);font-size:12px;line-height:20px}
+#setup{position:relative;overflow:hidden}
+#backup-step{padding:8px 10px;border:1px solid var(--orange-line);background:var(--orange-soft);border-radius:var(--radius-sm)}
+#backups button{width:100%}
+#download{background:var(--orange);border-color:var(--orange);color:white;box-shadow:var(--shadow-orange)}
+#download:hover:not(:disabled){background:var(--orange-hover);color:white}
+#verify{background:var(--surface);color:var(--ink-2)}
+#import-filename{border:1px solid var(--line);box-shadow:inset 3px 0 0 var(--orange)}
+
+/* Structured transaction review: operation, signed fields, then shared cost. */
+#review-card:has(#explorer-review:not([hidden]))>h2{font:500 11px/16px var(--font-copy);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:14px}
+.transaction-message+.transaction-message{border-top:1px solid var(--line);padding-top:18px;margin-top:18px}
+.transaction-heading{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.transaction-heading h3{flex:1;min-width:0;margin:0;font:600 17px/24px var(--font-copy);letter-spacing:-.3px;color:var(--ink)}
+.transaction-icon{flex:0 0 32px;height:32px;display:grid;place-items:center;border-radius:10px;background:var(--orange-soft);color:var(--orange-text);font-size:20px}
+.transaction-count{font:500 11px/16px var(--font-copy);color:var(--muted);white-space:nowrap}
+.transaction-fields,.transaction-meta{margin:0}
+.transaction-fields .transaction-row{padding:0 0 12px}
+.transaction-row dt{font:400 11px/17px var(--font-copy);color:var(--muted);margin-bottom:5px}
+.transaction-row dd{margin:0;font:500 13px/21px var(--font-copy);color:var(--ink-2);overflow-wrap:anywhere;white-space:pre-wrap;font-variant-numeric:tabular-nums}
+#review-card .transaction-note{font:400 11px/18px var(--font-copy);color:var(--muted);padding:10px 12px;margin:0;background:var(--surface-2);border-radius:8px}
+.transaction-meta{margin-top:18px;border-top:1px solid var(--line)}
+.transaction-meta .transaction-row{display:grid;grid-template-columns:minmax(84px,1fr) minmax(0,1.6fr);gap:12px;align-items:baseline;padding:11px 0;border-bottom:1px solid var(--line)}
+.transaction-meta dt{margin:0;font-size:12px}
+.transaction-meta dd{text-align:right;font-size:12px;line-height:19px}
+.transaction-meta .transaction-row:first-child dd{font-weight:600;color:var(--ink);font-size:14px}
+#review-card .transaction-next{font:400 11px/18px var(--font-copy);margin:14px 0 0;color:var(--muted)}
+#review-card:has(#explorer-review:not([hidden])) details{border-top:0;margin-top:10px;padding-top:0}
+#review-card:has(#explorer-review:not([hidden])) summary{font-size:11px;font-weight:500;color:var(--muted)}

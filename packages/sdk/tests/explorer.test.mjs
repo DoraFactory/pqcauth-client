@@ -1,0 +1,131 @@
+import {readFileSync} from 'node:fs';
+const messageVectors=JSON.parse(readFileSync(new URL('./explorer-message-vectors.json',import.meta.url))).vectors;
+import test from 'node:test';import assert from 'node:assert/strict';
+import {ExplorerCoordinator,transferIntent,routeTransaction} from '../src/explorer.js';
+import {intentRequest} from '../src/signer-protocol.js';
+import {wallet,owner,fakeChain} from '../../../apps/signer/tests/fixtures.mjs';
+const tx=()=>({chainId:'vota-testnet',signerAddress:owner,messages:[{typeUrl:'/cosmos.bank.v1beta1.MsgSend',value:{fromAddress:owner,toAddress:owner,amount:[{denom:'peaka',amount:'1000'}]}}],memo:'test',fee:{gas:'400000',amount:[]},signerData:{accountNumber:'12',sequence:'0'}});
+function setup(registered=false){
+  const chain=fakeChain({signingPublicKey:'pub',recoveryPublicKey:'recovery'},registered),map=new Map(),calls=[];
+  const storage={getItem:k=>map.get(k)||null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};
+  const c=new ExplorerCoordinator({chain,signer:{request:()=>{calls.push('plugin');throw Error('missing plugin');}},storage,locks:{request:async(_k,_o,fn)=>fn({})},capture:()=>()=>{},progress:s=>calls.push(s)});
+  return {c,chain,calls,map};
+}
+test('ordinary account uses classic path without accessing PQC plugin; final hash persists',async()=>{
+  const {c,calls}=setup(),hash='A'.repeat(64);
+  const result=await c.execute({transaction:tx(),wallet:'Keplr'},async guard=>{await guard('sign');await guard('broadcast',{hash});return {tx_response:{code:0,txhash:hash}};});
+  assert.equal(result.tx_response.txhash,hash);assert.equal(c.pending(owner).txhash,hash);assert.equal(calls.includes('plugin'),false);
+  await assert.rejects(c.execute({transaction:tx(),wallet:'Keplr'},()=>assert.fail('duplicate')),/pending/);
+});
+test('ordinary unknown broadcast outcome remains pending and is never retried',async()=>{
+  const {c}=setup();let broadcasts=0;
+  const result=await c.execute({transaction:tx(),wallet:'Keplr'},async guard=>{await guard('sign');await guard('broadcast',{hash:'B'.repeat(64)});broadcasts++;throw Error('gateway 502');});
+  assert.equal(result.broadcastUnknown,true);assert.equal(c.pending(owner).state,'pending');assert.equal(broadcasts,1);
+});
+test('query failure, pending policy and protected unsupported operations never reach classic signer',async()=>{
+  const {c,chain}=setup();chain.snapshot=async()=>{throw Error('502');};await assert.rejects(c.execute({transaction:tx(),wallet:'Keplr'},()=>assert.fail('fallback')),/502/);
+  const b=setup(true);b.c.identity=async()=>wallet;const unsupported=tx();unsupported.messages[0].typeUrl='/cosmos.authz.v1beta1.MsgExec';
+  await assert.rejects(b.c.execute({transaction:unsupported,wallet:'Keplr'},()=>assert.fail('fallback')),/not supported/);assert.equal(b.calls.includes('plugin'),false);
+  b.chain.state.policy.policy.pending_effective_height='101';await assert.rejects(b.c.execute({transaction:tx(),wallet:'Keplr'},()=>assert.fail('fallback')),/changing/);
+});
+test('protected transfer missing plugin stops with no Keplr/classic fallback',async()=>{
+  const {c}=setup(true);c.identity=async()=>wallet;
+  await assert.rejects(c.execute({transaction:tx(),wallet:'Keplr'},()=>assert.fail('fallback')),/missing plugin/);
+});
+test('self protection and global modes are combined, unknown mode is never ordinary',()=>{
+  const {chain}=setup();const t=tx();assert.equal(routeTransaction(t,chain.state),'classic');
+  chain.state.params.effective_enforcement_mode='ENFORCEMENT_MODE_REQUIRED';assert.throws(()=>routeTransaction(t,chain.state),/Register/);
+  const r=setup(true).chain.state;r.policy.policy.self_enforced=false;assert.equal(routeTransaction(t,r),'classic');
+  r.params.effective_enforcement_mode='ENFORCEMENT_MODE_REQUIRED_FOR_REGISTERED';assert.equal(routeTransaction(t,r),'hybrid');
+  r.params.effective_enforcement_mode='unknown';assert.throws(()=>routeTransaction(t,r),/Unknown/);
+});
+test('state change after classic signing prevents broadcast and persistence',async()=>{
+  const {c,chain}=setup();await assert.rejects(c.execute({transaction:tx(),wallet:'Keplr'},async guard=>{
+    await guard('sign');chain.state.info.sequence='1';await guard('broadcast',{hash:'C'.repeat(64)});assert.fail('broadcast');
+  }),/changed/);assert.equal(c.pending(owner),null);
+});
+test('request freezes before asynchronous classification and other chains do not query Dora',async()=>{
+  const {c}=setup();const t=tx();t.chainId='osmosis-1';assert.equal(await c.execute({transaction:t},async()=>42),42);
+});
+test('strict send schema rejects unknown fields, bad amount, address, fee grant, oversized memo and multi-send',()=>{
+  const i=transferIntent(tx(),wallet);assert.equal(i.kind,'send');
+  for(const patch of [{amount:'01'},{amount:'0'},{amount:(1n<<256n).toString()},{amount:'-1'},{recipient:'dora1bad'},{memo:'x'.repeat(257)},{extra:'ignore'}])assert.throws(()=>intentRequest({...i,...patch}));
+  for(const mutate of [t=>t.messages=Array(65).fill(t.messages[0]),t=>t.fee.granter=owner,t=>t.messages[0].value.amount[0].denom='?',t=>t.messages[0].value.unknown=1]){const t=tx();mutate(t);assert.throws(()=>transferIntent(t,wallet));}
+});
+test('explicit classic rejection clears pending; account guard failure stops signing',async()=>{
+  const {c}=setup();const hash='D'.repeat(64);
+  await assert.rejects(c.execute({transaction:tx(),wallet:'Keplr'},async guard=>{await guard('sign');await guard('broadcast',{hash});const e=Error('rejected');e.txResponse={txhash:hash,code:11};throw e;}),/rejected/);
+  assert.equal(c.pending(owner),null);
+  c.capture=()=>()=>{throw Error('Account changed');};await assert.rejects(c.execute({transaction:tx(),wallet:'Keplr'},()=>assert.fail('sign')),/changed/);
+});
+test('real signer result and Keplr signature roundtrip; changed Keplr bytes cannot broadcast',async()=>{
+  const {generateVault,verifyBackup}=await import('../../../apps/signer/src/vault.js');
+  const {prepare,approve}=await import('../../../apps/signer/src/engine.js');
+  const {secp256k1}=await import('@noble/curves/secp256k1.js');
+  const {classicSeed,pub}=await import('../../../apps/signer/tests/fixtures.mjs');
+  const {b64,sha256}=await import('@dorafactory/pqcauth-core/bytes');
+  const p=await import('@dorafactory/pqcauth-core/protocol');
+  const password='synthetic-explorer-password-R8mQ2vK9xT4pN7zF6bW3jH5c';let v=await generateVault(owner,password);
+  v=await verifyBackup(v,v.records.signing,password,'signing');v=await verifyBackup(v,v.records.recovery,password,'recovery');
+  const {c}=setup(true);c.chain=fakeChain(v,true);const originalQuery=c.chain.query;let broadcasts=0,hash,changed=false;
+  c.chain.query=async(path,body)=>{
+    if(path==='/cosmos/tx/v1beta1/txs'){broadcasts++;hash=await sha256(Uint8Array.from(Buffer.from(body.tx_bytes,'base64')));return {tx_response:{txhash:hash,code:0}};}
+    if(path.startsWith('/cosmos/tx/v1beta1/txs/'))return {tx_response:{txhash:hash,code:0,height:'101'}};
+    return originalQuery(path,body);
+  };
+  c.signer={request:async()=>({version:1,actions:['send','delegate','explorer']}),getAccount:async()=>v,sign:async intent=>approve(c.chain,await prepare(c.chain,intent,v,password))};
+  c.keplr=()=>({getKey:async()=>({bech32Address:owner,algo:'secp256k1',pubKey:pub}),signDirect:async(_id,_owner,doc)=>{
+    const bytes=p.directSignDoc(doc.bodyBytes,doc.authInfoBytes,doc.chainId,String(doc.accountNumber));
+    const signature=secp256k1.sign(bytes,classicSeed);
+    return {signed:{...doc,bodyBytes:changed?new Uint8Array([1]):doc.bodyBytes},signature:{pub_key:{type:'tendermint/PubKeySecp256k1',value:b64(pub)},signature:b64(signature)}};
+  }});
+  const result=await c.execute({transaction:tx(),wallet:'Keplr'},()=>assert.fail('classic fallback'));
+  assert.equal(result.tx_response.state,'confirmed');assert.equal(broadcasts,1);assert.equal(c.pending(owner),null);
+  const staked=await c.execute({transaction:delegation(),wallet:'Keplr'},()=>assert.fail('delegation fallback'));
+  assert.equal(staked.tx_response.state,'confirmed');assert.equal(broadcasts,2);
+  for(const {message} of messageVectors){const t=tx();t.messages=[message];assert.equal((await c.execute({transaction:t,wallet:'Keplr'},()=>assert.fail('fallback'))).tx_response.state,'confirmed');}
+  const expectedBroadcasts=2+messageVectors.length;assert.equal(broadcasts,expectedBroadcasts);
+  changed=true;await assert.rejects(c.execute({transaction:tx(),wallet:'Keplr'},()=>assert.fail('fallback')),/Keplr changed/);assert.equal(broadcasts,expectedBroadcasts);
+});
+
+const validator='doravaloper16yazemxnx6kk9gcv9wpujk6e27v78ttsjraq0z';
+function delegation(){const t=tx();t.messages=[{typeUrl:'/cosmos.staking.v1beta1.MsgDelegate',value:{delegatorAddress:owner,validatorAddress:validator,amount:{denom:'peaka',amount:'1000000000000000000'}}}];return t;}
+test('strict delegation intent rejects mismatched signer, prefix/checksum, extra fields and unsupported coin amounts',()=>{
+  const d=transferIntent(delegation(),wallet);assert.equal(d.kind,'delegate');assert.equal(d.validator,validator);
+  for(const patch of [{validator:owner},{validator:validator.slice(0,-1)+'x'},{amount:'0'},{amount:'01'},{amount:'-1'},{amount:(1n<<256n).toString()},{memo:'x'.repeat(257)},{unknown:true}])assert.throws(()=>intentRequest({...d,...patch}));
+  for(const mutate of [t=>t.messages[0].value.delegatorAddress='other',t=>t.messages[0].value.amount.denom='uatom',t=>t.messages[0].value.amount.extra=1,t=>t.messages[0].value.extra=1,t=>t.messages=Array(65).fill(t.messages[0]),t=>t.fee.granter=owner]){const t=delegation();mutate(t);assert.throws(()=>transferIntent(t,wallet));}
+});
+test('ordinary delegation uses classic signer; protected delegation missing plugin never downgrades',async()=>{
+  const {c,calls}=setup();const hash='F'.repeat(64);
+  await c.execute({transaction:delegation(),wallet:'Keplr'},async guard=>{await guard('sign');await guard('broadcast',{hash});return {tx_response:{code:0,txhash:hash}};});
+  assert.equal(calls.includes('plugin'),false);
+  const protectedAccount=setup(true);protectedAccount.c.identity=async()=>wallet;
+  await assert.rejects(protectedAccount.c.execute({transaction:delegation(),wallet:'Keplr'},()=>assert.fail('downgrade')),/missing plugin/);
+});
+test('settlement clears pending only after an independently matched included receipt',async()=>{
+  const {c,chain}=setup(),hash='E'.repeat(64);
+  c.persist(owner,{owner,txhash:hash,state:'pending'});
+  chain.query=async()=>({tx_response:{txhash:hash,code:0,height:'0'}});
+  await assert.rejects(c.settle(owner,hash),/inclusion/);assert.ok(c.pending(owner));
+  chain.query=async()=>({tx_response:{txhash:'A'.repeat(64),code:0,height:'101'}});
+  await assert.rejects(c.settle(owner,hash),/mismatch/);assert.ok(c.pending(owner));
+  chain.query=async()=>({tx_response:{txhash:hash,code:0,height:'101'}});
+  assert.equal((await c.settle(owner,hash)).state,'confirmed');assert.equal(c.pending(owner),null);
+});
+
+test('legacy signer is rejected with reload guidance before requesting account, signature or broadcast',async()=>{
+  for(const capabilities of [{version:1},{version:1,actions:['send']},{version:2,actions:['delegate']}]){
+    const {c}=setup(true);c.identity=async()=>wallet;
+    c.signer={request:async()=>capabilities,getAccount:()=>assert.fail('account request'),sign:()=>assert.fail('sign request')};
+    await assert.rejects(c.execute({transaction:delegation(),wallet:'Keplr'},()=>assert.fail('classic fallback')),e=>e.code==='SIGNER_UPDATE_REQUIRED'&&/Reload/.test(e.message));
+    assert.equal(c.pending(owner),null);
+  }
+});
+
+test('every supported Explorer message keeps ordinary accounts on their original wallet path',async()=>{
+ for(const {message} of messageVectors){const {c,calls}=setup();const t=tx();t.messages=[message];
+   const hash='E'.repeat(64);let classic=0;
+   await c.execute({transaction:t,wallet:'Keplr'},async guard=>{classic++;await guard('sign');await guard('broadcast',{hash});return {tx_response:{code:0,txhash:hash}};});
+   assert.equal(classic,1);assert.equal(calls.includes('plugin'),false);
+ }
+});

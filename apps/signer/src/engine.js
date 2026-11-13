@@ -12,13 +12,13 @@ export async function registeredKeys(chain,owner,policy){
   return {signingPublicKey:policy.active_signing_key.public_key,recoveryPublicKey:r.key.public_key};
 }
 export async function prepare(chain,intent,vault,password,progress=()=>{},guard=async()=>{}){
-  intentRequest(intent);if(vault?.owner!==intent.owner)throw Error('Missing account key');
+  intentRequest(intent);intent=structuredClone(intent);if(vault?.owner!==intent.owner)throw Error('Missing account key');
   let signing,recovery;
   try{
     progress('Checking the network and account');const state=await chain.snapshot(intent.owner);await guard();
     const keys=await registeredKeys(chain,intent.owner,state.policy);await guard();
     if(keys&&(keys.signingPublicKey!==vault.signingPublicKey||keys.recoveryPublicKey!==vault.recoveryPublicKey))throw Error('Stored keys do not match the chain');
-    const d={v:1,...intent,chainId:N.chainId,networkId:N.networkId,accountNumber:p.uint64(state.info.account_number).toString(),sequence:p.uint64(state.info.sequence??'0').toString(),keyId:state.policy?p.uint64(state.policy.active_signing_key.key_id).toString():'1',policyVersion:state.policy?p.uint64(state.policy.policy.policy_version).toString():'0',timeoutHeight:(BigInt(state.height)+120n).toString(),gasLimit:'2000000',feeAmount:(2000000n*BigInt(N.gasPrice)).toString(),memo:MEMOS[intent.kind],signingPublicKey:vault.signingPublicKey,recoveryPublicKey:vault.recoveryPublicKey};
+    const d={v:1,...structuredClone(intent),chainId:N.chainId,networkId:N.networkId,accountNumber:p.uint64(state.info.account_number).toString(),sequence:p.uint64(state.info.sequence??'0').toString(),keyId:state.policy?p.uint64(state.policy.active_signing_key.key_id).toString():'1',policyVersion:state.policy?p.uint64(state.policy.policy.policy_version).toString():'0',timeoutHeight:(BigInt(state.height)+120n).toString(),gasLimit:'2000000',feeAmount:(2000000n*BigInt(N.gasPrice)).toString(),memo:['send','delegate','explorer'].includes(intent.kind)?intent.memo:MEMOS[intent.kind],signingPublicKey:vault.signingPublicKey,recoveryPublicKey:vault.recoveryPublicKey};
     assertPlanState(d,state);
     progress('Unlocking your PQC key');signing=await unlock(vault.records.signing,password,intent.owner,'signing');await guard();
     if(b64(signing.publicKey)!==d.signingPublicKey)throw Error('Signing key mismatch');

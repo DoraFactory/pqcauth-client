@@ -1,0 +1,9 @@
+/* Offline Keplr-aligned UI families; all four weights have their own font asset. */
+@font-face{font-family:"Inter";src:url("assets/fonts/Inter-Regular.ttf") format("truetype");font-style:normal;font-weight:400;font-display:swap}
+@font-face{font-family:"Inter";src:url("assets/fonts/Inter-Medium.ttf") format("truetype");font-style:normal;font-weight:500;font-display:swap}
+@font-face{font-family:"Inter";src:url("assets/fonts/Inter-SemiBold.ttf") format("truetype");font-style:normal;font-weight:600;font-display:swap}
+@font-face{font-family:"Inter";src:url("assets/fonts/Inter-Bold.ttf") format("truetype");font-style:normal;font-weight:700;font-display:swap}
+@font-face{font-family:"NotoSansSC";src:url("assets/fonts/NotoSansSC-Regular.woff2") format("woff2");font-style:normal;font-weight:400;font-display:swap}
+@font-face{font-family:"NotoSansSC";src:url("assets/fonts/NotoSansSC-Medium.woff2") format("woff2");font-style:normal;font-weight:500;font-display:swap}
+@font-face{font-family:"NotoSansSC";src:url("assets/fonts/NotoSansSC-SemiBold.woff2") format("woff2");font-style:normal;font-weight:600;font-display:swap}
+@font-face{font-family:"NotoSansSC";src:url("assets/fonts/NotoSansSC-Bold.woff2") format("woff2");font-style:normal;font-weight:700;font-display:swap}

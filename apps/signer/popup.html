@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dora PQC Signer</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="extension-ui.css"><link rel="stylesheet" href="typography.css"><script type="module" src="popup.js"></script></head><body class="signer-popup signer-home">
+<header><span class="signer-brand"><img src="assets/dora-factory-wordmark.png" alt="Dora Factory"></span><nav aria-label="Language"><button data-language="en">EN</button><button data-language="zh-CN">Chinese</button></nav></header>
+<main><div class="popup-heading"><h1>PQC Signer</h1><span class="network-badge" data-i18n>Testnet</span></div>
+<p class="popup-subtitle" data-i18n>Your accounts</p>
+<div id="empty" class="empty-state" hidden><div class="key-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5.5c0 4.3-2.9 7.9-7 9.5-4.1-1.6-7-5.2-7-9.5V6z"/><path d="M9 12.2l2 2 4-4.2"/></svg></div><h2 data-i18n>No account added yet</h2><p data-i18n>Connect PQC Signer from Explorer, then create or import a key here.</p></div>
+<div id="accounts"></div>
+<aside id="next-step" class="next-step" hidden><h2 data-i18n>Ready for your next transaction</h2><p data-i18n>Start a transfer in Explorer. When prompted, enter your password here, then confirm in Keplr.</p></aside>
+<p id="status" role="status" aria-live="polite"></p></main>
+<footer class="popup-actions"><button id="manage" class="primary" data-i18n>Keys &amp; connections</button></footer>
+</body></html>

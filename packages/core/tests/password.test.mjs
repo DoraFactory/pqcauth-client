@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {assessPassword,generateStrongPassword} from '../src/password.js';
+import {sealSeed,openSeed} from '../src/backup.js';
+const binding={chain_id:'test-chain',network_id:'test-network',owner:'synthetic-owner',role:'signing',public_key_sha256:'0'.repeat(64)};
+
+test('new backup encryption rejects short, repetitive, keyboard and service-derived passwords',async()=>{
+  for(const password of ['old-password','a'.repeat(40),'123456789012345678901234567890','Password1234567890!!!!','qwertyuiopasdfghjklzxcvbnm','dorafactory-dorafactory-dorafactory']){
+    assert.equal(assessPassword(password,binding.owner).ok,false);
+    await assert.rejects(sealSeed(new Uint8Array(32),password,binding));
+  }
+});
+test('generated passwords preserve 32 random bytes and work with authenticated backups',async()=>{
+  const password=generateStrongPassword(),other=generateStrongPassword();
+  assert.match(password,/^[A-Za-z0-9_-]{43}$/);assert.notEqual(password,other);
+  assert.equal(Buffer.from(password,'base64url').length,32);
+  assert.equal(assessPassword(password).ok,true);
+  const seed=new Uint8Array(32).fill(9),record=await sealSeed(seed,password,binding);
+  assert.deepEqual(await openSeed(record,password,binding),seed);
+  assert.equal(JSON.stringify(record).includes(password),false);
+  await assert.rejects(openSeed({...record,ct:record.ct.slice(0,-4)+'AAAA'},password,binding));
+});
+test('legacy weak-password backup still decrypts but cannot be newly encrypted with that password',async()=>{
+  const record=JSON.parse(readFileSync(new URL('./legacy-backup.json',import.meta.url)));
+  assert.deepEqual(await openSeed(record,'old-password',binding),new Uint8Array(32).fill(7));
+  await assert.rejects(sealSeed(new Uint8Array(32).fill(7),'old-password',binding));
+});
+test('password policy does not silently trim, truncate or return password material',()=>{
+  const password=generateStrongPassword();
+  for(const invalid of [' '+password,password+' ',password+'\n','x'.repeat(129),null])assert.equal(assessPassword(invalid).ok,false);
+  assert.deepEqual(Object.keys(assessPassword(password)).sort(),['ok','reason']);
+  assert.equal(JSON.stringify(assessPassword(password)).includes(password),false);
+});
