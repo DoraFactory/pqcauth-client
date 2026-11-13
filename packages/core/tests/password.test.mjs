@@ -13,8 +13,8 @@ test('new backup encryption rejects short, repetitive, keyboard and service-deri
 });
 test('generated passwords preserve 32 random bytes and work with authenticated backups',async()=>{
   const password=generateStrongPassword(),other=generateStrongPassword();
-  assert.match(password,/^[A-Za-z0-9_-]{43}$/);assert.notEqual(password,other);
-  assert.equal(Buffer.from(password,'base64url').length,32);
+  assert.match(password,/^[A-Za-z0-9_-]{43}A1!$/);assert.notEqual(password,other);
+  assert.equal(Buffer.from(password.slice(0,-3),'base64url').length,32);
   assert.equal(assessPassword(password).ok,true);
   const seed=new Uint8Array(32).fill(9),record=await sealSeed(seed,password,binding);
   assert.deepEqual(await openSeed(record,password,binding),seed);
@@ -31,4 +31,11 @@ test('password policy does not silently trim, truncate or return password materi
   for(const invalid of [' '+password,password+' ',password+'\n','x'.repeat(129),null])assert.equal(assessPassword(invalid).ok,false);
   assert.deepEqual(Object.keys(assessPassword(password)).sort(),['ok','reason']);
   assert.equal(JSON.stringify(assessPassword(password)).includes(password),false);
+});
+test('15-character boundary requires English letter, digit and punctuation without requiring both cases',async()=>{
+  const accepted=['q7!Rm2@Vx9#Lp4z','q7!rm2@vx9#lp4z','Q7!RM2@VX9#LP4Z'];
+  for(const password of accepted){assert.equal([...password].length,15);assert.equal(assessPassword(password).ok,true);const seed=new Uint8Array(32).fill(4);assert.deepEqual(await openSeed(await sealSeed(seed,password,binding),password,binding),seed);}
+  for(const [password,reason] of [['q7!Rm2@Vx9#Lp4','15 and 128'],['qm!Rmt@Vxz#Lpyz','number'],['q7ARm2BVx9CLp4z','symbol'],['17!342@569#80472','English letter'],['Password123456!','predictable']]){
+    assert.equal(assessPassword(password).ok,false);assert.ok(assessPassword(password).reason.includes(reason));await assert.rejects(sealSeed(new Uint8Array(32),password,binding));
+  }
 });

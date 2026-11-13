@@ -11,7 +11,7 @@ export async function registeredKeys(chain,owner,policy){
   if(!r.key?.public_key||!policy.active_signing_key?.public_key)throw Error('Registered keys unavailable');
   return {signingPublicKey:policy.active_signing_key.public_key,recoveryPublicKey:r.key.public_key};
 }
-export async function prepare(chain,intent,vault,password,progress=()=>{},guard=async()=>{}){
+export async function prepare(chain,intent,vault,password,progress=()=>{},guard=async()=>{},open=unlock){
   intentRequest(intent);intent=structuredClone(intent);if(vault?.owner!==intent.owner)throw Error('Missing account key');
   let signing,recovery;
   try{
@@ -20,12 +20,12 @@ export async function prepare(chain,intent,vault,password,progress=()=>{},guard=
     if(keys&&(keys.signingPublicKey!==vault.signingPublicKey||keys.recoveryPublicKey!==vault.recoveryPublicKey))throw Error('Stored keys do not match the chain');
     const d={v:1,...structuredClone(intent),chainId:N.chainId,networkId:N.networkId,accountNumber:p.uint64(state.info.account_number).toString(),sequence:p.uint64(state.info.sequence??'0').toString(),keyId:state.policy?p.uint64(state.policy.active_signing_key.key_id).toString():'1',policyVersion:state.policy?p.uint64(state.policy.policy.policy_version).toString():'0',timeoutHeight:(BigInt(state.height)+120n).toString(),gasLimit:'2000000',feeAmount:(2000000n*BigInt(N.gasPrice)).toString(),memo:['send','delegate','explorer'].includes(intent.kind)?intent.memo:MEMOS[intent.kind],signingPublicKey:vault.signingPublicKey,recoveryPublicKey:vault.recoveryPublicKey};
     assertPlanState(d,state);
-    progress('Unlocking your PQC key');signing=await unlock(vault.records.signing,password,intent.owner,'signing');await guard();
+    progress('Unlocking your PQC key');signing=await open(vault.records.signing,password,intent.owner,'signing');await guard();
     if(b64(signing.publicKey)!==d.signingPublicKey)throw Error('Signing key mismatch');
     const proofs={};
     if(intent.kind==='register'){
       if(!vault.verified.signing||!vault.verified.recovery)throw Error('Save and verify both backups first');
-      recovery=await unlock(vault.records.recovery,password,intent.owner,'recovery');await guard();
+      recovery=await open(vault.records.recovery,password,intent.owner,'recovery');await guard();
       if(b64(recovery.publicKey)!==d.recoveryPublicKey)throw Error('Recovery key mismatch');
       proofs.signing=b64(ml_dsa65.sign(proofDocument(d,'signing'),signing.secretKey,{extraEntropy:false}));
       proofs.recovery=b64(ml_dsa65.sign(proofDocument(d,'recovery'),recovery.secretKey,{extraEntropy:false}));

@@ -246,3 +246,89 @@
 #review-card .transaction-next{font:400 11px/18px var(--font-copy);margin:14px 0 0;color:var(--muted)}
 #review-card:has(#explorer-review:not([hidden])) details{border-top:0;margin-top:10px;padding-top:0}
 #review-card:has(#explorer-review:not([hidden])) summary{font-size:11px;font-weight:500;color:var(--muted)}
+
+/* Account browsing is separate from the account bound to a signing request. */
+.signer-home{height:580px}
+.signer-manager{height:580px}
+.account-navigation{position:relative;margin:16px 0 14px}
+#choose-account{display:flex;justify-content:space-between;width:100%;min-height:40px;padding:9px 12px;text-align:left;font-size:12px;line-height:18px;overflow-wrap:anywhere;background:var(--surface)}
+.account-picker{margin-top:8px;padding:12px;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow-card)}
+.account-picker label{font-size:11px;font-weight:500;color:var(--muted)}
+.account-picker input{min-height:36px;font-size:12px;padding:8px 10px;margin:6px 0 8px}
+#account-list{max-height:190px;overflow-y:auto;display:grid;gap:4px}
+.account-option{justify-content:space-between;min-height:54px;width:100%;padding:8px 10px;border:1px solid transparent;box-shadow:none;text-align:left;border-radius:8px}
+.account-option>span:first-child{min-width:0}
+.account-option strong{display:block;font-size:12px;line-height:18px;font-weight:600;overflow-wrap:anywhere}
+.account-option small{display:block;font-size:10px;line-height:16px;font-weight:400;color:var(--muted)}
+.account-option[aria-pressed=true]{background:var(--orange-soft);border-color:var(--orange-line);color:var(--orange-text)}
+.account-tick{color:var(--orange-text);flex:none}
+#account-no-results{padding:8px;font-size:12px}
+.account-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.account-card-top small{font-size:10px;line-height:16px;color:#c9c6d9}
+#account-network{font-size:9px;line-height:16px;padding:2px 7px;border:1px solid #51445b;border-radius:20px;color:#ffd1a9}
+.signer-popup #account-name{font-size:20px;line-height:27px;font-weight:600;color:#fff;overflow-wrap:anywhere;letter-spacing:-.3px}
+.account-detail{gap:10px;padding:18px;margin-bottom:12px}
+.account-detail #account-address{font-size:11px;line-height:18px;color:#d0ccdf;user-select:all}
+#copy-address{align-self:flex-start;min-height:28px;padding:3px 10px;margin-top:2px;border-color:#4d435a;border-radius:8px;background:rgba(255,255,255,.06);font-size:10px;line-height:16px;font-weight:500;color:#e0dce9;box-shadow:none}
+#copy-address:hover{background:rgba(255,255,255,.12);color:#fff}
+.account-facts{border-bottom:1px solid var(--line);padding:0 0 5px}
+.account-facts>div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:6px 0;font-size:11px;line-height:17px}
+.account-facts span{color:var(--muted)}
+.account-facts strong{font-weight:500;text-align:right;color:var(--ink-2)}
+.signer-popup p.account-scope{font-size:10px;line-height:16px;margin:8px 0 14px;color:var(--muted)}
+.add-account-wrap{margin-top:16px}
+#add-account{width:100%;min-height:34px;background:transparent;border:1px dashed var(--line-strong);font-size:11px;color:var(--orange-text);box-shadow:none}
+.add-help{margin-top:10px;padding:12px;border-radius:12px;background:var(--orange-soft);border:1px solid var(--orange-line)}
+.add-help h2{font-size:12px;line-height:18px}
+.add-help ol{margin:8px 0;padding-left:18px;font-size:11px;line-height:18px;color:var(--ink-2)}
+.add-help li+li{margin-top:5px}
+.add-help p{font-size:10px;line-height:16px}
+.signer-manager .account-name-editor{margin-top:16px}
+.account-name-editor label{font-size:12px}
+.name-editor-row{display:flex;align-items:center;gap:8px}
+.name-editor-row input{min-width:0;min-height:38px;padding:8px 10px;font-size:12px}
+.name-editor-row button{min-height:38px;font-size:12px;padding:0 12px}
+.account-name-editor small{font-size:10px;line-height:16px;display:block}
+.signer-manager .account-backup details,.signer-manager .account-fingerprints details{margin:0;border:0;padding:0}
+.account-backup label{margin-top:10px;font-size:11px}
+.signer-manager .account-backup p.backup-note{font-size:10px;line-height:16px;padding:8px 0 0}
+.fingerprint-row{margin-top:12px}
+.fingerprint-row small{font-size:10px}
+.signer-manager .fingerprint-row code{margin-top:4px;font-size:10px;line-height:17px;color:var(--ink-2)}
+.connections-heading{margin:20px 0 10px}
+.connections-heading h2{font-size:13px}
+.connections-heading p{margin-top:5px;font-size:10px;line-height:16px}
+.signer-manager #grants .connection-card code{font-size:11px;line-height:18px}
+.signer-manager .manager-empty{padding:12px;border:1px dashed var(--line-strong);border-radius:12px;font-size:11px;line-height:18px}
+#request-account-name{display:block;margin:2px 0 5px;font-size:14px;line-height:20px;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.signer-home .next-step{margin:12px 0 0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
+.signer-home .next-step:before{display:none}
+.signer-home .next-step p{font-size:11px;line-height:18px;color:var(--muted)}
+/* Global keyring gate: one session across all account management screens. */
+.keyring-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0;font-size:11px;color:var(--muted)}
+.keyring-bar button{min-height:28px;padding:3px 9px;font-size:10px;background:transparent;box-shadow:none}
+.keyring-gate{padding:18px!important;margin:14px 0!important;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow-card)}
+.keyring-symbol{font-size:30px;color:var(--orange);margin-bottom:8px}
+.keyring-gate h2{font-size:18px!important;line-height:24px!important;margin-bottom:8px}
+.keyring-gate p{font-size:12px;line-height:19px;margin:8px 0}
+.keyring-gate label{font-size:11px;margin-top:12px}
+.keyring-gate input{min-height:40px;font-size:13px}
+.keyring-gate button{min-height:36px;font-size:12px;margin-top:8px;width:100%}
+.keyring-gate .primary{min-height:42px}
+.keyring-strength:empty,.keyring-feedback:empty{display:none}
+.keyring-gate .keyring-strength{font-size:10px;line-height:16px;color:var(--muted)}
+.keyring-gate .keyring-feedback{font-size:11px;color:var(--orange-text)}
+#legacy-conversion label,#account-conversion label{margin-top:10px;font-size:11px}
+#legacy-conversion p,#account-conversion p{font-size:12px;line-height:19px}
+.signer-manager .signer-settings{margin-top:16px}
+.signer-settings label{margin-top:10px;font-size:11px}
+.signer-manager .keyring-gate>p,.signer-manager #account-conversion>p{display:block;color:var(--muted);font-size:12px;line-height:19px}
+.signer-manager .keyring-gate>p:before,.signer-manager #account-conversion>p:before{display:none}
+.signer-manager .keyring-gate>.keyring-feedback{color:var(--danger)}
+.keyring-gate .password-requirements{padding:10px 12px;background:var(--surface-2);border-radius:8px;color:var(--ink-2);font-size:11px;line-height:18px}
+.keyring-gate .password-actions{display:flex;gap:8px}
+.keyring-gate .password-actions button{width:auto;flex:1;font-size:11px;min-height:32px;padding:4px 8px}
+.keyring-gate .validation-error,.signer-manager .keyring-gate>.validation-error{color:var(--danger);font-size:12px;line-height:18px}
+.keyring-gate .validation-ok{color:var(--ok)}
+.keyring-gate input[aria-invalid="true"]{border-color:var(--danger);background:var(--danger-soft)}
+.keyring-gate .keyring-symbol{display:none}

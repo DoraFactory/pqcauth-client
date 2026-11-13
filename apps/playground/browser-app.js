@@ -271,7 +271,7 @@ function renderView({ connected, hasKey, pending }) {
     (stage === 'backup-recovery' && (recoveryDownloaded || !recoveryRecord));
   show('password-panel', ['create', 'resume', 'unlock', 'restore'].includes(stage) || verifyingFile);
   uiText('password-label', stage === 'create' ? 'Create a backup password' : 'Backup password');
-  uiText('password-hint', stage === 'create' ? 'Use a generated password or a long random passphrase (20 to 128 characters). Keep it separate from your backups.' :
+  uiText('password-hint', stage === 'create' ? 'Use 15–128 characters with an English letter, a number and a symbol. Keep it separate from your backups.' :
     stage === 'resume' ? 'Use your previous backup password to continue. It is not your Keplr password.' :
     verifyingFile ? 'Use the password you set earlier. You do not need to create another password.' :
     'This password encrypts your PQC backup. It is not your Keplr password.');

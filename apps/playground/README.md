@@ -5,7 +5,7 @@ Run `npm ci --ignore-scripts`, `npm run build`, and `npm start` from the reposit
 This page stores encrypted PQC signing keys, signs inside the page, and broadcasts testnet transactions. It differs from the extension experiment, which signs but does not broadcast.
 
 1. Connect a dedicated Keplr testnet software single-signer account.
-2. Choose a separate password of 20 to 128 characters that passes the local strength check and generate independent random signing/recovery ML-DSA-65 keys.
+2. Choose a separate password of 15 to 128 characters including an English letter, a number and a symbol that passes the local strength check and generate independent random signing/recovery ML-DSA-65 keys.
 3. Download both encrypted backups and re-import them for verification. Store the password separately and keep the recovery backup offline.
 4. Start registration, review the account, both public-key fingerprints, fees, and consequences, then confirm in Keplr.
 5. Wait for inclusion and H+1 activation. The page checks both on-chain keys; then test a hybrid self-transfer and classical-only rejection.

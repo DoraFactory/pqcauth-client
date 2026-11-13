@@ -46,11 +46,14 @@ The current production-facing API is not yet published. ESM implementations have
 | Keplr mnemonic/private key | Keplr | Never imported into this project |
 | Encrypted PQC signing seed | Extension local storage | Persists across restart; password required to use |
 | Encrypted recovery setup draft | Extension local storage | Retained until both backups are checked and active matching registration is independently observed in an approval window |
-| Decrypted signing/recovery key | Extension approval memory | Cleared after operation, failure or window closure; request lifetime capped at five minutes |
-| Backup password | Extension input/memory | Never persisted; cleared after completion/failure |
+| Decrypted signing/recovery key | Extension service-worker memory | Cleared after operation, failure, lock or cancellation; never returned to the approval page |
+| Unlocked root/export CryptoKeys | Extension service-worker memory | Shared account session, five-minute idle deadline; worker suspension/restart locks earlier |
+| Signer password / original backup password | Extension input and transient worker messages | Never persisted; cleared after completion/failure |
 | Backup files | User-selected download location | User-managed, separate from the password |
 | Public key metadata and site grants | Extension storage | Grants can be revoked in the manager |
 | Pending transaction metadata | Website local storage | Reconciled by hash and pinned state; never automatically rebroadcast |
+
+See [the signer-wide keyring](signer-keyring.md) for v3 local storage, v2 portable backups, explicit legacy conversion and password changes.
 
 Browser isolation reduces exposure to website code. It does not eliminate compromised-extension updates, compromised operating systems or phishing. Unpacked developer installation is not a signed production distribution channel.
 

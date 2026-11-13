@@ -2,7 +2,7 @@ import {secp256k1} from '@noble/curves/secp256k1.js';
 import {sha256} from '@noble/hashes/sha2.js';import {ripemd160} from '@noble/hashes/legacy.js';
 import {b64} from '@dorafactory/pqcauth-core/bytes';
 export const classicSeed=new Uint8Array(32).fill(7),pub=secp256k1.getPublicKey(classicSeed);
-function address(bytes){
+export function address(bytes){
   const alphabet='qpzry9x8gf2tvdw0s3jn54khce6mua7l',data=[];let acc=0,bits=0;
   for(const b of bytes){acc=(acc<<8)|b;bits+=8;while(bits>=5){bits-=5;data.push((acc>>bits)&31);}}if(bits)data.push((acc<<(5-bits))&31);
   const hrp=[...'dora'].map(c=>c.charCodeAt(0));let chk=1;
