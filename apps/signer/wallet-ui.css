@@ -1,0 +1,99 @@
+/* Wallet navigation stays inside the extension. No remote fonts or assets. */
+.signer-wallet{width:360px;height:600px;max-height:600px;--paper:#fff9ed;--muted:#777267;--ink:#282620;--ink-2:#4a463d;--line:#eae3d6;--surface-2:#f8f3e9;--orange-text:#b84c09;background:var(--paper);background-image:radial-gradient(ellipse at 15% 0%,#ffedba80,transparent 58%)}
+.signer-wallet .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.signer-wallet svg{width:22px;height:22px;flex:none}
+.signer-wallet>header.wallet-brandbar{height:62px;padding:0 20px;background:transparent;border:0}
+.wallet-brand{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:650;letter-spacing:-.3px;line-height:19px}
+.wallet-brand>svg{width:29px;height:33px;color:#d7691a}
+.wallet-brand small{display:block;font-size:8px;font-weight:500;letter-spacing:1.8px;color:#8c8067;line-height:14px}
+.signer-wallet .network-badge{font-size:10px;font-weight:500;line-height:18px;background:#fff5d8;border-color:#e9d9b7;color:#8d6a28;padding:3px 8px}
+.signer-wallet .network-badge:before{width:5px;height:5px;background:#bb8f39;animation:none}
+.signer-wallet main{padding:0 20px 18px;scrollbar-width:thin}
+.signer-wallet .keyring-bar{margin:0 0 12px;min-height:26px;font-size:10px;line-height:16px}
+.signer-wallet .keyring-bar>span:before{content:'';display:inline-block;width:5px;height:5px;background:#4c896b;border-radius:50%;margin:0 6px 1px 1px}
+.signer-wallet .keyring-bar button{border:0;padding:0 2px;color:#6c675f;min-height:26px;font-size:10px;text-decoration:underline;text-underline-offset:3px}
+.wallet-context{display:flex;align-items:center;gap:8px;margin-bottom:12px;min-height:32px}
+.signer-wallet #choose-account{min-height:32px;padding:2px 0;border:0;background:none;box-shadow:none;font-size:13px;font-weight:600;line-height:22px;text-align:left;justify-content:flex-start;max-width:100%;overflow-wrap:anywhere}
+.signer-wallet .icon-button{width:30px;min-height:30px;flex:none;border:1px solid var(--line);border-radius:9px;padding:0;background:#ffffff88;font-size:25px;line-height:24px}
+.wallet-account-card{position:relative;padding:20px;border:1px solid #373136;border-radius:20px;background:radial-gradient(ellipse at 100% 0%,#78553755,transparent 60%),linear-gradient(120deg,#2c2b32,#222128);color:#fff;box-shadow:0 10px 22px -15px #32251577;overflow:hidden}
+.wallet-account-card .account-card-top{margin-bottom:17px}
+.signer-wallet #account-network{font-size:10px;line-height:16px;padding:0;border:0;color:#e1cfac}
+.saved-tag{font-size:9px;color:#b9b4ad}
+.signer-wallet #account-name{font:600 22px/29px var(--font-copy);letter-spacing:-.5px;color:#fff;overflow-wrap:anywhere}
+.signer-wallet #copy-address{display:flex;align-items:center;gap:7px;min-height:28px;margin:3px 0 0;padding:0;border:0;background:none;box-shadow:none;color:#c5c0bb;font-size:11px;font-weight:400;line-height:20px;text-align:left}
+.signer-wallet #copy-address svg{width:12px;height:12px}
+.wallet-readiness{display:flex;align-items:center;gap:7px;margin-top:20px;padding-top:14px;border-top:1px solid #ffffff16;font-size:11px;color:#ddd9d1}
+.readiness-dot{width:6px;height:6px;border-radius:50%;background:#9cbf9e;box-shadow:0 0 0 3px #9cbf9e16}
+.wallet-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 24px}
+.signer-wallet .wallet-actions button{position:relative;display:flex;flex-direction:column;gap:8px;min-height:72px;padding:12px 4px;background:#ffffffa8;border:1px solid var(--line);border-radius:13px;font-size:11px;line-height:16px;font-weight:500;box-shadow:0 2px 2px #58431503}
+.wallet-actions svg{color:#a26d39;width:20px;height:20px}
+.action-count{position:absolute;right:10px;top:8px;font-size:9px;line-height:14px;color:#8a8274}
+.section-caption{font-size:11px;font-weight:500;color:#676054;margin-bottom:11px}
+.signing-steps{display:flex;align-items:center;gap:10px;font-size:12px;font-weight:500}
+.signing-steps>span{display:flex;align-items:center;gap:6px}.signing-steps b{display:inline-grid;place-items:center;width:21px;height:21px;border-radius:50%;background:#f0e6d1;color:#80663f;font-size:10px;font-weight:500}.signing-steps .step-arrow{color:#b3a58a}
+.signer-wallet .wallet-signing-info>p{margin:10px 0 0;font-size:11px;line-height:18px;color:var(--muted)}
+.signer-wallet p.wallet-caption{font-size:10px;line-height:17px;color:#817969;margin:13px 0 0}
+.signer-wallet .wallet-footer{flex:none;padding:0;border:0;background:#fffdf8;box-shadow:0 -1px 0 var(--line)}
+.signer-wallet nav.wallet-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-radius:0;background:transparent;padding:6px 12px 8px}
+.signer-wallet .wallet-tabs button{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:51px;padding:7px 0 5px;background:none;color:#8c8578;border-radius:10px;font-size:10px;line-height:15px;font-weight:500;border:0;box-shadow:none}
+.signer-wallet .wallet-tabs button[aria-current=page]{color:#b75d17;background:#fff2d9}
+.signer-wallet .wallet-tabs svg{width:20px;height:20px}
+.signer-wallet #status{margin:8px 14px;font-size:11px;line-height:17px;padding:8px 10px;max-height:70px;overflow-y:auto}
+.wallet-screen{animation:wallet-enter .15s ease-out}.screen-heading{display:flex;align-items:center;justify-content:space-between;margin:3px 0 18px}.signer-wallet .screen-heading h1{font-size:22px;line-height:29px;letter-spacing:-.5px;font-weight:600;outline:none}.count-badge{font-size:11px;padding:2px 8px;border-radius:12px;background:#eee5d3;color:#796c53}
+.signer-wallet .account-picker{padding:0;margin:0;border:0;border-radius:0;background:none;box-shadow:none}
+.signer-wallet .account-picker input{min-height:42px;margin:0 0 12px;border-radius:11px;padding:10px 12px;font-size:12px;background:#ffffffa8}
+.signer-wallet #account-list{max-height:280px;gap:6px}
+.signer-wallet .account-option{padding:14px;min-height:70px;background:#ffffff9e;border:1px solid var(--line);border-radius:13px}
+.signer-wallet .account-option strong{font-size:13px;line-height:20px}.signer-wallet .account-option small{font-size:10px;line-height:18px;margin-top:3px}.signer-wallet .account-option[aria-pressed=true]{border-color:#dba871;background:#fff2d9;color:#81501e}
+.signer-wallet #add-account{margin-top:12px;width:100%;min-height:43px;border:1px solid #e0caab;background:#fff7e6;border-radius:12px;font-size:12px;font-weight:500;box-shadow:none}
+.signer-wallet #add-account svg{width:17px;height:17px}
+.signer-wallet .wallet-panel{margin:0 0 12px;padding:16px;background:#fffefba8;border:1px solid var(--line);border-radius:14px;box-shadow:0 2px 4px #54421e03}
+.signer-wallet .wallet-panel p{font-size:11px;line-height:19px;margin:10px 0;color:var(--muted)}
+.signer-wallet .wallet-panel label{font-size:11px;line-height:17px;font-weight:500;margin:10px 0 6px}.signer-wallet .wallet-panel>label:first-child{margin-top:0}
+.signer-wallet .wallet-panel input{min-height:40px;padding:8px 10px;font-size:12px;border-radius:9px}
+.signer-wallet .wallet-panel small{font-size:10px;line-height:17px;margin-top:7px;display:block}
+.signer-wallet .wallet-panel button{font-size:11px;min-height:36px;padding:7px 12px;border-radius:9px}
+.signer-wallet .wallet-panel details{margin:0;border:0;padding:0}.signer-wallet .wallet-panel summary{font-size:12px;line-height:20px;font-weight:500;color:var(--ink)}
+.signer-wallet .name-editor-row{display:flex;gap:8px;align-items:center}.signer-wallet .name-editor-row input{flex:1;min-width:0}.signer-wallet .name-editor-row button{flex:none;min-height:40px}
+.signer-wallet #account-address{font-size:11px;line-height:20px;color:var(--ink-2);user-select:all;margin-top:7px;display:block}
+.signer-wallet .context-label{font-size:12px;font-weight:500;margin:-8px 0 14px;color:#947046;overflow-wrap:anywhere}
+.signer-wallet #backup-actions{display:grid;gap:8px}.signer-wallet #backup-actions button{width:100%}.signer-wallet #account-conversion button{width:100%;margin-top:12px}
+.signer-wallet #grants{display:grid;gap:8px;margin-top:16px}
+.signer-wallet .connection-card{display:flex;align-items:center;gap:10px;padding:14px;background:#fffefb;border:1px solid var(--line);border-radius:13px}
+.signer-wallet .connection-card code{font-size:11px;line-height:18px;flex:1;min-width:0}.signer-wallet .connection-card button{font-size:10px;padding:5px 9px;min-height:32px;border-radius:8px;background:transparent}
+.signer-wallet .settings-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px;line-height:18px}.signer-wallet .settings-row label{margin:0}.signer-wallet .settings-row strong{font-size:11px;font-weight:400;color:var(--muted)}
+.signer-wallet .signer-settings button{width:100%;margin-top:8px}.wallet-about{display:flex;justify-content:space-between;padding:8px 3px;font-size:10px;color:#9d9381}
+.wallet-orbit{display:grid;place-items:center;width:90px;height:90px;border-radius:28px;background:radial-gradient(circle at 30% 20%,#fffdf6,#f8dfaa);border:1px solid #f0d6a4;box-shadow:inset 0 1px 0 #fff,0 14px 30px -16px #c29752;transform:rotate(-6deg);margin:22px auto 30px}
+.wallet-orbit svg{width:42px;height:42px;color:#a46f23;transform:rotate(6deg)}.wallet-orbit.small{width:64px;height:64px;margin:10px auto 22px;border-radius:20px}.wallet-orbit.small svg{width:30px;height:30px}
+.signer-wallet .wallet-empty{text-align:center;padding-top:20px}.signer-wallet .wallet-empty h1{font-size:22px;line-height:29px;font-weight:600}.signer-wallet .wallet-empty p{font-size:12px;line-height:21px;margin:12px 10px 24px}.signer-wallet .wallet-empty button{width:100%;font-size:13px;min-height:44px}.signer-wallet .wallet-empty small{font-size:10px;line-height:18px;display:block;margin-top:12px}
+.signer-wallet .wallet-connect{text-align:center}.signer-wallet .wallet-connect h2{font-size:19px;line-height:26px;letter-spacing:-.4px}.signer-wallet .wallet-connect>p{font-size:12px;line-height:20px;margin-top:8px}
+.connect-steps{margin:22px 0;padding:0;list-style:none;display:grid;gap:15px;text-align:left}.connect-steps li{display:flex;align-items:flex-start;gap:12px;font-size:12px;line-height:20px;color:var(--ink-2)}.connect-steps b{display:grid;place-items:center;width:23px;height:23px;flex:none;border-radius:50%;background:#ede2ca;color:#816337;font-size:11px;font-weight:500}
+.signer-wallet #open-explorer{width:100%;margin-top:18px;min-height:44px;font-size:13px}
+/* Locked and first-use views use the entire popup, not another card inside it. */
+.signer-wallet .keyring-gate{border:0;padding:18px 0!important;margin:0!important;border-radius:0;background:transparent;box-shadow:none}
+.signer-wallet .keyring-symbol{position:relative;width:58px;height:58px;border:1px solid #e8d3a9;border-radius:19px;background:linear-gradient(135deg,#fffdf6,#f4dfb5);box-shadow:0 8px 20px -14px #a77a37;margin:14px auto 24px}
+.signer-wallet .keyring-symbol:before{content:'';position:absolute;left:19px;top:12px;width:16px;height:17px;border:2px solid #a37839;border-radius:9px 9px 0 0}.signer-wallet .keyring-symbol:after{content:'';position:absolute;left:15px;top:25px;width:26px;height:21px;border:1.5px solid #a37839;border-radius:6px;background:#f8e8c8}
+.signer-wallet .keyring-gate h2{text-align:center;font-size:23px!important;line-height:30px!important;font-weight:600;letter-spacing:-.6px;margin:0 0 10px}
+.signer-wallet .keyring-gate>p:first-of-type{text-align:center;max-width:275px;margin:0 auto 24px;font-size:12px;line-height:20px;color:var(--muted)}
+.signer-wallet .keyring-gate label{font-size:12px;font-weight:500;margin:13px 0 7px}
+.signer-wallet .keyring-gate input{min-height:44px;padding:10px 12px;border-radius:11px;background:#fffefa;font-size:14px}
+.signer-wallet .keyring-gate .password-requirements{font-size:10px;line-height:16px;color:var(--muted);margin:7px 0}
+.signer-wallet .password-actions{display:flex;gap:10px;justify-content:space-between}.signer-wallet .password-actions button{width:auto;min-height:26px;padding:0;border:0;border-radius:0;background:none;box-shadow:none;font-size:10px;font-weight:500;margin:3px 0;color:#9a661e}
+.signer-wallet .keyring-gate .primary{width:100%;min-height:44px;margin-top:20px;font-size:13px;box-shadow:0 7px 18px -12px #c67127}
+.signer-wallet .keyring-gate .keyring-strength{margin:5px 0;font-size:10px;line-height:16px}.signer-wallet .validation-error{color:#b0402b!important}
+.signer-wallet button:hover:not(:disabled){border-color:#d4b68b}.signer-wallet .wallet-tabs button:hover{background:#f8f1e2}
+@keyframes wallet-enter{from{opacity:.65;transform:translateY(3px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.wallet-screen{animation:none}}
+.signer-wallet #keyring-host[data-keyring-state=setup] .keyring-gate{padding-top:0!important}
+.signer-wallet #keyring-host[data-keyring-state=setup] .keyring-symbol{margin:4px auto 16px;width:48px;height:48px;border-radius:16px}
+.signer-wallet #keyring-host[data-keyring-state=setup] .keyring-symbol:before{left:15px;top:9px;width:15px;height:15px}
+.signer-wallet #keyring-host[data-keyring-state=setup] .keyring-symbol:after{left:11px;top:21px;width:25px;height:19px}
+.signer-wallet #keyring-host[data-keyring-state=setup] .keyring-gate>p:first-of-type{margin-bottom:15px}
+.signer-wallet #keyring-host[data-keyring-state=setup] .keyring-gate .primary{margin-top:14px}
+.signer-wallet .keyring-symbol{display:block}
+.signer-wallet #keyring-host[data-keyring-state=locked] .keyring-bar>span:before{background:#b1a691}
+.signer-wallet .wallet-account-card{padding:18px 20px}
+.signer-wallet .wallet-readiness{margin-top:16px;padding-top:12px}
+.signer-wallet .wallet-actions{margin-bottom:18px}
+.signer-wallet .wallet-context{margin-bottom:8px}
+.signer-wallet #keyring-host[data-keyring-state=unlocked] .keyring-bar{margin-bottom:10px}

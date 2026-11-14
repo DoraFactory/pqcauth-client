@@ -71,7 +71,7 @@ test('real engine prepares and verifies ML-DSA signatures with managed keys, and
 test('missing root never initializes over managed accounts; authenticated root tampering cannot unlock',async()=>{
   const {keyring,storage}=await fixture();await keyring.createAccount(wallet.owner);const header=storage.saved[KEYRING_KEY];
   storage.saved[KEYRING_KEY]={...header,exportSalt:b64(new Uint8Array(16))};await assert.rejects(new Keyring(storage).unlock(password));
-  delete storage.saved[KEYRING_KEY];await assert.rejects(new Keyring(storage).create(nextPassword,nextPassword),/keyring is missing/);assert.ok(storage.saved[vaultKey(wallet.owner)].records.signing.ct);
+  delete storage.saved[KEYRING_KEY];const missing=await keyring.status();assert.equal(missing.recoveryRequired,true);assert.equal(missing.unlocked,false);await assert.rejects(new Keyring(storage).create(nextPassword,nextPassword),/keyring is missing/);assert.ok(storage.saved[vaultKey(wallet.owner)].records.signing.ct);
 });
 test('legacy conversion handles distinct role passwords and does not commit a damaged staging write',async()=>{
   const {keyring,storage}=await fixture(),legacy=await generateVault(wallet.owner,password),other=await generateVault(wallet.owner,nextPassword);
@@ -87,4 +87,18 @@ test('signer setup and password rotation accept the new 15-character rule withou
   await keyring.changePassword(first,second,second);keyring.lock();await keyring.unlock(second);
   const after=await keyring.account(wallet.owner);assert.deepEqual(after,before);
   const pair=await keyring.keys(after.records.signing,null,wallet.owner,'signing');assert.equal(b64(pair.publicKey),before.signingPublicKey);erase(pair);
+});
+
+
+test('first signer password setup preserves pre-existing legacy account bytes',async()=>{
+  const legacy=await generateVault(wallet.owner,nextPassword),storage=memoryStorage({[vaultKey(wallet.owner)]:legacy}),keyring=new Keyring(storage);
+  const before=JSON.stringify(storage.saved[vaultKey(wallet.owner)]);
+  const status=await keyring.status();assert.equal(status.exists,false);assert.equal(status.hasSavedKeys,true);assert.equal(status.recoveryRequired,false);
+  await keyring.create(password,password);assert.equal(JSON.stringify(storage.saved[vaultKey(wallet.owner)]),before);
+  await assert.rejects(keyring.createAccount(wallet.owner),/overwrite refused/);
+  const converted=await keyring.migrate(wallet.owner,nextPassword);
+  for(const role of ['signing','recovery']){
+    const original=await openSeed(legacy.records[role],nextPassword,binding(wallet.owner,role)),updated=await keyring.seed(converted.records[role],wallet.owner,role);
+    try{assert.deepEqual(updated,original);}finally{original.fill(0);updated.fill(0);}
+  }
 });

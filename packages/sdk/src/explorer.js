@@ -65,12 +65,14 @@ export class ExplorerCoordinator {
     const guard=this.capture(owner);this.progress('connect');const identity=await this.identity(owner,guard);
     await this.signer.request('ping');guard();const account=await this.signer.connect(identity);guard();return account;
   }
-  async withAccount(owner,work){
+  async withAccount(owner,work,assertActive=()=>{}){
     if(!this.locks)throw Error('Use a browser with account-lock support');
-    const guard=this.capture(owner);
+    const accountGuard=this.capture(owner);
+    const guard=()=>{accountGuard();assertActive();};
+    guard();
     return this.locks.request('pqcauth:'+N.chainId+':'+owner,{ifAvailable:true},async lock=>{
       if(!lock)throw Error('Another tab is preparing a transaction for this account');guard();
-      if(this.pending(owner))throw Error('A transaction is pending. Check its result in PQCAuth before sending again.');
+      if(this.pending(owner)){const e=Error('A transaction is pending. Check its result before sending again.');e.txhash=this.pending(owner).txhash;throw e;}
       return work(guard);
     });
   }
@@ -78,7 +80,8 @@ export class ExplorerCoordinator {
     if(!['register','enable','disable'].includes(kind))throw Error('Unsupported management operation');
     return this.withAccount(owner,async guard=>this.hybrid({...await this.identity(owner,guard),kind},guard));
   }
-  async execute({transaction:input,wallet},classic){
+  async execute({transaction:input,wallet,assertActive=()=>{},onBroadcast=()=>{}},classic){
+    assertActive();
     if(input.chainId!==N.chainId)return classic();
     // Freeze the request before any await; the widget can continue rendering independently.
     const transaction=structuredClone(input),owner=transaction.signerAddress;
@@ -88,7 +91,7 @@ export class ExplorerCoordinator {
         if(wallet!=='Keplr')throw Error('Protected accounts currently require Keplr and PQC Signer');
         // Validate support before asking the user to connect the plugin.
         const key=await this.identity(owner,guard),intent=transferIntent(transaction,key);
-        const r=await this.hybrid(intent,guard);
+        const r=await this.hybrid(intent,guard,onBroadcast);
         return {tx_response:{...r,code:r.code??0}};
       }
       let attempted=false;
@@ -98,17 +101,19 @@ export class ExplorerCoordinator {
         if(routeTransaction(transaction,latest)!=='classic'||String(latest.info.sequence??'0')!==String(transaction.signerData.sequence)||String(latest.info.account_number)!==String(transaction.signerData.accountNumber))throw Error('Account state changed. Prepare the transaction again.');
         if(stage==='broadcast'){
           if(attempted)throw Error('Repeated broadcast refused');
+          onBroadcast(details.hash);guard();
           this.persist(owner,{owner,chainId:N.chainId,networkId:N.networkId,kind:'classic',txhash:details.hash,state:'pending'});attempted=true;guard();
         }
       };
       try{
         const response=await classic(checkpoint);guard();
-        const r=txResult({...response.tx_response,code:Number(response.tx_response.code)});
+        const r=txResult(response.tx_response);
         if(r.txhash.toUpperCase()!==this.pending(owner)?.txhash?.toUpperCase())throw Error('Broadcast hash mismatch');
         if(r.state==='rejected')this.persist(owner,null);
         this.receipt(r);this.progress(r.state);return response;
       }catch(e){
-        if(e.txResponse&&attempted){const r=txResult({...e.txResponse,code:Number(e.txResponse.code)});if(r.state==='rejected'&&r.txhash.toUpperCase()===this.pending(owner)?.txhash?.toUpperCase()){this.persist(owner,null);this.receipt(r);}}
+        if(e.code==='BROADCAST_NOT_ATTEMPTED') { if(attempted)this.persist(owner,null); throw e; }
+        if(e.txResponse&&attempted){const r=txResult(e.txResponse);if(r.state==='rejected'&&r.txhash.toUpperCase()===this.pending(owner)?.txhash?.toUpperCase()){this.persist(owner,null);this.receipt(r);}}
         if(attempted&&this.pending(owner)){
           const pending=this.pending(owner);this.receipt(pending);this.progress('pending');
           // The widget receives a hash for polling, not a claim of inclusion.
@@ -116,9 +121,9 @@ export class ExplorerCoordinator {
         }
         throw e;
       }
-    });
+    },assertActive);
   }
-  async hybrid(intent,guard){
+  async hybrid(intent,guard,onBroadcast=()=>{}){
     this.progress('pqc');
     const capabilities=await this.signer.request('ping');guard();
     // Earlier builds report only protocol version 1 and reject delegation fields.
@@ -146,6 +151,7 @@ export class ExplorerCoordinator {
     const raw=p.txRaw(built.body,built.auth,sig),hash=(await sha256(raw)).toUpperCase();guard();
     this.progress('submitting');
     const meta={owner:intent.owner,chainId:N.chainId,networkId:N.networkId,kind:intent.kind,accountNumber:d.accountNumber,sequence:d.sequence,timeoutHeight:d.timeoutHeight};
+    onBroadcast(hash);guard();
     const r=await submitOnce({hash,raw,meta,guard,persist:value=>this.persist(intent.owner,value),broadcast:async bytes=>(await this.chain.query('/cosmos/tx/v1beta1/txs',{tx_bytes:b64(bytes),mode:'BROADCAST_MODE_SYNC'})).tx_response,query:async h=>(await this.chain.query('/cosmos/tx/v1beta1/txs/'+h)).tx_response});
     this.receipt(r);this.progress(r.state);return r;
   }

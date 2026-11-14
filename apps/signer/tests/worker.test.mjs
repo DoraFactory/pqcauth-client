@@ -85,7 +85,7 @@ test('keyring control rejects webpages, wrong extension and closed documents',as
   for(const sender of [from,{...ui(win),id:'other'},{...ui(win),url:'chrome-extension://extension/unknown.html'},{...ui(win),url:'chrome-extension://extension/popup.html'}]){
     const reply=await new Promise(r=>listeners.internal({op:'keyring',action:'status'},sender,r));assert.equal(reply.ok,false);
   }
-  const status=await internal('keyring',win,{action:'status'});assert.deepEqual(Object.keys(status.result).sort(),['epoch','exists','expires','unlocked']);
+  const status=await internal('keyring',win,{action:'status'});assert.deepEqual(Object.keys(status.result).sort(),['epoch','exists','expires','hasSavedKeys','recoveryRequired','unlocked']);
   const denied=await internal('keyring',win,{action:'export',args:{owner:'another-owner',role:'signing'}});
   assert.equal(denied.result?.owner,wallet.owner,'request-bound owner overrides supplied account');
   await internal('reject',win);await q.done;

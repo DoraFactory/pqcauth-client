@@ -29,7 +29,7 @@ export class ExplorerCoordinator {
   refresh(owner: string): Promise<unknown>;
   pending(owner: string): unknown;
   manage(kind: 'register' | 'enable' | 'disable', owner: string): Promise<unknown>;
-  execute<T>(context: {transaction: ExplorerTransaction; wallet: string}, classic: (checkpoint?: (stage: string, details?: {hash: string}) => Promise<void>) => Promise<T>): Promise<T | {tx_response: unknown}>;
+  execute<T>(context: {transaction: ExplorerTransaction; wallet: string; assertActive?: () => void; onBroadcast?: (hash: string) => void}, classic: (checkpoint?: (stage: string, details?: {hash: string}) => Promise<void>) => Promise<T>): Promise<T | {tx_response: unknown}>;
 }
 export const SIGNER_NETWORK: Readonly<{chainId: string; networkId: string; rpc: string; rest: string; commit: string; gasPrice: string; origin: string}>;
 export const SIGNER_ORIGINS: readonly string[];

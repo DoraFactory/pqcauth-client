@@ -6,6 +6,7 @@ export class SignerChain {
     const r=await this.fetcher(this.base+path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:height?{'X-Cosmos-Block-Height':height}:{},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(20000),cache:'no-store',redirect:'error'});
     let d;try{d=await r.json();}catch{throw Error(`Testnet returned an unreadable response (${r.status})`);}
     if(optional&&r.status===500&&d.code===2&&d.message==='codespace pqcauth code 5: PQC account policy not found')return null;
+    if(!r.ok&&r.status===404&&d.code===5&&path.startsWith('/cosmos/auth/v1beta1/account_info/'))throw Error('This account has no on-chain record yet. Receive test DORA, then retry.');
     if(!r.ok)throw Error(`Testnet query failed (${r.status})`);
     if(height&&r.headers.get('x-cosmos-block-height')!==height)throw Error('Node did not return the requested state height');return d;
   }

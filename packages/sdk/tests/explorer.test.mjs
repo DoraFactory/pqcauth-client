@@ -86,6 +86,11 @@ test('real signer result and Keplr signature roundtrip; changed Keplr bytes cann
   for(const {message} of messageVectors){const t=tx();t.messages=[message];assert.equal((await c.execute({transaction:t,wallet:'Keplr'},()=>assert.fail('fallback'))).tx_response.state,'confirmed');}
   const expectedBroadcasts=2+messageVectors.length;assert.equal(broadcasts,expectedBroadcasts);
   changed=true;await assert.rejects(c.execute({transaction:tx(),wallet:'Keplr'},()=>assert.fail('fallback')),/Keplr changed/);assert.equal(broadcasts,expectedBroadcasts);
+  changed=false;let active=true;const originalKeplr=c.keplr();
+  c.keplr=()=>({...originalKeplr,signDirect:async(...args)=>{const signed=await originalKeplr.signDirect(...args);active=false;return signed;}});
+  await assert.rejects(c.execute({transaction:tx(),wallet:'Keplr',assertActive(){if(!active)throw Error('Dialog closed during Keplr');}},()=>assert.fail('fallback')),/Dialog closed/);
+  assert.equal(broadcasts,expectedBroadcasts);assert.equal(c.pending(owner),null);
+
 });
 
 const validator='doravaloper16yazemxnx6kk9gcv9wpujk6e27v78ttsjraq0z';
@@ -128,4 +133,52 @@ test('every supported Explorer message keeps ordinary accounts on their original
    await c.execute({transaction:t,wallet:'Keplr'},async guard=>{classic++;await guard('sign');await guard('broadcast',{hash});return {tx_response:{code:0,txhash:hash}};});
    assert.equal(classic,1);assert.equal(calls.includes('plugin'),false);
  }
+});
+
+const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
+test('UI cancellation during classification and classic preparation cannot sign or broadcast',async()=>{
+ for(const stage of ['classification','prepare','sign']){
+  const {c,chain}=setup(),gate=deferred();let active=true,signs=0,broadcasts=0;
+  if(stage==='classification'){const snapshot=chain.snapshot;chain.snapshot=async(...args)=>{await gate.promise;return snapshot(...args);};}
+  const operation=c.execute({transaction:tx(),wallet:'Keplr',assertActive(){if(!active)throw Error('UI cancelled');}},async checkpoint=>{
+   if(stage==='prepare')await gate.promise;
+   await checkpoint('sign');signs++;
+   if(stage==='sign')await gate.promise;
+   await checkpoint('broadcast',{hash:'A'.repeat(64)});broadcasts++;
+  });
+  await new Promise(r=>setImmediate(r));active=false;gate.resolve();
+  await assert.rejects(operation,/UI cancelled/);assert.equal(signs,stage==='sign'?1:0);assert.equal(broadcasts,0);assert.equal(c.pending(owner),null);
+ }
+});
+test('closing while PQC approval is pending stops before Keplr',async()=>{
+ const {c}=setup(true),gate=deferred();let active=true,requested=false;
+ c.identity=async()=>wallet;c.signer={request:async()=>({version:1,actions:['send']}),getAccount:async()=>({}),sign:async()=>{requested=true;await gate.promise;return {};}};
+ c.keplr=()=>assert.fail('Keplr must not be requested');
+ const operation=c.execute({transaction:tx(),wallet:'Keplr',assertActive(){if(!active)throw Error('UI cancelled');}},()=>assert.fail('fallback'));
+ await new Promise(r=>setImmediate(r));assert.equal(requested,true);active=false;gate.resolve();
+ await assert.rejects(operation,/UI cancelled/);assert.equal(c.pending(owner),null);
+});
+test('local hash is announced before submission; cancelled broadcast retains the pending record across instances',async()=>{
+ const {c}=setup(),hash='A'.repeat(64);let active=true,announced;
+ const context={transaction:tx(),wallet:'Keplr',assertActive(){if(!active)throw Error('UI cancelled');},onBroadcast:h=>announced=h};
+ const result=await c.execute(context,async checkpoint=>{
+  await checkpoint('sign');await checkpoint('broadcast',{hash});assert.equal(announced,hash);assert.equal(c.pending(owner).txhash,hash);
+  active=false;throw Error('transport timeout');
+ });
+ assert.equal(result.broadcastUnknown,true);assert.equal(c.pending(owner).txhash,hash);
+ const resumed=new ExplorerCoordinator({storage:c.storage,locks:c.locks,capture:()=>()=>{}});
+ await assert.rejects(resumed.execute({transaction:tx()},()=>assert.fail('second transaction')),e=>e.txhash===hash);
+});
+test('malformed or wrong-hash classic replies never clear the locally identified pending transaction',async()=>{
+ for(const response of [{txhash:'B'.repeat(64),code:0},{txhash:'A'.repeat(64),code:null},{txhash:'A'.repeat(64),code:false}]){
+  const {c}=setup();const result=await c.execute({transaction:tx()},async checkpoint=>{await checkpoint('broadcast',{hash:'A'.repeat(64)});return {tx_response:response};});
+  assert.equal(result.broadcastUnknown,true);assert.equal(c.pending(owner).txhash,'A'.repeat(64));
+ }
+});
+
+test('adapter cancellation after reserving a hash but before broadcast releases the reservation',async()=>{
+ const {c}=setup();await assert.rejects(c.execute({transaction:tx()},async checkpoint=>{
+  await checkpoint('broadcast',{hash:'A'.repeat(64)});
+  const e=Error('Dialog closed before network submission');e.code='BROADCAST_NOT_ATTEMPTED';throw e;
+ }),/Dialog closed/);assert.equal(c.pending(owner),null);
 });

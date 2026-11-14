@@ -42,3 +42,12 @@ test('default browser fetch keeps its Window receiver for REST and RPC',async()=
   try{const chain=new SignerChain();assert.deepEqual(await chain.query('/fixture'),{ok:true});assert.equal((await chain.status()).height,'100');}
   finally{globalThis.fetch=original;}
 });
+
+
+test('unfunded account explains funding while arbitrary endpoint failures remain errors',async()=>{
+  const missing=new SignerChain(async()=>new Response(JSON.stringify({code:5,message:'account not found'}),{status:404}));
+  await assert.rejects(missing.query('/cosmos/auth/v1beta1/account_info/'+wallet.owner),/Receive test DORA/);
+  await assert.rejects(missing.policy(wallet.owner),/query failed/);
+  const server=new SignerChain(async()=>new Response(JSON.stringify({code:5}),{status:502}));
+  await assert.rejects(server.query('/cosmos/auth/v1beta1/account_info/'+wallet.owner),/502/);
+});

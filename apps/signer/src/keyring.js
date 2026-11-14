@@ -47,7 +47,14 @@ export class Keyring {
   check(){if(this.session&&this.now()>=this.session.expires)this.lock();if(!this.session)throw Error('Signer is locked. Unlock it to continue.');return this.session;}
   capture(){const s=this.check(),epoch=this.epoch;return ()=>{if(this.check()!==s||this.epoch!==epoch)throw Error('Signer was locked. Start again.');};}
   touch(){this.check().expires=this.now()+IDLE_MS;}
-  async status(){if(this.session&&this.now()>=this.session.expires)this.lock();const h=(await this.storage.get(KEYRING_KEY))[KEYRING_KEY];return {exists:!!h,unlocked:!!this.session,epoch:this.epoch,expires:this.session?.expires||0};}
+  async status(){
+    if(this.session&&this.now()>=this.session.expires)this.lock();
+    const h=(await this.storage.get(KEYRING_KEY))[KEYRING_KEY];
+    const saved=h?[]:Object.entries(await this.storage.get(null)).filter(([k,v])=>k.startsWith('vault:')&&v?.records?.signing).map(([,v])=>v);
+    const recoveryRequired=!h&&saved.some(v=>v.records.signing.v===3);
+    if(recoveryRequired&&this.session)this.lock();
+    return {exists:!!h,unlocked:!!this.session,epoch:this.epoch,expires:this.session?.expires||0,hasSavedKeys:saved.length>0,recoveryRequired};
+  }
   async activate(raw,header,exportKey,epoch){
     const key=await crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['encrypt','decrypt']);
     if(this.epoch!==epoch)throw Error('Signer was locked. Start again.');

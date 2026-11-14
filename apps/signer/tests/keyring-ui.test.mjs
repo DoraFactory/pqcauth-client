@@ -1,13 +1,13 @@
 import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import {readFileSync} from 'node:fs';
 import {assessPassword,generateStrongPassword} from '@dorafactory/pqcauth-core/password';
 const source=readFileSync(new URL('../src/keyring-ui.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace('export function','function');
-function fixture(exists=false){
-  const nodes=[],events={},calls=[],changes=[];let status={exists,unlocked:false,epoch:0},poll;
+function fixture(exists=false,extra={},options={}){
+  const nodes=[],events={},calls=[],changes=[];let status={exists,unlocked:false,epoch:0,...extra},poll;
   const node=tag=>{const n={tag,children:[],value:'',textContent:'',append(...x){this.children.push(...x);},attributes:{},setAttribute(k,v){this.attributes[k]=v;},focus(){this.focused=true;},click(){return this.onclick?.();}};nodes.push(n);return n;};
   const ctx=vm.createContext({assessPassword,generateStrongPassword,translate:s=>s,document:{documentElement:{lang:'en'},createElement:node},window:{addEventListener:(e,cb)=>events[e]=cb},setInterval:fn=>{poll=fn;return 1;},clearInterval(){},
-    keyringCall:async(action,args={})=>{calls.push({action,args});if(action==='status')return {...status};if(action==='unlock'&&args.password==='wrong')throw Error('Wrong signer password');if(action==='lock')status={...status,unlocked:false,epoch:status.epoch+1};else status={exists:true,unlocked:true,epoch:status.epoch};return {...status};},
-  });const host=node('main');ctx.host=host;ctx.changed=s=>changes.push(s);vm.runInContext(source+'\nvar gate=mountKeyring(host,changed);',ctx);
-  return {nodes,calls,changes,events,host,get:id=>nodes.find(n=>n.id===id),button:text=>nodes.find(n=>n.tag==='button'&&n.textContent===text),flush:()=>new Promise(r=>setTimeout(r,0)),expire:async()=>{status={...status,unlocked:false,epoch:status.epoch+1};await poll();},panel:()=>host.children[1]};
+    keyringCall:async(action,args={})=>{calls.push({action,args});if(action==='status'){if(status.fail)throw Error('Storage unavailable');return {...status};}if(action==='unlock'&&args.password==='wrong')throw Error('Wrong signer password');if(action==='lock')status={...status,unlocked:false,epoch:status.epoch+1};else status={exists:true,unlocked:true,epoch:status.epoch};return {...status};},
+  });const host=node('main');ctx.host=host;ctx.options=options;ctx.changed=s=>changes.push(s);vm.runInContext(source+'\nvar gate=mountKeyring(host,changed,options);',ctx);
+  return {gate:ctx.gate,nodes,calls,changes,events,host,get:id=>nodes.find(n=>n.id===id),button:text=>nodes.find(n=>n.tag==='button'&&n.textContent===text),flush:()=>new Promise(r=>setTimeout(r,0)),expire:async()=>{status={...status,unlocked:false,epoch:status.epoch+1};await poll();},panel:()=>host.children[1]};
 }
 test('signer setup requires strong matching password; generated value clears after setup',async()=>{
   const f=fixture();await f.flush();const p=f.get('signer-password'),c=f.get('signer-password-confirm');p.value=c.value='Password1234567890!!!!';p.oninput();assert.equal(f.button('Create password').disabled,false);await f.button('Create password').onclick();assert.equal(f.calls.some(x=>x.action==='setup'),false);assert.equal(p.attributes['aria-invalid'],'true');
@@ -38,4 +38,28 @@ test('exactly 15 mixed characters can complete signer setup through the form',as
   const f=fixture();await f.flush();const p=f.get('signer-password'),c=f.get('signer-password-confirm');
   p.value=c.value='q7!Rm2@Vx9#Lp4z';p.oninput();c.oninput();assert.equal(p.attributes['aria-invalid'],'false');
   await f.button('Create password').onclick();assert.equal(f.calls.filter(x=>x.action==='setup').length,1);assert.equal(f.panel().hidden,true);
+});
+
+
+test('saved legacy keys explain password setup without offering replacement keys',async()=>{
+  const f=fixture(false,{hasSavedKeys:true});await f.flush();
+  assert.ok(f.nodes.some(n=>n.textContent==='Keep your existing PQC keys'));
+  assert.ok(f.nodes.some(n=>n.textContent.includes('The keys and registered account stay the same.')));
+  assert.equal(f.button('Create password'),undefined);
+  assert.equal(f.button('Set unlock password').hidden,false);
+});
+test('unknown account, storage failure and missing keyring never expose password setup',async()=>{
+  for(const [extra,options] of [[{},{accountState:'loading'}],[{fail:true},{}],[{hasSavedKeys:true,recoveryRequired:true},{}]]){
+    const f=fixture(false,extra,options);await f.flush();assert.equal(f.get('signer-password').hidden,true);
+    const submit=f.nodes.find(n=>n.className==='primary');assert.equal(submit.hidden,true);await submit.onclick();
+    assert.equal(f.calls.some(c=>c.action==='setup'),false);
+  }
+});
+test('registered account requires its original backup; saved managed account only unlocks',async()=>{
+  const f=fixture(false,{}, {accountState:'loading'});await f.flush();f.gate.setAccountState('registered');
+  assert.ok(f.nodes.some(n=>n.textContent==='Restore your registered key'));
+  assert.ok(f.nodes.some(n=>n.textContent.includes('No new PQC key will be created.')));
+  const managed=fixture(true,{}, {accountState:'saved'});await managed.flush();
+  assert.equal(managed.button('Unlock signer').hidden,false);assert.equal(managed.get('signer-password-confirm').hidden,true);
+  assert.equal(managed.button('Set unlock password'),undefined);
 });

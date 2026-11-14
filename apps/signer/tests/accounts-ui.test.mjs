@@ -10,7 +10,7 @@ const a='dora1synthetic-account-a',b='dora1synthetic-account-b';
 const record=owner=>({owner,records:{signing:{v:3,ct:'fixture-'+owner}}});
 function fixture(manager=true, supplied={}) {
   const saved={[vaultKey(a)]:record(a),[vaultKey(b)]:record(b),[model.nameKey(a)]:'Personal',[model.nameKey(b)]:'Staking',['grant:http://127.0.0.1:5173:'+a]:'A',['grant:http://127.0.0.1:5173:'+b]:'B',...supplied};
-  const nodes=new Map(),events={},changes=[],downloads=[],writes=[];let languageChange, pendingExport;
+  const nodes=new Map(),events={},changes=[],downloads=[],writes=[];let languageChange, pendingExport, gateCallback; let gateState={unlocked:true};
   function element(tag='div') {return {parentElement:{},tagName:tag,children:[],attributes:{},value:'',textContent:'',hidden:false,disabled:false,open:false,append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;},setAttribute(k,v){this.attributes[k]=v;},focus(){},click(){if(this.tagName==='a')downloads.push(this.download);return this.onclick?.();}};}
   const html=readFileSync(new URL(manager?'../manager.html':'../popup.html',import.meta.url),'utf8');
   for(const [,id] of html.matchAll(/id="([^"]+)"/g))nodes.set(id,element());
@@ -19,7 +19,7 @@ function fixture(manager=true, supplied={}) {
   const set=async values=>{Object.assign(saved,structuredClone(values));writes.push(structuredClone(values));for(const cb of changes)cb(Object.fromEntries(Object.keys(values).map(k=>[k,{}])),'local');};
   const ctx=vm.createContext({...model,N,console,Blob,URL:{createObjectURL:()=> 'blob:fixture',revokeObjectURL(){}},setTimeout(){},
     sha256:async()=> 'fingerprint',unb64:s=>s,
-    mountKeyring:(_host,cb)=>{Promise.resolve().then(()=>cb({unlocked:true}));return {state:()=>({unlocked:true}),refresh:async()=>{},render(){}};},
+    mountKeyring:(_host,cb)=>{gateCallback=cb;Promise.resolve().then(()=>cb(gateState));return {state:()=>gateState,refresh:async()=>{},render(){}};},
     keyringCall:async()=>{await new Promise(r=>{pendingExport=r;});return {ct:'verified encrypted fixture'};},generateStrongPassword:()=> 'synthetic',
     document:{documentElement:{lang:'en'},getElementById:node,createElement:element},navigator:{language:'en',clipboard:{writeText:async()=>{}}},localStorage:{},location:{assign(){}},
     setupLanguage(_d,_s,_l,cb){languageChange=cb;},translate:s=>s,
@@ -27,7 +27,7 @@ function fixture(manager=true, supplied={}) {
     chrome:{storage:{local:{get:async()=>structuredClone(saved),set,remove:async k=>{delete saved[k];for(const cb of changes)cb({[k]:{}},'local');}},onChanged:{addListener:cb=>changes.push(cb)}}},
   });
   vm.runInContext(source+'\nstartAccounts('+manager+');',ctx);
-  return {saved,node,writes,downloads,flush,events,set,languageChange:()=>languageChange(),finishExport:()=>pendingExport(),options:()=>node('account-list').children};
+  return {saved,node,writes,downloads,flush,events,set,lock:()=>{gateState={unlocked:false};gateCallback(gateState);},languageChange:()=>languageChange(),finishExport:()=>pendingExport(),options:()=>node('account-list').children};
 }
 test('actual account UI switches details, filters search, persists preference and clears password',async()=>{
   const f=fixture();await f.flush();assert.equal(f.node('account-address').textContent,a);
@@ -64,4 +64,32 @@ test('empty and stale preferences recover safely; storage updates refresh names 
   await f.set({[model.nameKey(a)]:'Updated elsewhere'});await f.flush();assert.equal(f.node('account-name').textContent,'Updated elsewhere');
   f.node('old-account-password').value='transient';f.languageChange();assert.equal(f.node('old-account-password').value,'');
   const e=fixture(false,{[vaultKey(a)]:null,[vaultKey(b)]:null});await e.flush();assert.equal(e.node('empty').hidden,false);assert.equal(e.node('manage').disabled,true);
+});
+
+test('wallet navigation stays in the popup; backup shortcut opens the selected account without losing its guard',async()=>{
+ const f=fixture(false);await f.flush();
+ assert.equal(f.node('screen-home').hidden,false);assert.equal(f.node('screen-settings').hidden,true);
+ f.node('backup-shortcut').onclick();assert.equal(f.node('screen-details').hidden,false);assert.equal(f.node('backup-panel').open,true);
+ const pending=f.node('backup-actions').children[0].onclick();f.finishExport();await pending;
+ assert.deepEqual(f.downloads,[`pqcauth-signing-${a}.json`]);
+ f.node('nav-settings').onclick();assert.equal(f.node('screen-settings').hidden,false);assert.equal(f.node('nav-settings').attributes['aria-current'],'page');
+ f.node('old-signer-password').value='synthetic transient';f.node('nav-accounts').onclick();assert.equal(f.node('old-signer-password').value,'');
+ assert.equal(f.node('screen-accounts').hidden,false);await f.options()[1].onclick();
+ assert.equal(f.node('screen-home').hidden,false);assert.equal(f.node('account-name').textContent,'Staking');
+});
+test('navigation away or session locking discards a pending export and hides all account management',async()=>{
+ for(const action of ['navigate','lock']){
+  const f=fixture(false);await f.flush();f.node('backup-shortcut').onclick();
+  const pending=f.node('backup-actions').children[0].onclick();
+  if(action==='navigate')f.node('nav-home').onclick();else f.lock();
+  f.finishExport();await pending;assert.deepEqual(f.downloads,[]);
+  if(action==='lock'){assert.equal(f.node('saved-area').hidden,true);assert.equal(f.node('wallet-footer').hidden,true);assert.equal(f.node('gate-language').hidden,false);}
+ }
+});
+test('empty signer offers account onboarding and settings, with no misleading connected key',async()=>{
+ const f=fixture(false,{[vaultKey(a)]:null,[vaultKey(b)]:null});await f.flush();
+ assert.equal(f.node('empty').hidden,false);assert.equal(f.node('account-content').hidden,true);
+ f.node('empty-add').onclick();assert.equal(f.node('screen-add').hidden,false);assert.equal(f.node('back').hidden,false);
+ f.node('back').onclick();assert.equal(f.node('screen-accounts').hidden,false);
+ f.node('nav-settings').onclick();assert.equal(f.node('screen-settings').hidden,false);
 });
