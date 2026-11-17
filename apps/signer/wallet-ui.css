@@ -97,3 +97,37 @@
 .signer-wallet .wallet-actions{margin-bottom:18px}
 .signer-wallet .wallet-context{margin-bottom:8px}
 .signer-wallet #keyring-host[data-keyring-state=unlocked] .keyring-bar{margin-bottom:10px}
+
+/* Shared wallet states and form feedback. */
+/* Toolbar popups negotiate their initial size from document content. A vw cap
+   follows the tiny initial viewport and can permanently collapse the popup. */
+html.signer-toolbar-document{width:360px;min-width:360px;height:600px;overflow:hidden}
+.signer-toolbar-document .signer-wallet{width:360px;min-width:360px;max-width:none}
+.signer-wallet>header.wallet-brandbar{flex-shrink:0}
+.signer-wallet .wallet-brand{flex-shrink:0;white-space:nowrap}
+.signer-wallet #gate-language{flex-shrink:0}
+.signer-wallet #gate-language button{white-space:nowrap;flex-shrink:0}
+.signer-wallet main{min-width:0;overflow-x:hidden}
+.signer-wallet .wallet-load-state{margin:18px 0;padding:18px;border:1px solid var(--line);border-radius:16px;background:var(--surface);font-size:13px;line-height:21px}
+.signer-wallet .wallet-load-state h1{font-size:21px;line-height:28px;margin-bottom:12px}
+.signer-wallet .wallet-load-state p{font-size:13px;line-height:21px}
+.signer-wallet .wallet-load-state button{width:100%;margin-top:18px}
+.signer-wallet .wallet-panel .validation-error{font-size:12px;line-height:18px;margin:6px 0;color:var(--danger)}
+.signer-wallet .wallet-panel .validation-error:empty{display:none}
+.signer-wallet .wallet-panel input[aria-invalid=true]{border-color:var(--danger);background:var(--danger-soft)}
+.signer-wallet .signer-settings .password-actions{display:flex;flex-wrap:wrap;gap:4px 12px;margin:10px 0}
+.signer-wallet .signer-settings .password-actions button{width:auto;min-height:32px;padding:4px 0;margin:0;flex:1 1 auto;border:0;background:transparent;color:var(--orange-text);font-size:11px}
+.signer-wallet .signer-settings #change-signer-password{min-height:44px;font-size:12px}
+.signer-wallet .wallet-caption,.signer-wallet p.wallet-caption{font-size:11px;line-height:18px;color:var(--muted)}
+.signer-wallet .wallet-panel small{font-size:11px;line-height:18px}
+.signer-wallet .connection-card{flex-wrap:wrap}
+.signer-wallet .connection-card button{min-height:36px;font-size:11px}
+.signer-wallet .wallet-connect .wallet-orbit{margin:0 auto 12px;width:48px;height:48px;border-radius:15px}
+.signer-wallet .connect-steps{margin:16px 0;gap:12px}
+.signer-wallet .wallet-connect>p{font-size:12px;line-height:19px}
+.signer-wallet #open-explorer{margin-top:14px}
+.signer-wallet .keyring-gate .password-actions{flex-wrap:wrap}
+.signer-wallet .keyring-gate .password-actions button{min-height:32px;font-size:11px}
+.signer-wallet .keyring-gate .keyring-strength{font-size:11px;line-height:18px}
+.signer-wallet .keyring-bar button{min-height:30px}
+.signer-wallet #backup-actions button{min-height:42px;font-size:12px}

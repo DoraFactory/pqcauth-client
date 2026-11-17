@@ -1,4 +1,5 @@
 /* Dora PQC Signer surfaces: toolbar popup, key manager and approval window. Tokens live in style.css. */
+.language-feedback{flex:none;margin:0;padding:8px 16px;background:var(--danger-soft);color:var(--danger);font-size:12px;line-height:18px}
 
 /* ---------- Shell ---------- */
 .signer-popup,.signer-approval{
@@ -152,7 +153,7 @@
 #import-select{width:100%;margin-top:12px}
 #import-filename{margin-top:10px;padding:8px 10px;border-radius:var(--radius-sm);background:var(--surface-2);font:500 12px/18px var(--font-mono);color:var(--ink-2);overflow-wrap:anywhere}
 #backups{display:flex;flex-direction:column;gap:8px;margin-top:12px}
-#backup-step{font:600 12px/18px var(--font-copy);color:var(--orange-text)}
+#backup-step,#verification-step{font:600 12px/18px var(--font-copy);color:var(--orange-text)}
 
 #password-wrap{margin:4px 0 16px}
 #password-wrap label{font-size:12px;line-height:18px}
@@ -219,7 +220,7 @@
 .manager-intro{margin:8px 0 0;font-size:12px!important;line-height:19px!important}
 .manager-empty{padding:16px;border:1px dashed var(--line-strong);border-radius:var(--radius);background:var(--surface-2);color:var(--muted);font-size:12px;line-height:20px}
 #setup{position:relative;overflow:hidden}
-#backup-step{padding:8px 10px;border:1px solid var(--orange-line);background:var(--orange-soft);border-radius:var(--radius-sm)}
+#backup-step,#verification-step{padding:8px 10px;border:1px solid var(--orange-line);background:var(--orange-soft);border-radius:var(--radius-sm)}
 #backups button{width:100%}
 #download{background:var(--orange);border-color:var(--orange);color:white;box-shadow:var(--shadow-orange)}
 #download:hover:not(:disabled){background:var(--orange-hover);color:white}
@@ -332,3 +333,45 @@
 .keyring-gate .validation-ok{color:var(--ok)}
 .keyring-gate input[aria-invalid="true"]{border-color:var(--danger);background:var(--danger-soft)}
 .keyring-gate .keyring-symbol{display:none}
+.keyring-gate .restore-steps{list-style:decimal;margin:14px 0;padding-left:22px;color:var(--muted);font-size:12px;line-height:20px}
+.keyring-gate .restore-steps li:first-child{color:var(--ink);font-weight:600}
+.keyring-gate .restore-password-note{padding:12px;background:var(--orange-soft);border-radius:10px;color:var(--ink-2)}
+.approval-header-tools{display:flex;align-items:center;gap:8px}
+.signer-approval .approval-cancel{min-height:30px;padding:4px 8px;border:0;background:transparent;box-shadow:none;font:500 12px/20px var(--font-copy);color:var(--muted)}
+.signer-approval .approval-cancel:hover{background:var(--surface-2);color:var(--ink)}
+.signer-approval .approval-actions:not(:has(button:not([hidden]))){display:none}
+@media(max-width:359px){.signer-approval>header{gap:6px;padding:0 12px}.approval-header-tools{gap:4px}.signer-approval nav button{padding:0 6px}}
+
+/* Backup verification: one primary choice, with a quiet return action. */
+#import-backup #verification-step{margin:0 0 10px;padding:0;border:0;border-radius:0;background:transparent;font:600 11px/16px var(--font-copy);color:var(--orange-text)}
+#import-backup #import-description{margin:0 0 18px}
+#import-backup #verify{display:block;width:100%;min-height:46px;padding:12px 16px;border-radius:12px;font:600 13px/20px var(--font-copy);white-space:normal}
+#import-backup:has(#import-filename[hidden]) #verify{background:var(--orange);border-color:var(--orange);color:#fff;box-shadow:var(--shadow-orange)}
+#import-backup:has(#import-filename[hidden]) #verify:hover:not(:disabled){background:var(--orange-hover);border-color:var(--orange-hover)}
+#import-backup #import-filename{margin:12px 0}
+#import-backup #backup-back{display:block;width:100%;min-height:36px;margin:12px 0 0;padding:8px 12px;border:0;background:transparent;box-shadow:none;font:500 12px/20px var(--font-copy);color:var(--muted)}
+#import-backup #backup-back:hover:not(:disabled){background:var(--surface-2);color:var(--ink)}
+
+/* Shared approval flow: consistent steps, actions and keyboard targets. */
+.signer-approval #backup-step,.signer-approval #verification-step{margin:0 0 10px;padding:0;border:0;border-radius:0;background:transparent;font:600 11px/16px var(--font-copy);color:var(--orange-text)}
+.signer-approval #backups{gap:0}
+.signer-approval #backups #backup-purpose{margin-bottom:12px}
+.signer-approval #backups #download{margin-top:18px;min-height:46px}
+#import-backup #import-select{display:block;width:100%;min-height:46px;margin-top:0;padding:12px 16px;font:600 13px/20px var(--font-copy);border-radius:12px}
+#import-backup:has(#import-filename[hidden]) #import-select{background:var(--orange);border-color:var(--orange);color:#fff;box-shadow:var(--shadow-orange)}
+#import-backup:has(#import-filename[hidden]) #import-select:hover:not(:disabled){background:var(--orange-hover)}
+#import-backup:has(#import-filename:not([hidden])) #verify,#import-backup:has(#import-filename:not([hidden])) #import-select{background:var(--surface);color:var(--ink-2);border-color:var(--line-strong);box-shadow:none}
+#password-wrap #reveal-backup-password{display:block;min-height:32px;padding:4px 0;margin-left:auto;border:0;background:transparent;box-shadow:none;font:500 12px/20px var(--font-copy);color:var(--orange-text)}
+#password-wrap #reveal-backup-password:hover:not(:disabled){text-decoration:underline}
+.signer-approval #legacy-conversion label{margin-top:16px;font-size:12px}
+.signer-approval #retry-load{width:100%;min-height:46px}
+#connection-review ul{margin:12px 0;padding-left:20px;font-size:13px;line-height:21px;color:var(--ink-2)}
+#connection-review li+li{margin-top:8px}
+.signer-approval [tabindex="-1"]:focus{outline:none}
+.signer-approval #import-backup:has(#password:focus) #import-description{color:var(--muted)}
+
+/* Explicit interruption recovery is secondary to restoring the existing file. */
+#interrupted-recovery label { display:flex; align-items:flex-start; gap:10px; font-size:13px; line-height:1.6; }
+#interrupted-recovery input[type="checkbox"] { width:18px; height:18px; min-height:18px; flex:0 0 18px; margin:3px 0 0; }
+#interrupted-recovery button { width:100%; margin-top:16px; }
+#recovery-isolation-note { font-size:13px; line-height:1.6; }

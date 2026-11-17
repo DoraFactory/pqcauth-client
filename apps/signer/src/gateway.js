@@ -1,4 +1,4 @@
-import { SIGNER_CHANNEL, SIGNER_ORIGINS } from '@dorafactory/pqcauth-sdk/signer-config';
+import { SIGNER_CHANNEL, SIGNER_ORIGINS, SIGNER_IDLE_MS, SIGNER_SETUP_MAX_MS } from '@dorafactory/pqcauth-sdk/signer-config';
 import { exact, walletRequest, intentRequest } from '@dorafactory/pqcauth-sdk/signer-protocol';
 export function validateExternal(message,sender){
   if(sender.id||!SIGNER_ORIGINS.includes(sender.origin)||!Number.isInteger(sender.tab?.id)||sender.frameId!==0||typeof sender.documentId!=='string'||!sender.documentId)throw Error('Only the approved top-level test page can connect');
@@ -19,7 +19,7 @@ export class PendingApproval {
   current=null;
   begin(request,sender,reply){
     if(this.current)throw Error('Another approval is open. Complete or close it first.');
-    const id=crypto.randomUUID();this.current={id,request,sender,reply,expires:Date.now()+300000};return this.current;
+    const id=crypto.randomUUID(),now=Date.now();this.current={id,request,sender,reply,expires:now+SIGNER_IDLE_MS,maxExpires:now+(request.method==='connect'?SIGNER_SETUP_MAX_MS:SIGNER_IDLE_MS)};return this.current;
   }
   take(id){if(!this.current||this.current.id!==id)throw Error('Request closed or expired');return this.current;}
   finish(id,result,error){const p=this.take(id);this.current=null;p.reply(error?{ok:false,error}:{ok:true,result});return p;}

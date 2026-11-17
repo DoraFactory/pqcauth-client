@@ -1,4 +1,4 @@
-import { SIGNER_CHANNEL } from './signer-config.js';
+import { SIGNER_CHANNEL, SIGNER_IDLE_MS, SIGNER_SETUP_MAX_MS } from './signer-config.js';
 import { SIGNER_EXTENSION_ID } from './signer-id.js';
 import { walletRequest, intentRequest, exact } from './signer-protocol.js';
 export class PqcSignerClient {
@@ -10,7 +10,7 @@ export class PqcSignerClient {
     else throw Error('Unsupported signer method');
     return new Promise((resolve,reject)=>{
       if(!this.runtime?.sendMessage)return reject(Error('Install PQC Signer in Chrome, then reload this page.'));
-      const timer=setTimeout(()=>reject(Error('Signer request expired. Close its window and try again.')),305000);
+      const timer=setTimeout(()=>reject(Error('Signer request expired. Close its window and try again.')),(method==='connect'?SIGNER_SETUP_MAX_MS:SIGNER_IDLE_MS)+5000);
       this.runtime.sendMessage(SIGNER_EXTENSION_ID,{channel:SIGNER_CHANNEL,method,args},response=>{
         clearTimeout(timer);
         if(this.runtime.lastError)return reject(Error('PQC Signer is unavailable. Check that it is installed and enabled.'));

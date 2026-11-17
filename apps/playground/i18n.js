@@ -35,16 +35,21 @@ export function setupLanguage(doc, store, preferred, onChange) {
       node.textContent = translate(node.dataset.i18n, language);
     }
     for (const node of page.querySelectorAll('[data-placeholder]')) node.placeholder = translate(node.dataset.placeholder, language);
+    for (const node of page.querySelectorAll('[data-i18n-aria-label]')) node.setAttribute('aria-label', translate(node.dataset.i18nAriaLabel, language));
     for (const node of page.querySelectorAll('[data-language]')) {
       node.setAttribute('aria-pressed', String(node.dataset.language === language));
       node.textContent = node.dataset.language === 'en' ? 'EN' : catalog.Chinese;
     }
     for (const [id, source] of dynamicText) page.getElementById(id).textContent = translate(source, language);
   };
-  for (const node of page.querySelectorAll('[data-language]')) node.onclick = () => {
-    language = node.dataset.language;
-    try { storage.setItem('pqcauth-ui-language', language); } catch {}
-    apply(); onChange?.();
+  const setLanguage = (next, persist = false) => {
+    if (!['en', 'zh-CN'].includes(next)) return;
+    const changed = next !== language;
+    language = next;
+    if (persist) try { storage.setItem('pqcauth-ui-language', language); } catch {}
+    apply(); if (changed) onChange?.();
   };
+  for (const node of page.querySelectorAll('[data-language]')) node.onclick = () => setLanguage(node.dataset.language, true);
   apply();
+  return { setLanguage, getLanguage: () => language };
 }

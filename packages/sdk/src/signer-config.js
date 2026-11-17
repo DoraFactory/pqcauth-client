@@ -1,4 +1,8 @@
 export const SIGNER_CHANNEL = 'dorafactory-pqc-signer-v1';
+// Connection onboarding can include four backup steps. Signing remains short-lived.
+export const SIGNER_IDLE_MS = 5 * 60 * 1000;
+export const SIGNER_SETUP_MAX_MS = 30 * 60 * 1000;
+export const SIGNER_EXPLORER_URL = 'http://127.0.0.1:5173/doravotatestnet/pqcauth';
 export const SIGNER_NETWORK = Object.freeze({
   chainId: 'vota-testnet', networkId: '0XSwgkx4YtjVQ27PGAvvRNVehBUCpPYruAazPamiX0M=',
   rest: 'https://vota-testnet-rest.dorafactory.org', rpc: 'https://vota-testnet-rpc.dorafactory.org',

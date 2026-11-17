@@ -16,6 +16,16 @@ for (const name of ['worker.js', 'approve.js', 'manager.js']) {
   assert(!/from\s*['"]@dorafactory\//.test(js));
   assert(!js.includes('8790'), 'New signer must not depend on the Keplr bridge');
 }
+// Every signer surface must ship the shared design and offline font assets.
+for (const entry of ['popup', 'manager', 'approve']) {
+  const html = await read('apps/signer/dist/' + entry + '.html');
+  for (const [, asset] of html.matchAll(/href="([^"]+\.css)"/g)) {
+    assert((await read('apps/signer/dist/' + asset)).length > 0, entry + ' missing ' + asset);
+  }
+  assert(html.includes('href="product-ui.css"'), entry + ' missing shared product styles');
+  const js = await read('apps/signer/dist/' + entry + '.js');
+  assert(!js.includes('synthetic-no-key') && !js.includes('previewCase'), entry + ' must not ship visual fixtures');
+}
 assert(!(await read('apps/portal/dist/app.js')).includes('PBKDF2-SHA256-600000'), 'Portal must not bundle backup decryption');
 const manifest = JSON.parse(await read('apps/extension/dist/manifest.json'));
 assert.equal(manifest.manifest_version, 3);

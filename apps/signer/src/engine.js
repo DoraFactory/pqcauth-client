@@ -1,6 +1,6 @@
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import * as p from '@dorafactory/pqcauth-core/protocol';
-import { b64 } from '@dorafactory/pqcauth-core/bytes';
+import { b64, unb64 } from '@dorafactory/pqcauth-core/bytes';
 import { SIGNER_NETWORK as N, MEMOS } from '@dorafactory/pqcauth-sdk/signer-config';
 import { assertPlanState } from '@dorafactory/pqcauth-sdk/signer-chain';
 import { intentRequest, unsignedParts, buildSignedParts, proofDocument, transactionDocument, verifySignerResult } from '@dorafactory/pqcauth-sdk/signer-protocol';
@@ -25,11 +25,18 @@ export async function prepare(chain,intent,vault,password,progress=()=>{},guard=
     const proofs={};
     if(intent.kind==='register'){
       if(!vault.verified.signing||!vault.verified.recovery)throw Error('Save and verify both backups first');
-      recovery=await open(vault.records.recovery,password,intent.owner,'recovery');await guard();
-      if(b64(recovery.publicKey)!==d.recoveryPublicKey)throw Error('Recovery key mismatch');
       proofs.signing=b64(ml_dsa65.sign(proofDocument(d,'signing'),signing.secretKey,{extraEntropy:false}));
-      proofs.recovery=b64(ml_dsa65.sign(proofDocument(d,'recovery'),recovery.secretKey,{extraEntropy:false}));
-      erase(recovery);recovery=null;
+      if(vault.recoveryProof){
+        const proof=unb64(vault.recoveryProof);
+        if(!ml_dsa65.verify(proof,proofDocument(d,'recovery'),unb64(d.recoveryPublicKey)))throw Error('Recovery registration proof is invalid');
+        proofs.recovery=vault.recoveryProof;
+      }else{
+        if(vault.records.signing.v===3)throw Error('Verify your recovery backup before registration.');
+        recovery=await open(vault.records.recovery,password,intent.owner,'recovery');await guard();
+        if(b64(recovery.publicKey)!==d.recoveryPublicKey)throw Error('Recovery key mismatch');
+        proofs.recovery=b64(ml_dsa65.sign(proofDocument(d,'recovery'),recovery.secretKey,{extraEntropy:false}));
+        erase(recovery);recovery=null;
+      }
     }
     const simulate=async()=>{
       const x=buildSignedParts(d,d.kind==='register'?proofs:{transaction:b64(new Uint8Array(3309))});

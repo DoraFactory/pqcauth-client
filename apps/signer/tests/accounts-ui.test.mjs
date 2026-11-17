@@ -2,35 +2,37 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
+import {assessPassword} from '@dorafactory/pqcauth-core/password';
 import * as model from '../src/accounts.js';
 import { vaultKey } from '../src/vault.js';
 import { SIGNER_NETWORK as N } from '@dorafactory/pqcauth-sdk/signer-config';
 const source=readFileSync(new URL('../src/accounts-ui.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace('export function startAccounts','function startAccounts');
 const a='dora1synthetic-account-a',b='dora1synthetic-account-b';
 const record=owner=>({owner,records:{signing:{v:3,ct:'fixture-'+owner}}});
-function fixture(manager=true, supplied={}) {
+function fixture(manager=true, supplied={},failRead=false) {
   const saved={[vaultKey(a)]:record(a),[vaultKey(b)]:record(b),[model.nameKey(a)]:'Personal',[model.nameKey(b)]:'Staking',['grant:http://127.0.0.1:5173:'+a]:'A',['grant:http://127.0.0.1:5173:'+b]:'B',...supplied};
-  const nodes=new Map(),events={},changes=[],downloads=[],writes=[];let languageChange, pendingExport, gateCallback; let gateState={unlocked:true};
+  const nodes=new Map(),events={},changes=[],downloads=[],writes=[];let languageChange, pendingExport, gateCallback, passwordError; const calls=[]; let gateState={unlocked:true};
   function element(tag='div') {return {parentElement:{},tagName:tag,children:[],attributes:{},value:'',textContent:'',hidden:false,disabled:false,open:false,append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;},setAttribute(k,v){this.attributes[k]=v;},focus(){},click(){if(this.tagName==='a')downloads.push(this.download);return this.onclick?.();}};}
   const html=readFileSync(new URL(manager?'../manager.html':'../popup.html',import.meta.url),'utf8');
   for(const [,id] of html.matchAll(/id="([^"]+)"/g))nodes.set(id,element());
   const node=id=>nodes.get(id)||null;
   const flush=()=>new Promise(r=>setTimeout(r,5));
   const set=async values=>{Object.assign(saved,structuredClone(values));writes.push(structuredClone(values));for(const cb of changes)cb(Object.fromEntries(Object.keys(values).map(k=>[k,{}])),'local');};
-  const ctx=vm.createContext({...model,N,console,Blob,URL:{createObjectURL:()=> 'blob:fixture',revokeObjectURL(){}},setTimeout(){},
+  const ctx=vm.createContext({...model,assessPassword,N,console,Blob,URL:{createObjectURL:()=> 'blob:fixture',revokeObjectURL(){}},setTimeout(){},
     sha256:async()=> 'fingerprint',unb64:s=>s,
     mountKeyring:(_host,cb)=>{gateCallback=cb;Promise.resolve().then(()=>cb(gateState));return {state:()=>gateState,refresh:async()=>{},render(){}};},
-    keyringCall:async()=>{await new Promise(r=>{pendingExport=r;});return {ct:'verified encrypted fixture'};},generateStrongPassword:()=> 'synthetic',
+    keyringCall:async(action,args)=>{calls.push({action,args});if(action==='changePassword'){if(passwordError)throw Error(passwordError);return true;}await new Promise(r=>{pendingExport=r;});return {ct:'verified encrypted fixture'};},generateStrongPassword:()=> 'synthetic',
     document:{documentElement:{lang:'en'},getElementById:node,createElement:element},navigator:{language:'en',clipboard:{writeText:async()=>{}}},localStorage:{},location:{assign(){}},
-    setupLanguage(_d,_s,_l,cb){languageChange=cb;},translate:s=>s,
+    setupSignerLanguage(_d,_s,_l,cb){languageChange=cb;},translate:s=>s,
     window:{addEventListener:(type,cb)=>events[type]=cb},
-    chrome:{storage:{local:{get:async()=>structuredClone(saved),set,remove:async k=>{delete saved[k];for(const cb of changes)cb({[k]:{}},'local');}},onChanged:{addListener:cb=>changes.push(cb)}}},
+    chrome:{storage:{local:{get:async()=>{if(failRead)throw Error('Storage unavailable');return structuredClone(saved);},set,remove:async k=>{delete saved[k];for(const cb of changes)cb({[k]:{}},'local');}},onChanged:{addListener:cb=>changes.push(cb)}}},
   });
   vm.runInContext(source+'\nstartAccounts('+manager+');',ctx);
-  return {saved,node,writes,downloads,flush,events,set,lock:()=>{gateState={unlocked:false};gateCallback(gateState);},languageChange:()=>languageChange(),finishExport:()=>pendingExport(),options:()=>node('account-list').children};
+  return {saved,node,writes,downloads,flush,events,set,calls,failRead:value=>{failRead=value;},passwordError:value=>{passwordError=value;},lock:()=>{gateState={unlocked:false};gateCallback(gateState);},languageChange:()=>languageChange(),finishExport:()=>pendingExport(),options:()=>node('account-list').children};
 }
 test('actual account UI switches details, filters search, persists preference and clears password',async()=>{
   const f=fixture();await f.flush();assert.equal(f.node('account-address').textContent,a);
+  assert.equal(f.node('screen-details').hidden,false,'manager entry survives the asynchronous account load');
   f.node('old-account-password').value='transient-password';
   await f.options()[1].onclick();
   assert.equal(f.node('account-address').textContent,b);assert.equal(f.node('old-account-password').value,'');
@@ -92,4 +94,36 @@ test('empty signer offers account onboarding and settings, with no misleading co
  f.node('empty-add').onclick();assert.equal(f.node('screen-add').hidden,false);assert.equal(f.node('back').hidden,false);
  f.node('back').onclick();assert.equal(f.node('screen-accounts').hidden,false);
  f.node('nav-settings').onclick();assert.equal(f.node('screen-settings').hidden,false);
+});
+
+test('account read failure blocks empty-account onboarding and offers a working retry',async()=>{
+ const f=fixture(false,{},true);await f.flush();
+ assert.equal(f.node('accounts-error').hidden,false);assert.equal(f.node('screen-home').hidden,true);
+ assert.equal(f.node('screen-accounts').hidden,true);assert.equal(f.node('nav-accounts').disabled,true);
+ f.failRead(false);await f.node('retry-accounts').onclick();
+ assert.equal(f.node('accounts-error').hidden,true);assert.equal(f.node('screen-home').hidden,false);
+ assert.equal(f.node('nav-accounts').disabled,false);assert.equal(f.node('account-name').textContent,'Personal');
+});
+test('fallback account labels are searchable and incomplete backup state is not called ready',async()=>{
+ const f=fixture(false,{[model.nameKey(a)]:'',[vaultKey(a)]:{...record(a),verified:{signing:false,recovery:false}}});await f.flush();
+ assert.equal(f.node('key-readiness').textContent,'Backup verification needed');
+ f.node('account-search').value='Account 1';f.node('account-search').oninput();assert.equal(f.options().length,1);
+ assert.equal(f.options()[0].children[0].children[0].textContent,'Account 1');
+});
+test('password change validates before calling worker, preserves correctable input and clears on navigation',async()=>{
+ const f=fixture(false);await f.flush();f.node('nav-settings').onclick();
+ const old=f.node('old-signer-password'),next=f.node('new-signer-password'),confirm=f.node('confirm-signer-password');
+ old.value='old-password';next.value=confirm.value='too-short';await f.node('change-signer-password').onclick();
+ assert.equal(f.calls.length,0);assert.equal(next.value,'too-short');assert.equal(next.attributes['aria-invalid'],'true');
+ next.value='Password123456!';confirm.value='mismatch';await f.node('change-signer-password').onclick();
+ assert.equal(f.calls.length,0);assert.match(f.node('change-password-match').textContent,/do not match/);
+ confirm.value=next.value;f.passwordError('Wrong signer password');await f.node('change-signer-password').onclick();
+ assert.equal(f.calls.length,1);assert.equal(old.value,'');assert.equal(next.value,'Password123456!');
+ f.node('reveal-signer-password').onclick();assert.equal(next.type,'text');assert.equal(confirm.type,'text');
+ f.node('nav-home').onclick();assert.equal(next.value,'');assert.equal(confirm.value,'');assert.equal(next.type,'password');
+});
+
+test('language updates preserve navigation, unsaved account name and expanded backup panel',async()=>{
+ const f=fixture(false);await f.flush();f.node('backup-shortcut').onclick();f.node('account-alias').value='Unsaved name';f.node('old-signer-password').value='transient';f.languageChange();
+ assert.equal(f.node('screen-details').hidden,false);assert.equal(f.node('backup-panel').open,true);assert.equal(f.node('account-alias').value,'Unsaved name');assert.equal(f.node('old-signer-password').value,'');assert.equal(f.node('gate-language').hidden,false);
 });

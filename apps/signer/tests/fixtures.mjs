@@ -14,3 +14,23 @@ export function fakeChain(vault,registered=false){
   let state={height:'100',info:{account_number:'12',sequence:'0',pub_key:{'@type':'/cosmos.crypto.secp256k1.PubKey',key:wallet.walletPublicKey}},params:{effective_enforcement_mode:'ENFORCEMENT_MODE_OPTIONAL'},policy:registered?{active_signing_key:{key_id:'1',public_key:vault.signingPublicKey},policy:{policy_version:'1',recovery_key_id:'2',self_enforced:true,pending_effective_height:'0'}}:null};
   return {get state(){return state;},set state(s){state=s;},snapshot:async()=>structuredClone(state),query:async path=>path.includes('/keys/')?{key:{public_key:vault.recoveryPublicKey}}:{gas_info:{gas_used:'300000'}}};
 }
+
+// Historical-format synthetic fixture. New production encryption must retain its strong-password policy.
+export async function oldPasswordVault(password='old-password'){
+  const {ml_dsa65}=await import('@noble/post-quantum/ml-dsa.js');
+  const {binding,erase}=await import('../src/vault.js');
+  const enc=new TextEncoder(),v={v:2,owner,records:{},verified:{signing:true,recovery:true}};
+  for(const [i,role] of ['signing','recovery'].entries()){
+    const seed=new Uint8Array(32).fill(40+i),pair=ml_dsa65.keygen(seed);
+    try{
+      const record={v:2,...binding(owner,role),public_key_sha256:Buffer.from(sha256(pair.publicKey)).toString('hex'),kdf:'PBKDF2-SHA256-600000'};
+      const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+      const material=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveKey']);
+      const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['encrypt']);
+      const aad=enc.encode(JSON.stringify([record.v,record.chain_id,record.network_id,record.owner,record.role,record.public_key_sha256,record.kdf]));
+      v.records[role]={...record,salt:b64(salt),iv:b64(iv),ct:b64(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad},key,seed)))};
+      v[role+'PublicKey']=b64(pair.publicKey);
+    }finally{seed.fill(0);erase(pair);}
+  }
+  return v;
+}

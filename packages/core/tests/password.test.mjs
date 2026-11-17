@@ -5,8 +5,8 @@ import {assessPassword,generateStrongPassword} from '../src/password.js';
 import {sealSeed,openSeed} from '../src/backup.js';
 const binding={chain_id:'test-chain',network_id:'test-network',owner:'synthetic-owner',role:'signing',public_key_sha256:'0'.repeat(64)};
 
-test('new backup encryption rejects short, repetitive, keyboard and service-derived passwords',async()=>{
-  for(const password of ['old-password','a'.repeat(40),'123456789012345678901234567890','Password1234567890!!!!','qwertyuiopasdfghjklzxcvbnm','dorafactory-dorafactory-dorafactory']){
+test('new backup encryption rejects passwords missing length or required character classes',async()=>{
+  for(const password of ['old-password','a'.repeat(40),'123456789012345678901234567890','qwertyuiopasdfghjklzxcvbnm','dorafactory-dorafactory-dorafactory']){
     assert.equal(assessPassword(password,binding.owner).ok,false);
     await assert.rejects(sealSeed(new Uint8Array(32),password,binding));
   }
@@ -35,7 +35,15 @@ test('password policy does not silently trim, truncate or return password materi
 test('15-character boundary requires English letter, digit and punctuation without requiring both cases',async()=>{
   const accepted=['q7!Rm2@Vx9#Lp4z','q7!rm2@vx9#lp4z','Q7!RM2@VX9#LP4Z'];
   for(const password of accepted){assert.equal([...password].length,15);assert.equal(assessPassword(password).ok,true);const seed=new Uint8Array(32).fill(4);assert.deepEqual(await openSeed(await sealSeed(seed,password,binding),password,binding),seed);}
-  for(const [password,reason] of [['q7!Rm2@Vx9#Lp4','15 and 128'],['qm!Rmt@Vxz#Lpyz','number'],['q7ARm2BVx9CLp4z','symbol'],['17!342@569#80472','English letter'],['Password123456!','predictable']]){
+  for(const [password,reason] of [['q7!Rm2@Vx9#Lp4','15 and 128'],['qm!Rmt@Vxz#Lpyz','number'],['q7ARm2BVx9CLp4z','symbol'],['17!342@569#80472','English letter']]){
     assert.equal(assessPassword(password).ok,false);assert.ok(assessPassword(password).reason.includes(reason));await assert.rejects(sealSeed(new Uint8Array(32),password,binding));
+  }
+});
+
+test('policy accepts compliant passwords regardless of heuristic score, including 15-to-16 repeat completion',async()=>{
+  for(const password of ['Password123456!','k9!Rx2@Vk9!Rx2@','k9!Rx2@Vk9!Rx2@V']){
+    assert.equal(assessPassword(password,binding.owner).ok,true);
+    const seed=new Uint8Array(32).fill(6);
+    assert.deepEqual(await openSeed(await sealSeed(seed,password,binding),password,binding),seed);
   }
 });
