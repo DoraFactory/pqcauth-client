@@ -2,13 +2,11 @@ import { setupSignerLanguage } from './language.js';
 import { accountName, nameKey } from './accounts.js';
 import { renderOperationReview } from './review-ui.js';
 import { uiText,translate } from '../../playground/i18n.js';
-import { SignerChain } from '@dorafactory/pqcauth-sdk/signer-chain';
 import { SIGNER_NETWORK as N } from '@dorafactory/pqcauth-sdk/signer-config';
 import { sha256,unb64 } from '@dorafactory/pqcauth-core/bytes';
-import { registeredKeys } from './engine.js';
 import { keyringCall } from './keyring-client.js';
 import { mountKeyring } from './keyring-ui.js';
-const $=id=>document.getElementById(id),chain=new SignerChain(),id=location.hash.slice(1);
+const $=id=>document.getElementById(id),id=location.hash.slice(1);
 let ctx,vault,state,onChain,prepared,requestedName='',busy=true,finished=false,stagedBackup=null,restoring=false,creating=false,accountChecked=false,loadFailed=false,restoreVerified=false,downloadedRole=null,mismatch=false,downloadDigest=null,replacementFingerprints=null,feedbackError=false,fingerprintValues=null;
 const tr=s=>translate(s,document.documentElement.lang);
 const send=(op)=>new Promise((resolve,reject)=>chrome.runtime.sendMessage({op,id},r=>chrome.runtime.lastError||!r?.ok?reject(Error(r?.error||'Signer request closed or expired')):resolve(r.result)));
@@ -214,16 +212,19 @@ $('cancel-confirm').onclick=closeRequest;
 $('cancel-back').onclick=()=>{$('cancel-warning').hidden=true;};
 $('keep-working').onclick=async()=>{try{await call('activity');await guard();await gate.refresh();}catch(e){status(e.message,true);}updateDeadline();};
 function updateDeadline(){
-  const pending=gate.state().pendingRequest;
-  const expires=pending?.id===id?pending.expires:ctx?.expires;
-  $('request-deadline').hidden=!expires||finished;
-  if(!expires||finished||!ctx)return;
-  const seconds=Math.max(0,Math.ceil((expires-Date.now())/1000));
-  uiText('request-time-left','Time remaining: '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'));
-  const connection=ctx.request.method==='connect',canExtend=connection&&Date.now()<(pending?.maxExpires||ctx.maxExpires||expires)-60000;
+  const notice=$('request-deadline'),pending=gate.state().pendingRequest;
+  // A status poll and the approval heartbeat may arrive in either order.
+  const expires=Math.max(ctx?.expires||0,pending?.id===id?pending.expires:0);
+  const remaining=expires-Date.now();
+  notice.hidden=!ctx||!expires||finished||remaining>60000;
+  if(notice.hidden)return;
+  const connection=ctx.request.method==='connect';
+  const canExtend=remaining>0&&connection&&ctx.maxExpires>expires;
+  const title=remaining<=0?'Request expired':connection?'Connection request expires in less than a minute':'Signature request expires in less than a minute';
+  const help=remaining<=0?'Return to Explorer to start a new request.':canExtend?'Need more time? Extend this request to continue setting up your signer.':connection?'This setup session has reached its time limit. If it closes, reconnect from Explorer.':'If you need more time to review, let this request expire and start again from Explorer.';
+  if(notice.dataset.title!==title){uiText('request-time-left',title);notice.dataset.title=title;}
+  if(notice.dataset.help!==help){uiText('request-time-help',help);notice.dataset.help=help;}
   $('keep-working').hidden=!canExtend;
-  uiText('request-time-help',connection?'Activity in this window keeps setup open, up to 30 minutes. After 5 minutes without activity, the request ends. Save both backups before leaving.':'This signing request expires after 5 minutes. Review and approve it before the deadline, or start a new request.');
-  $('request-deadline').classList.toggle('deadline-soon',seconds<=60);
 }
 const deadlineTimer=setInterval(updateDeadline,1000);
 window.addEventListener('pagehide',()=>clearInterval(deadlineTimer),{once:true});
@@ -236,8 +237,7 @@ async function loadAccount(){
     vault=await call('accountView');
     gate.setAccountState(vault?'saved':'loading');render();
     try{const key=nameKey(ctx.request.args.owner);requestedName=accountName((await chrome.storage.local.get(key))[key]||'');render();}catch{}
-    const next=await chain.snapshot(ctx.request.args.owner);await guard();
-    const keys=await registeredKeys(chain,ctx.request.args.owner,next.policy,next.height);await guard();
+    const {state:next,keys}=await call('reviewAccount');await guard();
     vault=await call('accountView');
     const different=!!(keys&&vault&&(keys.signingPublicKey!==vault.signingPublicKey||keys.recoveryPublicKey!==vault.recoveryPublicKey));
     if(different&&ctx.request.method!=='connect')throw Error('Saved keys differ from the chain. Reconnect this account and restore its registered signing backup.');

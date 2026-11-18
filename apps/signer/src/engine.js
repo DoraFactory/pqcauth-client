@@ -12,12 +12,20 @@ export async function registeredKeys(chain,owner,policy,height){
   if(!r.key?.public_key||!policy.active_signing_key?.public_key)throw Error('Registered keys unavailable');
   return {signingPublicKey:policy.active_signing_key.public_key,recoveryPublicKey:r.key.public_key};
 }
-export async function prepare(chain,intent,vault,password,progress=()=>{},guard=async()=>{},open=unlock){
+export async function readReviewAccount(chain,owner,guard){
+  const state=await chain.snapshot(owner);
+  await guard();
+  const keys=await registeredKeys(chain,owner,state.policy,state.height);
+  await guard();
+  return {state,keys};
+}
+export async function prepare(chain,intent,vault,password,progress=()=>{},guard=async()=>{},open=unlock,preview){
   intentRequest(intent);intent=structuredClone(intent);if(vault?.owner!==intent.owner)throw Error('Missing account key');
   let signing,recovery;
   try{
-    progress('Checking the network and account');const state=await chain.snapshot(intent.owner);await guard();
-    const keys=await registeredKeys(chain,intent.owner,state.policy,state.height);await guard();
+    progress('Checking the network and account');
+    const {state,keys}=preview??await readReviewAccount(chain,intent.owner,guard);
+    await guard();
     if(keys&&(keys.signingPublicKey!==vault.signingPublicKey||keys.recoveryPublicKey!==vault.recoveryPublicKey))throw Error('Stored keys do not match the chain');
     const d={v:1,...structuredClone(intent),chainId:N.chainId,networkId:N.networkId,accountNumber:p.uint64(state.info.account_number).toString(),sequence:p.uint64(state.info.sequence??'0').toString(),keyId:state.policy?p.uint64(state.policy.active_signing_key.key_id).toString():'1',policyVersion:state.policy?p.uint64(state.policy.policy.policy_version).toString():'0',timeoutHeight:(BigInt(state.height)+120n).toString(),gasLimit:'2000000',feeAmount:(2000000n*BigInt(N.gasPrice)).toString(),memo:['send','delegate','explorer'].includes(intent.kind)?intent.memo:MEMOS[intent.kind],signingPublicKey:vault.signingPublicKey,recoveryPublicKey:vault.recoveryPublicKey};
     assertPlanState(d,state);

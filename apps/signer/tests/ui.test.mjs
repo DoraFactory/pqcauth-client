@@ -25,6 +25,7 @@ function fixture(initial,registered=false,waitForSnapshot=false,withoutSaved=fal
   const serviceReady=(async()=>{if(withoutRoot)return;if(saved[KEYRING_KEY])await keyring.unlock(master);else await keyring.create(master,master);if(initial&&!withoutSaved&&!legacy)await keyring.migrate(wallet.owner,request?request.testPassword:initial.testPassword);})();
   const snapshot=chain.snapshot;chain.snapshot=async()=>{await serviceReady;return waitForSnapshot?new Promise(()=>{}):snapshot();};
   const keyringCall=async(action,args={})=>{await serviceReady;sent.push({action,args});
+    if(action==='reviewAccount')return engine.readReviewAccount(chain,wallet.owner,async()=>{});
     if(action==='verifyRestore')return restoreSession.verify({id:'request',owner:wallet.owner,record:args.record,password:args.password,keys:{signingPublicKey:initial.signingPublicKey,recoveryPublicKey:initial.recoveryPublicKey},expires:Date.now()+300000,guard:async()=>{}});
     if(action==='saveRestore')return restoreSession.save('request',wallet.owner,keyring,{signingPublicKey:initial.signingPublicKey,recoveryPublicKey:initial.recoveryPublicKey},async()=>{});
     if(action==='accountView')return keyring.accountView(wallet.owner);

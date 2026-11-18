@@ -31,13 +31,27 @@ export class SignerChain {
     return {height:d.sync_info.latest_block_height,chain_id:d.node_info.network,time:d.sync_info.latest_block_time};
   }
   async snapshot(owner){
-    const [node,h]=await Promise.all([this.query('/cosmos/base/tendermint/v1beta1/node_info'),this.status()]);
-    if(node.default_node_info?.network!==N.chainId||node.application_version?.git_commit!==N.commit||h?.chain_id!==N.chainId||!Number.isFinite(Date.parse(h?.time))||Math.abs(Date.now()-Date.parse(h.time))>120000)throw Error('Testnet identity, version or freshness mismatch');
-    const pinned=uint64(h.height).toString();
-    const [params,policy,account]=await Promise.all([this.query('/doravota/pqcauth/v1/params',undefined,false,pinned),this.query(`/doravota/pqcauth/v1/accounts/${owner}`,undefined,true,pinned),this.query(`/cosmos/auth/v1beta1/account_info/${owner}`,undefined,false,pinned)]);
-    if(node.default_node_info?.network!==N.chainId||node.application_version?.git_commit!==N.commit||params.params?.network_id!==N.networkId||h?.chain_id!==N.chainId||!Number.isFinite(Date.parse(h?.time))||Math.abs(Date.now()-Date.parse(h.time))>120000||params.effective_emergency_mode!=='EMERGENCY_MODE_NORMAL')throw Error('Testnet identity, version, freshness or emergency state mismatch');
+    const nodeIdentity=this.query('/cosmos/base/tendermint/v1beta1/node_info').then(node=>{
+      if(node.default_node_info?.network!==N.chainId||node.application_version?.git_commit!==N.commit)
+        throw Error('Testnet identity, version or freshness mismatch');
+    });
+    const pinnedState=this.status().then(async h=>{
+      const time=Date.parse(h?.time);
+      if(h?.chain_id!==N.chainId||!Number.isFinite(time)||Math.abs(Date.now()-time)>120000)
+        throw Error('Testnet identity, version or freshness mismatch');
+      const height=uint64(h.height),pinned=height.toString();
+      if(height===0n||height>0x7fffffffffffffffn)throw Error('Invalid chain account or block height');
+      const [params,policy,account]=await Promise.all([
+        this.query('/doravota/pqcauth/v1/params',undefined,false,pinned),
+        this.query(`/doravota/pqcauth/v1/accounts/${owner}`,undefined,true,pinned),
+        this.query(`/cosmos/auth/v1beta1/account_info/${owner}`,undefined,false,pinned)
+      ]);
+      return {height,time,params,policy,account};
+    });
+    const [,{height,time,params,policy,account}]=await Promise.all([nodeIdentity,pinnedState]);
+    if(params.params?.network_id!==N.networkId||Math.abs(Date.now()-time)>120000||params.effective_emergency_mode!=='EMERGENCY_MODE_NORMAL')throw Error('Testnet identity, version, freshness or emergency state mismatch');
     if(!['ENFORCEMENT_MODE_OPTIONAL','ENFORCEMENT_MODE_REQUIRED_FOR_REGISTERED','ENFORCEMENT_MODE_REQUIRED'].includes(params.effective_enforcement_mode))throw Error('PQC enforcement is disabled or unknown');
-    const height=uint64(h.height);if(height===0n||height>0x7fffffffffffffffn||!account.info)throw Error('Invalid chain account or block height');
+    if(!account.info)throw Error('Invalid chain account or block height');
     return {height:height.toString(),params,policy,info:account.info};
   }
 }

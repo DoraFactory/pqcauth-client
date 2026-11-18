@@ -2,7 +2,7 @@ import { ACTIONS, SIGNER_IDLE_MS } from '@dorafactory/pqcauth-sdk/signer-config'
 import { SignerChain } from '@dorafactory/pqcauth-sdk/signer-chain';
 import { validateExternal,isApprovalSender,PendingApproval,grantKey } from './gateway.js';
 import { publicAccount,vaultKey,erase } from './vault.js';
-import { registeredKeys,prepare,approve } from './engine.js';
+import { registeredKeys,readReviewAccount,prepare,approve } from './engine.js';
 import { Keyring } from './keyring.js';
 import { RestoreSession } from './restore.js';
 import { b64 } from '@dorafactory/pqcauth-core/bytes';
@@ -10,7 +10,8 @@ const ready=chrome.storage.local.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'}
 const approvals=new PendingApproval(),chain=new SignerChain();let timer,prepared,activeSigning;
 let passwordChanging=false;
 const preparing=new Set(),restoreSession=new RestoreSession();
-const discard=()=>{restoreSession.clear();erase(prepared?.signing);erase(activeSigning?.signing);prepared=null;};
+const REVIEW_REUSE_MS=30000;
+const discard=()=>{if(approvals.current)delete approvals.current.preview;restoreSession.clear();erase(prepared?.signing);erase(activeSigning?.signing);prepared=null;};
 const keyring=new Keyring(chrome.storage.local,Date.now,discard);
 // Timers are best effort in MV3. Every private operation also checks the deadline;
 // service-worker suspension discards the in-memory session and locks earlier.
@@ -83,6 +84,16 @@ async function handleKeyring(message,sender){
   const owner=p?p.request.args.owner:args.owner;
   if(typeof owner!=='string')throw Error('Account is required');
   if(action==='accountView')return keyring.accountView(owner);
+  if(action==='reviewAccount'){
+    if(!p)throw Error('Start this operation from Explorer.');
+    delete p.preview;
+    const started=performance.now(),epoch=keyring.epoch;
+    const result=await readReviewAccount(chain,owner,()=>approvalContext(message,sender));
+    // Registration releases proofs during simulation and always rechecks after consent.
+    if(p.request.method==='sign'&&p.request.args.kind!=='register'&&epoch===keyring.epoch)
+      p.preview={result,epoch,started};
+    return result;
+  }
   if(action==='discard'&&p){discard();return true;}
   if(action==='verifyRestore'){
     restoreSession.clear();
@@ -158,7 +169,10 @@ async function handleKeyring(message,sender){
     preparing.add(p.id);
     try {
     const v=await keyring.account(owner);
-    const result=await prepare(chain,p.request.args,v,null,()=>{},signingGuard,keyring.keys.bind(keyring));
+    const preview=p.preview;
+    delete p.preview;
+    const recent=preview&&preview.epoch===keyring.epoch&&performance.now()-preview.started<REVIEW_REUSE_MS;
+    const result=await prepare(chain,p.request.args,v,null,()=>{},signingGuard,keyring.keys.bind(keyring),recent?preview.result:undefined);
     try{await guard();if(prepared)throw Error('An operation is already prepared');prepared={...result,requestId:p.id,sessionGuard};keyring.touch();return {plan:result.plan};}catch(e){erase(result.signing);throw e;}
     }finally{preparing.delete(p.id);}
   }

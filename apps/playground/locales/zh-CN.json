@@ -950,5 +950,14 @@
   "These backups belong to different key pairs.": "所选签名备份和恢复备份不属于同一组密钥。",
   "Confirm the two legacy fingerprints before continuing.": "请先核对并确认两份旧备份的指纹。",
   "Confirm abandoning this partial import.": "请先确认放弃此次导入。",
-  "Invalid backup pair fingerprint": "备份的配对指纹无效"
+  "Invalid backup pair fingerprint": "备份的配对指纹无效",
+  "Extend connection": "延长连接时间",
+  "Request expired": "请求已过期",
+  "Return to Explorer to start a new request.": "请返回区块浏览器重新发起请求。",
+  "Connection request expires in less than a minute": "连接请求将在一分钟内过期",
+  "Signature request expires in less than a minute": "签名请求将在一分钟内过期",
+  "Need more time? Extend this request to continue setting up your signer.": "如果还需要时间选择备份或填写密码，可以延长本次连接。",
+  "This setup session has reached its time limit. If it closes, reconnect from Explorer.": "本次设置即将达到最长允许时间。窗口关闭后，可以从区块浏览器重新连接。",
+  "If you need more time to review, let this request expire and start again from Explorer.": "如果还需要时间核对，可以等请求过期，再从区块浏览器重新发起。",
+  "The change takes effect in the block after this transaction is confirmed.": "此交易确认后，保护设置将在下一个区块生效。"
 }

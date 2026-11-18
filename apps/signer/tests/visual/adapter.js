@@ -28,6 +28,11 @@ const previewNotify=changes=>previewListeners.forEach(fn=>fn(changes,'local'));
 globalThis.chrome={runtime:{getManifest:()=>({version:'audit-preview'}),sendMessage(m,cb){try{let result=true;
 if(m.op==='context')result={origin:previewParams.get('stress')?'https://a-very-long-subdomain-for-layout.example.test':'http://127.0.0.1:5173',request:{method:previewCase==='sign'?'sign':'connect',args:{owner:previewOwner}}};
 else if(m.op==='alive'){if(previewCase==='expired')throw Error('Signer request expired');}
+else if(m.action==='reviewAccount'){
+  if(previewCase==='network-error')throw Error('Network request timed out. Please retry.');
+  if(previewCase==='loading')return;
+  result={state:{height:'100'},keys:previewRegistered?{signingPublicKey:previewPublic,recoveryPublicKey:previewPublic}:null};
+}
 else if(m.action==='accountView')result=structuredClone(previewVault);
 else if(m.action==='status'){if(previewCase==='status-error')throw Error('Storage unavailable');result=previewStatus;}
 else if(m.action==='lock'){previewStatus={...previewStatus,unlocked:false,epoch:previewStatus.epoch+1};}

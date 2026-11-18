@@ -339,3 +339,48 @@ body.signer-wallet{
 :is(.signer-wallet,.signer-approval) .keyring-gate .password-actions .password-reveal:hover:not(:disabled){
   background:transparent;border:0;color:var(--ink-2);text-decoration:underline;
 }
+
+/* The operation summary carries the color. Signed fields stay on a plain surface. */
+.signer-approval #explorer-review .transaction-message {
+  --review-paper: #fff5e9;
+  --review-edge: #f2d6b2;
+  --review-ink: #82420e;
+  background: linear-gradient(115deg, var(--review-paper), #fff 140%);
+  border: 1px solid var(--review-edge);
+  border-radius: 12px;
+  padding: 14px;
+}
+.signer-approval #explorer-review .review-caution {
+  --review-paper: #ffede4;
+  --review-edge: #efc8b5;
+  --review-ink: #873918;
+}
+.signer-approval #explorer-review .review-protection {
+  --review-paper: #eaf6ef;
+  --review-edge: #c2dfce;
+  --review-ink: #20583b;
+}
+.signer-approval .transaction-heading {margin-bottom:8px}
+.signer-approval .transaction-heading h3 {color:var(--review-ink)}
+.signer-approval #review-card .transaction-note {
+  margin:0;
+  padding:0;
+  background:transparent;
+  color:#443d43;
+}
+.signer-approval #explorer-review .transaction-timing {
+  margin:12px 0 0;
+  padding-top:10px;
+  border-top:1px solid var(--review-edge);
+  color:var(--review-ink);
+  font-size:12px;
+  line-height:1.55;
+}
+.signer-approval .transaction-meta .transaction-row:first-child {
+  padding:10px 12px;
+  background:#f1effb;
+  border:0;
+  border-radius:10px;
+}
+.signer-approval .transaction-meta {border-top:0}
+.signer-approval .transaction-meta .transaction-row:first-child :is(dt,dd) {color:#443774}

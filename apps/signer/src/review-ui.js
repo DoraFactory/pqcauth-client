@@ -31,14 +31,15 @@ export function renderOperationReview(doc,root,plan,tr=s=>s){
   if(!titles[plan.kind])throw Error('Unsupported operation');
   const el=(tag,cls,text)=>{const n=doc.createElement(tag);n.className=cls;if(text!==undefined)n.textContent=text;return n;};
   const row=(label,value)=>{const r=el('div','transaction-row');r.append(el('dt','',tr(label)),el('dd','',value));return r;};
-  const article=el('article','transaction-message'),header=el('div','transaction-heading');header.append(el('h3','',tr(titles[plan.kind])));article.append(header);
+  const tone=plan.kind==='disable'?'caution':['enable','register'].includes(plan.kind)?'protection':'standard';
+  const article=el('article','transaction-message review-'+tone),header=el('div','transaction-heading');header.append(el('h3','',tr(titles[plan.kind])));article.append(header);
   if(['send','delegate'].includes(plan.kind)){
     const fields=el('dl','transaction-fields');fields.append(row('Amount',formatDora(plan.amount)+' DORA'),row(plan.kind==='delegate'?'Validator address':'Recipient',plan.kind==='delegate'?plan.validator:plan.recipient));article.append(fields);
   }else{
     const notes={register:'After activation, transactions require PQC and Keplr approval. This transaction only pays a network fee.',enable:'After activation, transactions require PQC and Keplr approval. This transaction only pays a network fee.',disable:'PQC protection will be turned off. This transaction only pays a network fee.',transfer:'Transfer 0.001 test DORA to your own account.'};
     article.append(el('p','transaction-note',tr(notes[plan.kind])));
   }
-  if(['register','enable','disable'].includes(plan.kind))article.append(el('p','transaction-note',tr('After the transaction succeeds in block H, the change takes effect in block H+1. Wait for confirmation of the on-chain state.')));
+  if(['register','enable','disable'].includes(plan.kind))article.append(el('p','transaction-timing',tr('The change takes effect in the block after this transaction is confirmed.')));
   const meta=el('dl','transaction-meta');meta.append(row('Network fee',formatDora(plan.feeAmount)+' DORA'));
   if(plan.memo){const memo=row('Memo',plan.memo);memo.className+=' transaction-memo';meta.append(memo);}meta.append(row('Valid through block',String(plan.timeoutHeight)));
   root.replaceChildren(article,meta,el('p','transaction-next',tr('After this approval, confirm the same operation in Keplr.')));
