@@ -26,6 +26,7 @@ test('snapshot pins account and policy to the observed block; mismatched height 
     let d={};if(url.endsWith('node_info'))d={default_node_info:{network:N.chainId},application_version:{git_commit:N.commit}};
     else if(url.endsWith('/status'))d={result:{node_info:{network:N.chainId},sync_info:{latest_block_height:'100',latest_block_time:new Date().toISOString(),catching_up:false}}};
     else if(url.endsWith('params'))d={params:{network_id:N.networkId},effective_emergency_mode:'EMERGENCY_MODE_NORMAL',effective_enforcement_mode:'ENFORCEMENT_MODE_OPTIONAL'};
+    else if(url.endsWith('/keys?pagination.limit=1'))d={keys:[],pagination:{next_key:null}};
     else if(url.includes('account_info'))d={info:{account_number:'12',sequence:'0'}};
     else return new Response(JSON.stringify({code:2,message:'codespace pqcauth code 5: PQC account policy not found'}),{status:500});
     return new Response(JSON.stringify(d),{headers:{'x-cosmos-block-height':wrong?'99':'100'}});

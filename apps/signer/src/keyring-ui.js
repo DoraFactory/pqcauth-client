@@ -29,7 +29,7 @@ export function mountKeyring(host,onChange=()=>{},options={}){
   strength.setAttribute('aria-live','polite');match.setAttribute('aria-live','polite');
   password.setAttribute('aria-describedby',requirements.id+' '+strength.id);confirm.setAttribute('aria-describedby',match.id);
   feedback.className='keyring-feedback';feedback.setAttribute('role','status');strength.className='keyring-strength';
-  panel.append(symbol,title,help,restoreSteps,oldPasswordHelp,label,password,requirements,tools,strength,confirmLabel,confirm,match,feedback,submit,retry);host.append(bar,panel);
+  panel.append(symbol,title,help,restoreSteps,oldPasswordHelp,label,password,requirements,strength,tools,confirmLabel,confirm,match,feedback,submit,retry);host.append(bar,panel);
   const recoveryHelp=node('details'),recoverySummary=node('summary','Forgot your password?'),recoveryText=node('p');
   recoveryHelp.className='recovery-help';recoveryHelp.append(recoverySummary,recoveryText);panel.append(recoveryHelp);
   const lockWarning=node('div'),lockText=node('p'),lockConfirm=node('button','Lock and stop this step'),lockBack=node('button','Keep working');
@@ -74,9 +74,10 @@ export function mountKeyring(host,onChange=()=>{},options={}){
     const assessment=assessPassword(password.value);
     const length=Array.from(password.value).length;
     const invalid=!state.exists&&(!!password.value||attempted)&&!assessment.ok;
-    strength.textContent=!state.exists&&(password.value||attempted)?tr(length<15?'Too short: '+length+'/15 characters.':assessment.reason):'';
-    if(invalid&&length>=15&&length<=128)strength.textContent=tr('Length requirement met.')+' '+tr(assessment.reason);
+    strength.textContent=!state.exists&&(password.value||attempted)?tr(length<15?'Too short: '+length+'/15 characters.':assessment.ok?'Meets the format requirements.':assessment.reason):'';
+    if(invalid&&length>=15&&length<=128)strength.textContent=tr(assessment.reason);
     strength.className='keyring-strength '+(invalid?'validation-error':'validation-ok');
+    if(!blocked()&&!state.exists)requirements.hidden=!!strength.textContent;
     const mismatch=!state.exists&&(!!confirm.value||attempted)&&password.value!==confirm.value;
     match.textContent=mismatch?tr('Passwords do not match. Enter the same password again.'):'';
     match.className='keyring-strength validation-error';
@@ -109,5 +110,5 @@ export function mountKeyring(host,onChange=()=>{},options={}){
   const timer=setInterval(()=>{if(!busy)refresh();},5000);
   window.addEventListener('pagehide',()=>{closed=true;clear();clearInterval(timer);});
   render();refresh();
-  return {refresh,render,languageChanged(){clear();render();setFeedback(feedbackSource);},state:()=>state,setAccountState(value){accountState=value;render();}};
+  return {refresh,render,setFeedback,languageChanged(){clear();render();setFeedback(feedbackSource);},state:()=>state,setAccountState(value){accountState=value;render();}};
 }

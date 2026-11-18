@@ -7,9 +7,10 @@
   --paper:#fffaf4;--surface:#ffffff;--surface-2:#fbf7f2;--line:#ece5dc;--line-strong:#e2d8cc;
   --pocket:#161622;--pocket-2:#24243a;
   --ok:#14945a;--danger:#c93a1c;--danger-soft:#fdeee9;
-  --font-display:"Inter","NotoSansSC",sans-serif;
-  --font-copy:"Inter","NotoSansSC",sans-serif;
-  --font-mono:"Inter","NotoSansSC",sans-serif;
+  --font-display:".SF NS Rounded","SF Pro Rounded","PingFang SC","Nunito Sans","NotoSansSC",sans-serif;
+  --font-copy:".SF NS Rounded","SF Pro Rounded","PingFang SC","Nunito Sans","NotoSansSC",sans-serif;
+  --font-alert:".SF NS Rounded","SF Pro Rounded","PingFang SC","Nunito Sans","NotoSansSC",sans-serif;
+  --font-mono:".SF NS Rounded","SF Pro Rounded","PingFang SC","Nunito Sans","NotoSansSC",sans-serif;
   --radius-lg:16px;--radius:12px;--radius-sm:8px;
   --shadow-card:0 1px 2px rgba(27,27,42,.04),0 6px 18px -8px rgba(27,27,42,.10);
   --shadow-orange:0 8px 18px -8px rgba(255,102,0,.55);

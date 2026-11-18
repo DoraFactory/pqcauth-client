@@ -82,7 +82,13 @@ export class Keyring {
     if(password!==confirm)throw Error('Passwords do not match. Enter the same password again.');
     const raw=await unwrap(s.header,oldPassword);
     try{const {header,exportKey}=await wrap(raw,password,s.header.id);guard();
-      await this.storage.set({[KEYRING_KEY]:header});guard();this.lock();await this.activate(raw,header,exportKey,this.epoch);return this.status();
+      await this.storage.set({[KEYRING_KEY]:header});
+      // The header write commits the new password. A concurrent lock must win.
+      if(this.session===s&&this.now()<s.expires){
+        this.lock();
+        this.session={key:s.key,header,exportKey,expires:this.now()+IDLE_MS};
+      }else if(this.session===s){this.lock();}
+      return {changed:true,unlocked:!!this.session};
     }finally{raw.fill(0);}
   });}
   async account(owner){return (await this.storage.get(vaultKey(owner)))[vaultKey(owner)]||null;}
@@ -134,7 +140,7 @@ export class Keyring {
     const guard=this.capture(),v=await this.account(owner);
     if(!v||v.recoveryIsolation!==1||v.signingPublicKey!==expectedSigningPublicKey||v.verified.recovery||v.records.recovery||this.recoveryDrafts.has(owner))throw Error('This account cannot be restarted. Use its existing backups.');
     const entries=await this.storage.get(null);
-    if(Object.keys(entries).some(k=>k.startsWith('grant:')&&k.endsWith(':'+owner)))throw Error('Connected accounts cannot be restarted.');
+    if(Object.keys(entries).some(k=>entries[k]&&k.startsWith('grant:')&&k.endsWith(':'+owner)))throw Error('Connected accounts cannot be restarted.');
     return this.newAccount(owner,guard,beforeSave);
   });}
   migrate(owner,password,recoveryPassword=password,beforeSave=async()=>{}){return this.serial(async()=>{
@@ -186,14 +192,24 @@ export class Keyring {
       guard();this.touch();return true;
     }finally{erase(pair);}}finally{seed.fill(0);}
   });}
-  importRestoredSeed(owner,seed,onChain,beforeSave=async()=>{}){return this.serial(async()=>{
+  importRestoredSeed(owner,seed,onChain,beforeSave=async()=>{},previous=null){return this.serial(async()=>{
     const guard=this.capture();
-    if(await this.account(owner))throw Error('Keys already exist; overwrite refused');
+    const local=await this.account(owner);
+    if(JSON.stringify(local)!==JSON.stringify(previous))throw Error('Keys already exist; overwrite refused');
+    if(previous&&(!onChain||this.recoveryDrafts.has(owner)||(local.signingPublicKey===onChain.signingPublicKey&&local.recoveryPublicKey===onChain.recoveryPublicKey)))throw Error('Keys already exist; overwrite refused');
     const pair=ml_dsa65.keygen(seed);
     try{
       if(onChain&&(b64(pair.publicKey)!==onChain.signingPublicKey||!onChain.recoveryPublicKey))throw Error('This backup does not match the registered key');
       const record=await this.seal(seed,owner,'signing',pair.publicKey);
       const v={v:3,owner,signingPublicKey:b64(pair.publicKey),...(onChain?{recoveryPublicKey:onChain.recoveryPublicKey}:{}),records:{signing:record},verified:{signing:true,recovery:false}};
+      if(previous){
+        // Clear old website permissions in the same write as the replacement.
+        const entries=await this.storage.get(null);
+        const revoked=Object.fromEntries(Object.keys(entries).filter(k=>k.startsWith('grant:')&&k.endsWith(':'+owner)).map(k=>[k,null]));
+        await beforeSave();guard();
+        await this.storage.set({...revoked,[vaultKey(owner)]:v});
+        return v;
+      }
       return await this.save(owner,v,guard,beforeSave);
     }finally{erase(pair);}
   });}

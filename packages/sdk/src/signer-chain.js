@@ -5,10 +5,22 @@ export class SignerChain {
   async query(path,body,optional=false,height){
     const r=await this.fetcher(this.base+path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:height?{'X-Cosmos-Block-Height':height}:{},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(20000),cache:'no-store',redirect:'error'});
     let d;try{d=await r.json();}catch{throw Error(`Testnet returned an unreadable response (${r.status})`);}
-    if(optional&&r.status===500&&d.code===2&&d.message==='codespace pqcauth code 5: PQC account policy not found')return null;
+    const absent=optional&&r.status===500&&d.code===2&&d.message==='codespace pqcauth code 5: PQC account policy not found';
     if(!r.ok&&r.status===404&&d.code===5&&path.startsWith('/cosmos/auth/v1beta1/account_info/'))throw Error('This account has no on-chain record yet. Receive test DORA, then retry.');
-    if(!r.ok)throw Error(`Testnet query failed (${r.status})`);
-    if(height&&r.headers.get('x-cosmos-block-height')!==height)throw Error('Node did not return the requested state height');return d;
+    if(!r.ok&&!absent)throw Error(`Testnet query failed (${r.status})`);
+    if(height){
+      const returned=r.headers.get('x-cosmos-block-height');
+      if(absent&&returned===null){
+        // gRPC gateways can omit metadata on errors. Registration always writes
+        // both keys with the policy, so require an empty key list at this height.
+        const list=await this.query(path+'/keys?pagination.limit=1',undefined,false,height);
+        if(Array.isArray(list.keys)&&list.keys.length===0&&list.pagination&&
+           (list.pagination.next_key===null||list.pagination.next_key===''))return null;
+        throw Error('Unable to confirm an unregistered account at the requested block.');
+      }
+      if(returned!==height)throw Error('Node did not return the requested state height');
+    }
+    return absent?null:d;
   }
   policy(owner){return this.query(`/doravota/pqcauth/v1/accounts/${owner}`,undefined,true);}
   async status(){

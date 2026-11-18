@@ -47,7 +47,8 @@ test('closing a page removes its listener and prevents late initialization from 
 });
 test('every signer entry has one persistent header language switch and a visible failure surface',()=>{
  for(const name of ['popup','manager','approve']){
-  const html=readFileSync(new URL('../'+name+'.html',import.meta.url),'utf8');assert.equal((html.match(/data-language="en"/g)||[]).length,1);assert.equal((html.match(/data-language="zh-CN"/g)||[]).length,1);assert.match(html.split('</header>')[0],/data-language="zh-CN"/);assert.match(html,/id="language-feedback"[^>]*role="alert"/);
+  const html=readFileSync(new URL('../'+name+'.html',import.meta.url),'utf8');
+  assert.equal((html.match(/data-language="en"/g)||[]).length,1);assert.equal((html.match(/data-language="zh-CN"/g)||[]).length,1);assert.match(html.split('</header>')[0],/data-language="zh-CN"/);assert.match(html,/id="language-feedback"[^>]*role="alert"/);
  }
 });
 test('all static signer labels and direct dynamic UI messages have Chinese translations',()=>{

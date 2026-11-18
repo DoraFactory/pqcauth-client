@@ -19,7 +19,7 @@ export function savedAccounts(entries) {
 }
 export function accountGrants(entries, owner) {
   const suffix = ':' + owner;
-  return Object.keys(entries).filter(key => key.startsWith('grant:') && key.endsWith(suffix)).flatMap(key => {
+  return Object.keys(entries).filter(key => entries[key] && key.startsWith('grant:') && key.endsWith(suffix)).flatMap(key => {
     const origin = key.slice(6, -suffix.length);
     try { if (new URL(origin).origin !== origin) return []; } catch { return []; }
     return [{ key, origin }];

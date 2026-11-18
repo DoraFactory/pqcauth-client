@@ -126,10 +126,12 @@ export function startAccounts(manager = false) {
         try {
           const guard = () => { if (closed || token !== revision || selected?.key !== current.key) throw Error('Account changed. Start again.'); };
           const record = await keyringCall('export',{owner:current.owner,role}); guard();
-          const url = URL.createObjectURL(new Blob([JSON.stringify(record)], { type: 'application/json' }));
+          const file=new Blob([JSON.stringify(record)],{type:'application/json'});
+          const digest=await sha256(await file.arrayBuffer());guard();
+          const url=URL.createObjectURL(file);
           const a = el('a'); a.href = url; a.download = `pqcauth-${role}-${current.owner}.json`; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 5000);
-          backupCheck={owner:current.owner,role,record:null};$('export-file').value='';$('export-password').value='';$('export-check').hidden=false;$('export-password-wrap').hidden=true;$('export-filename').textContent='';
+          backupCheck={owner:current.owner,role,digest,record:null};$('export-file').value='';$('export-password').value='';$('export-check').hidden=false;$('export-password-wrap').hidden=true;$('export-filename').textContent='';
           message('Backup download requested. Select the saved file below and verify that it opens with its password.');
         } catch (e) { if (token === revision && !closed) message(e.message); await gate.refresh(); }
         finally { button.disabled = false; }
@@ -225,7 +227,12 @@ export function startAccounts(manager = false) {
       if(!assessPassword($('new-signer-password').value).ok){$('new-signer-password').focus();return;}
       if($('new-signer-password').value!==$('confirm-signer-password').value){$('confirm-signer-password').focus();return;}
       const token=revision;passwordBusy=true;renderPasswordChange();
-      try{await keyringCall('changePassword',{oldPassword:$('old-signer-password').value,password:$('new-signer-password').value,confirm:$('confirm-signer-password').value});clearPassword();const stillHere=token===revision&&!closed;await gate.refresh();if(stillHere&&!closed&&screen==='settings')message('Signer password changed. Existing backup files still need their original passwords.');}
+      try{await keyringCall('changePassword',{oldPassword:$('old-signer-password').value,password:$('new-signer-password').value,confirm:$('confirm-signer-password').value});clearPassword();
+        await gate.refresh();
+        if(!closed){
+          if(!gate.state().unlocked)gate.setFeedback('Password changed. Unlock with your new password. Old backups use their original passwords.');
+          else if(screen==='settings')message('Signer password changed. Existing backup files still need their original passwords.');
+        }}
       catch(e){if(token===revision&&!closed){$('old-signer-password').value='';message(e.message);$('old-signer-password').focus();}}finally{passwordBusy=false;renderPasswordChange();}
     };
     $('save-name').onclick = async () => {
@@ -242,22 +249,25 @@ export function startAccounts(manager = false) {
   $('export-select').onclick=()=>{$('export-file').value='';$('export-file').click();};
   $('export-file').onchange=async()=>{
     const file=$('export-file').files[0],check=backupCheck;if(!file||!check)return;
-    check.record=null;$('export-password').value='';$('export-password-wrap').hidden=true;
+    const selection=Symbol();check.selection=selection;check.record=null;$('export-filename').textContent='';$('export-password').value='';$('export-password-wrap').hidden=true;
     try{
       if(file.size>10000)throw Error('Backup file is too large');
-      const record=JSON.parse(await file.text());
-      if(backupCheck!==check)return;
+      const bytes=await file.arrayBuffer();
+      if(await sha256(bytes)!==check.digest)throw Error('Choose the exact file from this download.');
+      const record=JSON.parse(new TextDecoder().decode(bytes));
+      if(backupCheck!==check||check.selection!==selection)return;
       if(record.role!==check.role||record.owner!==check.owner||record.chain_id!==N.chainId||record.network_id!==N.networkId)throw Error('Backup format, network, account, or key role mismatch');
       check.record=record;$('export-filename').textContent=file.name;$('export-password-wrap').hidden=false;$('export-password').focus();
-    }catch(e){message(e instanceof SyntaxError?'This is not a valid backup file. Choose the JSON file you downloaded.':e.message);}
+    }catch(e){if(backupCheck===check&&check.selection===selection)message(e instanceof SyntaxError?'This is not a valid backup file. Choose the JSON file you downloaded.':e.message);}
   };
   $('export-verify').onclick=async()=>{
     const check=backupCheck;if(!check?.record||!$('export-password').value){message('Select a backup and enter the password used for it.');return;}
+    const selection=check.selection;
     $('export-verify').disabled=true;
     try{
       await keyringCall('verifyExport',{owner:check.owner,record:check.record,password:$('export-password').value});
-      if(backupCheck===check){$('export-check').hidden=true;backupCheck=null;message('Backup verified. Keep this file and its password separately.');}
-    }catch(e){if(backupCheck===check)message(e.message);}
+      if(backupCheck===check&&check.selection===selection){$('export-check').hidden=true;backupCheck=null;message('Backup verified. Keep this file and its password separately.');}
+    }catch(e){if(backupCheck===check&&check.selection===selection)message(e.message);}
     finally{$('export-password').value='';$('export-verify').disabled=false;}
   };
   window.addEventListener('pagehide', () => { closed = true; invalidate(); });

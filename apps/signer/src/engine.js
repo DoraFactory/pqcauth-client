@@ -5,9 +5,10 @@ import { SIGNER_NETWORK as N, MEMOS } from '@dorafactory/pqcauth-sdk/signer-conf
 import { assertPlanState } from '@dorafactory/pqcauth-sdk/signer-chain';
 import { intentRequest, unsignedParts, buildSignedParts, proofDocument, transactionDocument, verifySignerResult } from '@dorafactory/pqcauth-sdk/signer-protocol';
 import { unlock, erase, publicAccount } from './vault.js';
-export async function registeredKeys(chain,owner,policy){
+export async function registeredKeys(chain,owner,policy,height){
   if(!policy)return null;
-  const r=await chain.query(`/doravota/pqcauth/v1/accounts/${owner}/keys/${p.uint64(policy.policy.recovery_key_id)}`);
+  if(!height)throw Error('Missing snapshot height for registered keys');
+  const r=await chain.query(`/doravota/pqcauth/v1/accounts/${owner}/keys/${p.uint64(policy.policy.recovery_key_id)}`,undefined,false,height);
   if(!r.key?.public_key||!policy.active_signing_key?.public_key)throw Error('Registered keys unavailable');
   return {signingPublicKey:policy.active_signing_key.public_key,recoveryPublicKey:r.key.public_key};
 }
@@ -16,7 +17,7 @@ export async function prepare(chain,intent,vault,password,progress=()=>{},guard=
   let signing,recovery;
   try{
     progress('Checking the network and account');const state=await chain.snapshot(intent.owner);await guard();
-    const keys=await registeredKeys(chain,intent.owner,state.policy);await guard();
+    const keys=await registeredKeys(chain,intent.owner,state.policy,state.height);await guard();
     if(keys&&(keys.signingPublicKey!==vault.signingPublicKey||keys.recoveryPublicKey!==vault.recoveryPublicKey))throw Error('Stored keys do not match the chain');
     const d={v:1,...structuredClone(intent),chainId:N.chainId,networkId:N.networkId,accountNumber:p.uint64(state.info.account_number).toString(),sequence:p.uint64(state.info.sequence??'0').toString(),keyId:state.policy?p.uint64(state.policy.active_signing_key.key_id).toString():'1',policyVersion:state.policy?p.uint64(state.policy.policy.policy_version).toString():'0',timeoutHeight:(BigInt(state.height)+120n).toString(),gasLimit:'2000000',feeAmount:(2000000n*BigInt(N.gasPrice)).toString(),memo:['send','delegate','explorer'].includes(intent.kind)?intent.memo:MEMOS[intent.kind],signingPublicKey:vault.signingPublicKey,recoveryPublicKey:vault.recoveryPublicKey};
     assertPlanState(d,state);
@@ -40,6 +41,7 @@ export async function prepare(chain,intent,vault,password,progress=()=>{},guard=
     }
     const simulate=async()=>{
       const x=buildSignedParts(d,d.kind==='register'?proofs:{transaction:b64(new Uint8Array(3309))});
+      await guard();
       const result=await chain.query('/cosmos/tx/v1beta1/simulate',{tx_bytes:b64(p.txRaw(x.body,x.auth,new Uint8Array(64)))});await guard();
       const gas=p.uint64(result.gas_info?.gas_used);if(gas<1n||gas>2000000n)throw Error('Invalid gas estimate');return gas;
     };

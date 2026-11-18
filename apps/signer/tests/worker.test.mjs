@@ -103,9 +103,10 @@ test('worker never returns private key material with review and requires unlocke
   const done=new Promise(r=>listeners.external({channel:SIGNER_CHANNEL,method:'sign',args:{...wallet,kind:'register'}},from,r));await flush();const win=windows.at(-1);
   const invoke=(action,args={})=>internal('keyring',win,{action,args});
   assert.equal((await invoke('unlock',{password:'synthetic-master-R8mQ2vK9xT4pN7zF6bW3jH5c'})).ok,true);
-  const review=await invoke('prepare');assert.equal(review.ok,true);assert.deepEqual(Object.keys(review.result),['plan']);assert.ok(!JSON.stringify(review).includes('secretKey'));
+  assert.equal((await invoke('prepare')).ok,false);
+  const review=await invoke('prepare',{allowRegistrationProofs:true});assert.equal(review.ok,true);assert.deepEqual(Object.keys(review.result),['plan']);assert.ok(!JSON.stringify(review).includes('secretKey'));
   await invoke('lock');assert.equal((await invoke('approve')).ok,false);
-  await invoke('unlock',{password:'synthetic-master-R8mQ2vK9xT4pN7zF6bW3jH5c'});assert.equal((await invoke('prepare')).ok,true);
+  await invoke('unlock',{password:'synthetic-master-R8mQ2vK9xT4pN7zF6bW3jH5c'});assert.equal((await invoke('prepare',{allowRegistrationProofs:true})).ok,true);
   delete saved[grantKey(N.origin,wallet.owner)];assert.match((await invoke('approve')).error,/revoked/);
   await internal('reject',win);assert.equal((await done).ok,false);
 });

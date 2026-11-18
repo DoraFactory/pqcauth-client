@@ -88,11 +88,16 @@ async function handleKeyring(message,sender){
     restoreSession.clear();
     if(!p||p.request.method!=='connect')throw Error('Connection request required');
     const epoch=keyring.epoch;
-    const check=async()=>{await approvalContext(message,sender);if(keyring.epoch!==epoch)throw Error('Signer was locked. Start again.');if(await keyring.account(owner))throw Error('Keys already exist; overwrite refused');};
+    const check=async()=>{await approvalContext(message,sender);if(keyring.epoch!==epoch)throw Error('Signer was locked. Start again.');};
     await check();
     if((await keyring.status()).recoveryRequired)throw Error('Signer keyring is missing. Restore from your encrypted backups.');
-    const state=await chain.snapshot(owner),keys=await registeredKeys(chain,owner,state.policy);await check();
-    return restoreSession.verify({id:p.id,owner,record:args.record,password:args.password,keys,expires:p.maxExpires,guard:check});
+    const state=await chain.snapshot(owner),keys=await registeredKeys(chain,owner,state.policy,state.height);await check();
+    const existing=await keyring.account(owner);
+    if(existing&&(!args.replaceMismatch||!keys||(existing.signingPublicKey===keys.signingPublicKey&&existing.recoveryPublicKey===keys.recoveryPublicKey)))throw Error('Keys already exist; overwrite refused');
+    if(args.replaceMismatch&&(!keys||keys.signingPublicKey!==args.expectedRegistered?.signingPublicKey||keys.recoveryPublicKey!==args.expectedRegistered?.recoveryPublicKey))throw Error('Registered keys changed. Verify the backup again.');
+    if(args.replaceMismatch&&(!existing||existing.signingPublicKey!==args.expectedLocalSigning||existing.recoveryPublicKey!==args.expectedLocalRecovery))throw Error('Saved keys changed. Reopen the connection request.');
+    if(existing&&keyring.recoveryDrafts.has(owner))throw Error('A temporary recovery key is still present. Restore the registered account in a separate browser profile.');
+    return restoreSession.verify({id:p.id,owner,previous:existing,record:args.record,password:args.password,keys,expires:p.maxExpires,guard:check});
   }
   const sessionGuard=keyring.capture();
   const guard=async()=>{sessionGuard();if(p){await approvalContext(message,sender);sessionGuard();}};
@@ -113,17 +118,17 @@ async function handleKeyring(message,sender){
   }
   if(action==='saveRestore'){
     if(p.request.method!=='connect')throw Error('Connection request required');
-    const state=await chain.snapshot(owner),keys=await registeredKeys(chain,owner,state.policy);await guard();
-    return restoreSession.save(p.id,owner,keyring,keys,guard);
+    const state=await chain.snapshot(owner),keys=await registeredKeys(chain,owner,state.policy,state.height);await guard();
+    return restoreSession.save(p.id,owner,keyring,keys,guard,args.confirmReplacement===true);
   }
   if(action==='import'){
     if(p.request.method!=='connect')throw Error('Connection request required');
-    const state=await chain.snapshot(owner),keys=await registeredKeys(chain,owner,state.policy);await guard();
+    const state=await chain.snapshot(owner),keys=await registeredKeys(chain,owner,state.policy,state.height);await guard();
     await keyring.importBackup(owner,args.record,args.password,keys,guard);return keyring.accountView(owner);
   }
   if(action==='connect'){
     if(p.request.method!=='connect')throw Error('Connection request required');
-    const v=await keyring.account(owner),state=await chain.snapshot(owner),keys=await registeredKeys(chain,owner,state.policy);await guard();
+    const v=await keyring.account(owner),state=await chain.snapshot(owner),keys=await registeredKeys(chain,owner,state.policy,state.height);await guard();
     if(keys&&(keys.signingPublicKey!==v?.signingPublicKey||keys.recoveryPublicKey!==v?.recoveryPublicKey))throw Error('Stored keys do not match the registered account');
     if(v?.records.recovery)throw Error('Verify your recovery backup to remove the older local recovery key.');
     if(!keys&&(!v?.verified.signing||!v?.verified.recovery))throw Error('Save and verify both backups first');
@@ -135,20 +140,27 @@ async function handleKeyring(message,sender){
     keyring.touch();approvals.finish(p.id,publicAccount(next));clearTimeout(timer);return true;
   }
   if(action==='discard'){discard();return true;}
+  const signingGuard=async()=>{
+    await guard();
+    const grant=grantKey(p.sender.origin,owner);
+    if((await chrome.storage.local.get(grant))[grant]!==p.request.args.walletPublicKey)throw Error('Website permission was revoked');
+    sessionGuard();
+  };
   if(action==='prepare'){
     if(p.request.method!=='sign')throw Error('Signature request required');
+    if(p.request.args.kind==='register'&&args.allowRegistrationProofs!==true)throw Error('Approve sharing the registration proofs to estimate the fee.');
     if(prepared||preparing.has(p.id))throw Error('An operation is already prepared');
     preparing.add(p.id);
     try {
     const v=await keyring.account(owner);
-    const result=await prepare(chain,p.request.args,v,null,()=>{},guard,keyring.keys.bind(keyring));
+    const result=await prepare(chain,p.request.args,v,null,()=>{},signingGuard,keyring.keys.bind(keyring));
     try{await guard();if(prepared)throw Error('An operation is already prepared');prepared={...result,requestId:p.id,sessionGuard};keyring.touch();return {plan:result.plan};}catch(e){erase(result.signing);throw e;}
     }finally{preparing.delete(p.id);}
   }
   if(action==='approve'){
     if(p.request.method!=='sign'||prepared?.requestId!==p.id)throw Error('Prepare and review the operation first');
     const current=prepared;prepared=null;activeSigning=current;
-    const reviewGuard=async()=>{await guard();current.sessionGuard();const grant=grantKey(p.sender.origin,owner);if((await chrome.storage.local.get(grant))[grant]!==p.request.args.walletPublicKey)throw Error('Website permission was revoked');};
+    const reviewGuard=async()=>{await signingGuard();current.sessionGuard();};
     try{const result=await approve(chain,current,reviewGuard);await reviewGuard();keyring.touch();approvals.finish(p.id,result);clearTimeout(timer);return true;}finally{erase(current.signing);if(activeSigning===current)activeSigning=null;}
   }
   throw Error('Unknown keyring operation');
