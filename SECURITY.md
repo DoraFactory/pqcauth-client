@@ -10,7 +10,7 @@ This is an experimental testnet client without an independent security audit. Do
 - Clearing plaintext keys from JavaScript memory is best effort. Password strings and runtime copies cannot be guaranteed to be fully erased.
 - While setup is unfinished, browser storage holds both encrypted key envelopes and public local-only check receipts. Locking clears plaintext but retains this encrypted draft. It is removed only after verified backups and matching active on-chain registration; pending, failed or abandoned setup retains it. This increases encrypted recovery-material exposure on the device until completion.
 - Browser storage is not a backup. Uninstalling, clearing a profile, or losing a device can destroy keys. Verify encrypted backups before migration.
-- Only the explicit v2 PBKDF2-SHA256-600000/AES-GCM backup format is supported. Old plaintext seed files and classical-wallet mnemonics are not automatically accepted.
+- Portable v2 and v4 backups use PBKDF2-SHA256-600000 and AES-GCM. Version 4 authenticates the paired public-key fingerprint. Two unregistered v2 backups require manual fingerprint confirmation. Old plaintext seed files and classical-wallet mnemonics are not automatically accepted.
 - Keplr holds classical private keys. PQC protection does not automatically revoke existing Authz/Feegrant grants and does not replace recovery of a lost classical account.
 - The extension bridge is an integration-testing channel, not a general dApp provider. It has no product-level site authorization flow and must not be expanded to arbitrary sites or networks.
 - Remote state comes from fixed HTTPS endpoints with version and network consistency checks, not cryptographic light-client proofs.

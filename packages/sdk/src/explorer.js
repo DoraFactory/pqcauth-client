@@ -5,7 +5,7 @@ import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import * as p from '@dorafactory/pqcauth-core/protocol';
 import { b64, unb64, bytesEqual, sha256, storageKey } from '@dorafactory/pqcauth-core/bytes';
-import { assertWalletBinding, assertSigned, submitOnce, txResult, assessExpiredTransaction } from './index.js';
+import { assertWalletBinding, assertSigned, submitOnce, txResult, transactionTimeout, assessExpiredTransaction } from './index.js';
 import { PqcSignerClient } from './signer-client.js';
 import { verifySignerResult, intentRequest } from './signer-protocol.js';
 import { SignerChain, assertPlanState, requiresPqc } from './signer-chain.js';
@@ -37,23 +37,35 @@ export class ExplorerCoordinator {
   pendingKey(owner){return storageKey(N.chainId,owner,'pending');}
   pending(owner){return JSON.parse(this.storage.getItem(this.pendingKey(owner))||'null');}
   persist(owner,result){result?this.storage.setItem(this.pendingKey(owner),JSON.stringify(result)):this.storage.removeItem(this.pendingKey(owner));}
+  async finishReceipt(owner,hash,result,guard){
+    if(!this.locks)throw Error('Use a browser with account-lock support');
+    return this.locks.request('pqcauth:'+N.chainId+':'+owner,{},()=>{
+      guard();
+      const current=this.pending(owner);
+      if(current?.txhash.toUpperCase()!==hash.toUpperCase())return current;
+      this.persist(owner,null);this.receipt(result);return result;
+    });
+  }
   async reconcile(owner,state,guard=()=>{}){
     const r=this.pending(owner);if(!r)return null;
     if(r.owner!==owner||r.chainId!==N.chainId||r.networkId!==N.networkId||! /^[0-9a-f]{64}$/i.test(r.txhash))throw Error('Invalid pending transaction record');
     let found;try{found=(await this.chain.query('/cosmos/tx/v1beta1/txs/'+r.txhash)).tx_response;}catch{}
     guard();
-    if(found){const final=txResult(found,true);if(final.txhash.toUpperCase()!==r.txhash.toUpperCase())throw Error('Receipt hash mismatch');this.persist(owner,null);this.receipt(final);return final;}
+    if(found){const final=txResult(found,true);if(final.txhash.toUpperCase()!==r.txhash.toUpperCase())throw Error('Receipt hash mismatch');return this.finishReceipt(owner,r.txhash,final,guard);}
     const expired=assessExpiredTransaction(r,{height:state.height,accountNumber:state.info.account_number,sequence:state.info.sequence??'0'});
-    if(expired==='expired-unused'){this.persist(owner,null);const result={...r,state:'expired-unused'};this.receipt(result);return result;}
-    this.receipt(r);return r;
+    if(expired==='expired-unused'){return this.finishReceipt(owner,r.txhash,{...r,state:'expired-unused'},guard);}
+    if(this.pending(owner)?.txhash===r.txhash)this.receipt(r);return this.pending(owner);
   }
   async settle(owner,hash){
     const guard=this.capture(owner),pending=this.pending(owner);
     if(!pending||pending.txhash.toUpperCase()!==hash.toUpperCase())return null;
     const result=txResult((await this.chain.query('/cosmos/tx/v1beta1/txs/'+hash)).tx_response,true);guard();
     if(result.txhash.toUpperCase()!==hash.toUpperCase())throw Error('Receipt hash mismatch');
-    if(this.pending(owner)?.txhash?.toUpperCase()===hash.toUpperCase())this.persist(owner,null);
-    this.receipt(result);return result;
+    return this.finishReceipt(owner,hash,result,guard);
+  }
+  async feeMode(owner){
+    const guard=this.capture(owner),state=await this.chain.snapshot(owner);guard();
+    return requiresPqc(state)?'signer':'manual';
   }
   async refresh(owner){const guard=this.capture(owner),state=await this.chain.snapshot(owner);guard();await this.reconcile(owner,state,guard);guard();return state;}
   async identity(owner,guard){
@@ -80,7 +92,7 @@ export class ExplorerCoordinator {
     if(!['register','enable','disable'].includes(kind))throw Error('Unsupported management operation');
     return this.withAccount(owner,async guard=>this.hybrid({...await this.identity(owner,guard),kind},guard));
   }
-  async execute({transaction:input,wallet,assertActive=()=>{},onBroadcast=()=>{}},classic){
+  async execute({transaction:input,wallet,manualFeesEdited=false,assertActive=()=>{},onBroadcast=()=>{}},classic){
     assertActive();
     if(input.chainId!==N.chainId)return classic();
     // Freeze the request before any await; the widget can continue rendering independently.
@@ -88,21 +100,26 @@ export class ExplorerCoordinator {
     return this.withAccount(owner,async guard=>{
       this.progress('checking');const state=await this.chain.snapshot(owner);guard();
       if(routeTransaction(transaction,state)==='hybrid'){
+        if(manualFeesEdited)throw Error('Protection is active. Reopen the form to review the signer fee.');
         if(wallet!=='Keplr')throw Error('Protected accounts currently require Keplr and PQC Signer');
         // Validate support before asking the user to connect the plugin.
         const key=await this.identity(owner,guard),intent=transferIntent(transaction,key);
         const r=await this.hybrid(intent,guard,onBroadcast);
         return {tx_response:{...r,code:r.code??0}};
       }
-      let attempted=false;
+      let attempted=false,deadline;
       const checkpoint=async(stage,details)=>{
         guard();this.progress(stage==='broadcast'?'submitting':'classic');
         const latest=await this.chain.snapshot(owner);guard();
         if(routeTransaction(transaction,latest)!=='classic'||String(latest.info.sequence??'0')!==String(transaction.signerData.sequence)||String(latest.info.account_number)!==String(transaction.signerData.accountNumber))throw Error('Account state changed. Prepare the transaction again.');
+        if(stage==='sign'){deadline=transactionTimeout(latest.height);return deadline;}
         if(stage==='broadcast'){
+          if(!deadline||details?.timeoutHeight!==deadline||details.sequence!==String(transaction.signerData.sequence)||
+             !/^[0-9a-f]{64}$/i.test(details.hash)||BigInt(latest.height)>=BigInt(deadline))
+            throw Error('Signed transaction validity changed. Prepare the transaction again.');
           if(attempted)throw Error('Repeated broadcast refused');
           onBroadcast(details.hash);guard();
-          this.persist(owner,{owner,chainId:N.chainId,networkId:N.networkId,kind:'classic',txhash:details.hash,state:'pending'});attempted=true;guard();
+          this.persist(owner,{owner,chainId:N.chainId,networkId:N.networkId,kind:'classic',accountNumber:String(latest.info.account_number),sequence:details.sequence,timeoutHeight:deadline,txhash:details.hash,state:'pending'});attempted=true;guard();
         }
       };
       try{

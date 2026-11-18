@@ -17,7 +17,7 @@ export class RestoreSession {
       try{if((keys&&b64(pair.publicKey)!==keys.signingPublicKey)||await sha256(pair.publicKey)!==record.public_key_sha256)throw Error('This backup does not match the registered key');}finally{erase(pair);}
       await guard();
       if(version!==this.version||this.now()>=expires)throw Error('Backup verification expired. Select the backup again.');
-      this.pending={id,owner,previous,keys:keys?{...keys}:null,seed,expires};seed=null;return true;
+      this.pending={id,owner,previous,expectedRecoveryHash:record.v===4?record.peer_sha256:null,keys:keys?{...keys}:null,seed,expires};seed=null;return true;
     }finally{seed?.fill(0);}
   }
   async save(id,owner,keyring,keys,guard,confirmReplacement=false){
@@ -31,7 +31,7 @@ export class RestoreSession {
       await active();
       if(!!keys!==!!p.keys||(keys&&(keys.signingPublicKey!==p.keys.signingPublicKey||keys.recoveryPublicKey!==p.keys.recoveryPublicKey)))throw Error('Registered keys changed. Verify the backup again.');
       if(p.previous&&!confirmReplacement)throw Error('Confirm replacing the local key first.');
-      return await keyring.importRestoredSeed(owner,p.seed,keys,active,p.previous);
+      return await keyring.importRestoredSeed(owner,p.seed,keys,active,p.previous,p.expectedRecoveryHash);
     }finally{if(this.pending===p)this.clear();}
   }
 }

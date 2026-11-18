@@ -13,13 +13,13 @@ function setup(registered=false){
 }
 test('ordinary account uses classic path without accessing PQC plugin; final hash persists',async()=>{
   const {c,calls}=setup(),hash='A'.repeat(64);
-  const result=await c.execute({transaction:tx(),wallet:'Keplr'},async guard=>{await guard('sign');await guard('broadcast',{hash});return {tx_response:{code:0,txhash:hash}};});
+  const result=await c.execute({transaction:tx(),wallet:'Keplr'},async guard=>{const timeoutHeight=await guard('sign');await guard('broadcast',{timeoutHeight,sequence:'0',hash});return {tx_response:{code:0,txhash:hash}};});
   assert.equal(result.tx_response.txhash,hash);assert.equal(c.pending(owner).txhash,hash);assert.equal(calls.includes('plugin'),false);
   await assert.rejects(c.execute({transaction:tx(),wallet:'Keplr'},()=>assert.fail('duplicate')),/pending/);
 });
 test('ordinary unknown broadcast outcome remains pending and is never retried',async()=>{
   const {c}=setup();let broadcasts=0;
-  const result=await c.execute({transaction:tx(),wallet:'Keplr'},async guard=>{await guard('sign');await guard('broadcast',{hash:'B'.repeat(64)});broadcasts++;throw Error('gateway 502');});
+  const result=await c.execute({transaction:tx(),wallet:'Keplr'},async guard=>{const timeoutHeight=await guard('sign');await guard('broadcast',{timeoutHeight,sequence:'0',hash:'B'.repeat(64)});broadcasts++;throw Error('gateway 502');});
   assert.equal(result.broadcastUnknown,true);assert.equal(c.pending(owner).state,'pending');assert.equal(broadcasts,1);
 });
 test('query failure, pending policy and protected unsupported operations never reach classic signer',async()=>{
@@ -41,7 +41,7 @@ test('self protection and global modes are combined, unknown mode is never ordin
 });
 test('state change after classic signing prevents broadcast and persistence',async()=>{
   const {c,chain}=setup();await assert.rejects(c.execute({transaction:tx(),wallet:'Keplr'},async guard=>{
-    await guard('sign');chain.state.info.sequence='1';await guard('broadcast',{hash:'C'.repeat(64)});assert.fail('broadcast');
+    const timeoutHeight=await guard('sign');chain.state.info.sequence='1';await guard('broadcast',{timeoutHeight,sequence:'0',hash:'C'.repeat(64)});assert.fail('broadcast');
   }),/changed/);assert.equal(c.pending(owner),null);
 });
 test('request freezes before asynchronous classification and other chains do not query Dora',async()=>{
@@ -54,7 +54,7 @@ test('strict send schema rejects unknown fields, bad amount, address, fee grant,
 });
 test('explicit classic rejection clears pending; account guard failure stops signing',async()=>{
   const {c}=setup();const hash='D'.repeat(64);
-  await assert.rejects(c.execute({transaction:tx(),wallet:'Keplr'},async guard=>{await guard('sign');await guard('broadcast',{hash});const e=Error('rejected');e.txResponse={txhash:hash,code:11};throw e;}),/rejected/);
+  await assert.rejects(c.execute({transaction:tx(),wallet:'Keplr'},async guard=>{const timeoutHeight=await guard('sign');await guard('broadcast',{timeoutHeight,sequence:'0',hash});const e=Error('rejected');e.txResponse={txhash:hash,code:11};throw e;}),/rejected/);
   assert.equal(c.pending(owner),null);
   c.capture=()=>()=>{throw Error('Account changed');};await assert.rejects(c.execute({transaction:tx(),wallet:'Keplr'},()=>assert.fail('sign')),/changed/);
 });
@@ -102,7 +102,7 @@ test('strict delegation intent rejects mismatched signer, prefix/checksum, extra
 });
 test('ordinary delegation uses classic signer; protected delegation missing plugin never downgrades',async()=>{
   const {c,calls}=setup();const hash='F'.repeat(64);
-  await c.execute({transaction:delegation(),wallet:'Keplr'},async guard=>{await guard('sign');await guard('broadcast',{hash});return {tx_response:{code:0,txhash:hash}};});
+  await c.execute({transaction:delegation(),wallet:'Keplr'},async guard=>{const timeoutHeight=await guard('sign');await guard('broadcast',{timeoutHeight,sequence:'0',hash});return {tx_response:{code:0,txhash:hash}};});
   assert.equal(calls.includes('plugin'),false);
   const protectedAccount=setup(true);protectedAccount.c.identity=async()=>wallet;
   await assert.rejects(protectedAccount.c.execute({transaction:delegation(),wallet:'Keplr'},()=>assert.fail('downgrade')),/missing plugin/);
@@ -130,7 +130,7 @@ test('legacy signer is rejected with reload guidance before requesting account, 
 test('every supported Explorer message keeps ordinary accounts on their original wallet path',async()=>{
  for(const {message} of messageVectors){const {c,calls}=setup();const t=tx();t.messages=[message];
    const hash='E'.repeat(64);let classic=0;
-   await c.execute({transaction:t,wallet:'Keplr'},async guard=>{classic++;await guard('sign');await guard('broadcast',{hash});return {tx_response:{code:0,txhash:hash}};});
+   await c.execute({transaction:t,wallet:'Keplr'},async guard=>{classic++;const timeoutHeight=await guard('sign');await guard('broadcast',{timeoutHeight,sequence:'0',hash});return {tx_response:{code:0,txhash:hash}};});
    assert.equal(classic,1);assert.equal(calls.includes('plugin'),false);
  }
 });
@@ -142,9 +142,9 @@ test('UI cancellation during classification and classic preparation cannot sign 
   if(stage==='classification'){const snapshot=chain.snapshot;chain.snapshot=async(...args)=>{await gate.promise;return snapshot(...args);};}
   const operation=c.execute({transaction:tx(),wallet:'Keplr',assertActive(){if(!active)throw Error('UI cancelled');}},async checkpoint=>{
    if(stage==='prepare')await gate.promise;
-   await checkpoint('sign');signs++;
+   const timeoutHeight=await checkpoint('sign');signs++;
    if(stage==='sign')await gate.promise;
-   await checkpoint('broadcast',{hash:'A'.repeat(64)});broadcasts++;
+   await checkpoint('broadcast',{timeoutHeight,sequence:'0',hash:'A'.repeat(64)});broadcasts++;
   });
   await new Promise(r=>setImmediate(r));active=false;gate.resolve();
   await assert.rejects(operation,/UI cancelled/);assert.equal(signs,stage==='sign'?1:0);assert.equal(broadcasts,0);assert.equal(c.pending(owner),null);
@@ -162,7 +162,7 @@ test('local hash is announced before submission; cancelled broadcast retains the
  const {c}=setup(),hash='A'.repeat(64);let active=true,announced;
  const context={transaction:tx(),wallet:'Keplr',assertActive(){if(!active)throw Error('UI cancelled');},onBroadcast:h=>announced=h};
  const result=await c.execute(context,async checkpoint=>{
-  await checkpoint('sign');await checkpoint('broadcast',{hash});assert.equal(announced,hash);assert.equal(c.pending(owner).txhash,hash);
+  const timeoutHeight=await checkpoint('sign');await checkpoint('broadcast',{timeoutHeight,sequence:'0',hash});assert.equal(announced,hash);assert.equal(c.pending(owner).txhash,hash);
   active=false;throw Error('transport timeout');
  });
  assert.equal(result.broadcastUnknown,true);assert.equal(c.pending(owner).txhash,hash);
@@ -171,14 +171,15 @@ test('local hash is announced before submission; cancelled broadcast retains the
 });
 test('malformed or wrong-hash classic replies never clear the locally identified pending transaction',async()=>{
  for(const response of [{txhash:'B'.repeat(64),code:0},{txhash:'A'.repeat(64),code:null},{txhash:'A'.repeat(64),code:false}]){
-  const {c}=setup();const result=await c.execute({transaction:tx()},async checkpoint=>{await checkpoint('broadcast',{hash:'A'.repeat(64)});return {tx_response:response};});
+  const {c}=setup();const result=await c.execute({transaction:tx()},async checkpoint=>{const timeoutHeight=await checkpoint('sign');await checkpoint('broadcast',{timeoutHeight,sequence:'0',hash:'A'.repeat(64)});return {tx_response:response};});
   assert.equal(result.broadcastUnknown,true);assert.equal(c.pending(owner).txhash,'A'.repeat(64));
  }
 });
 
 test('adapter cancellation after reserving a hash but before broadcast releases the reservation',async()=>{
  const {c}=setup();await assert.rejects(c.execute({transaction:tx()},async checkpoint=>{
-  await checkpoint('broadcast',{hash:'A'.repeat(64)});
+  const timeoutHeight=await checkpoint('sign');
+  await checkpoint('broadcast',{timeoutHeight,sequence:'0',hash:'A'.repeat(64)});
   const e=Error('Dialog closed before network submission');e.code='BROADCAST_NOT_ATTEMPTED';throw e;
  }),/Dialog closed/);assert.equal(c.pending(owner),null);
 });

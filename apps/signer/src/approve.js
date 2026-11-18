@@ -39,6 +39,12 @@ function importing(){
   return !legacy()&&!ready()&&!!(onChain||restoring||vault)&&!vault?.records[backupRole()]&&!(backupRole()==='recovery'&&vault?.recoveryAvailable);
 }
 const interruptedRecovery=()=>!!vault?.recoveryIsolation&&!onChain&&!vault.verified.recovery&&!vault.records.recovery&&!vault.recoveryAvailable;
+function partialImport(){
+  return accountChecked&&ctx?.request.method==='connect'&&!onChain&&!!vault?.records.signing&&vault.verified.signing&&!vault.recoveryPublicKey;
+}
+function legacyPair(){
+  return partialImport()&&!vault.expectedRecoveryHash&&stagedBackup?.record.role==='recovery'&&stagedBackup.record.v===2;
+}
 function render(){
   if(!ctx){if(finished){uiText('title','Request closed');uiText('operation-intent','Return to the website to start a new request.');uiText('reject','Close');$('keyring-host').hidden=true;}return;}
   $('site-origin').textContent=ctx.origin;$('request-network').textContent=N.chainId;$('request-owner').textContent=ctx.request.args.owner;
@@ -68,6 +74,10 @@ function render(){
   $('keyring-host').hidden=firstRestore||choose||finished;
   $('flow-wrap').hidden=(!unlocked&&!firstRestore&&!choose)||finished||!accountChecked;
   $('interrupted-recovery').hidden=!interruptedRecovery();
+  $('partial-import').hidden=!partialImport()||!unlocked;
+  $('abandon-import').disabled=busy||!$('confirm-abandon').checked;
+  $('legacy-pair').hidden=!legacyPair();
+  if(legacyPair())$('pair-fingerprints').textContent=tr('Signing key fingerprint')+' · '+vault.records.signing.public_key_sha256+'\n'+tr('Recovery key fingerprint')+' · '+stagedBackup.record.public_key_sha256;
   $('restart-draft').disabled=busy||!$('restart-confirm').checked;
   $('recovery-isolation-note').hidden=mismatch||!vault||(!vault.records.recovery&&!vault.recoveryIsolation);
   uiText('recovery-isolation-note',vault?.records.recovery?'An older recovery key is still saved here. Verify its backup to remove the local copy.':'Only your signing key is saved on this device. Keep the recovery backup on a separate device or offline.');
@@ -106,7 +116,7 @@ function render(){
   $('save-restore').disabled=busy||(mismatch&&!$('confirm-replacement').checked);
   $('choose-create').disabled=$('restore').disabled=busy||finished;
   $('convert').disabled=busy||!$('legacy-password').value;
-  $('import-confirm').disabled=busy||!$('password').value;
+  $('import-confirm').disabled=busy||!$('password').value||(legacyPair()&&!$('confirm-pair').checked);
   uiText('import-confirm',firstRestore?'Verify original password':checking?'Verify backup':'Import backup');
   for(const key of ['choose-create','restore','download','verify','import-select','backup-back','reveal-backup-password'])$(key).disabled=busy||finished;
   $('retry-load').hidden=!loadFailed||finished;$('retry-load').disabled=busy;
@@ -128,6 +138,12 @@ $('reveal-backup-password').onclick=()=>{$('password').type=$('password').type==
 const createKey=()=>run(async()=>{if(!accountChecked||vault||onChain)throw Error('Existing keys must be reused. Creating replacement keys is not allowed.');status('Creating and encrypting your two backups');vault=await call('create');await guard();status('Save the first file, then select it to check that it opens.');});
 $('choose-create').onclick=()=>{if(busy||finished||!accountChecked)return;creating=true;clearInputs();status('');render();if(gate.state().unlocked)createKey();};
 $('create-key').onclick=createKey;
+$('confirm-abandon').onchange=$('confirm-pair').onchange=render;
+$('abandon-import').onclick=()=>run(async()=>{
+  if(!partialImport()||!$('confirm-abandon').checked)return;
+  await call('abandonPartialImport',{confirm:true,signingPublicKey:vault.signingPublicKey});
+  $('confirm-abandon').checked=false;restoring=false;creating=false;restoreVerified=false;stagedBackup=null;downloadedRole=null;clearInputs();status('');await loadAccount();
+});
 $('restart-confirm').onchange=render;
 $('restart-draft').onclick=()=>run(async()=>{
   if(!interruptedRecovery()||!$('restart-confirm').checked)throw Error('Confirm restarting this unfinished account first.');
@@ -161,8 +177,8 @@ $('file').onchange=()=>run(async()=>{
     contents=new TextDecoder().decode(bytes);
   }else contents=await file.text();
   let record;try{record=JSON.parse(contents);}catch{throw Error('This is not a valid backup file. Choose the JSON file you downloaded.');}await guard();
-  if(record?.v!==2||record.kdf!=='PBKDF2-SHA256-600000'||record.owner!==ctx.request.args.owner||record.chain_id!==N.chainId||record.network_id!==N.networkId||record.role!==backupRole())throw Error('Backup format, network, account, or key role mismatch');
-  stagedBackup={record,name:file.name};$('file').value='';status(checkingNewBackup()?'File selected. Verify your backup to continue.':'Enter the password used for this backup to continue.');render();$('password').focus();
+  if(![2,4].includes(record?.v)||record.kdf!=='PBKDF2-SHA256-600000'||record.owner!==ctx.request.args.owner||record.chain_id!==N.chainId||record.network_id!==N.networkId||record.role!==backupRole())throw Error('Backup format, network, account, or key role mismatch');
+  $('confirm-pair').checked=false;stagedBackup={record,name:file.name};$('file').value='';status(checkingNewBackup()?'File selected. Verify your backup to continue.':'Enter the password used for this backup to continue.');render();$('password').focus();
 });
 $('import-confirm').onclick=()=>run(async()=>{
   const checking=checkingBackup();
@@ -173,7 +189,7 @@ $('import-confirm').onclick=()=>run(async()=>{
     $('confirm-replacement').checked=false;clearInputs();stagedBackup=null;restoreVerified=true;gate.setAccountState('restore-verified');
     status(mismatch?'Backup matches the registered key. Confirm replacement to save it.':'Original backup password verified. Finish device setup to save this key.');return;
   }
-  status('Decrypting and checking your backup…');vault=await call('import',{record:stagedBackup.record,password:$('password').value});clearInputs();stagedBackup=null;await guard();
+  status('Decrypting and checking your backup…');vault=await call('import',{record:stagedBackup.record,password:$('password').value,confirmLegacyPair:legacyPair()&&$('confirm-pair').checked});clearInputs();stagedBackup=null;await guard();
   downloadedRole=null;
   status(checking?(ready()?'Both backups verified. Connect this account to continue.':'Signing backup verified. Download your recovery backup next.'):(ready()?'Key imported. You can now connect this account.':'Signing key imported. Select your recovery backup next.'));
 });

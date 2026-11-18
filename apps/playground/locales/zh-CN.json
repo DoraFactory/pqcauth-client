@@ -634,8 +634,8 @@
   "Could not save your account selection.": "无法保存账户选择，请重试。",
   "Website disconnected for this account.": "已断开此账户与该网站的连接。",
   "Could not disconnect this website.": "无法断开网站连接，请重试。",
-  "Signing key fingerprint": "签名公钥指纹",
-  "Recovery key fingerprint": "恢复公钥指纹",
+  "Signing key fingerprint": "签名密钥指纹",
+  "Recovery key fingerprint": "恢复密钥指纹",
   "Fingerprint unavailable": "无法读取公钥指纹",
   "Could not load saved accounts. Reopen the extension.": "无法读取已保存的账户，请重新打开插件。",
   "Address copied.": "地址已复制。",
@@ -939,5 +939,16 @@
   "Password used for this backup": "保存此备份时使用的密码",
   "After changing your password, export and verify new signing backups for each account. Your separately stored recovery backup is not changed; keep its original password.": "修改密码后，请为每个账户重新导出并验证签名备份。单独保存的恢复备份不会改变，请保留其原密码。",
   "Review account backups": "检查各账户备份",
-  "Return to open request": "返回未完成的请求"
+  "Return to open request": "返回未完成的请求",
+  "These older backups have no pair identifier. Check both fingerprints against your saved records before registration.": "这两份旧备份没有配对标识。请在注册前将两个指纹与你保存的记录逐一核对。",
+  "I confirm this signing and recovery key combination.": "我已核对并确认这组签名密钥和恢复密钥。",
+  "Missing the recovery backup?": "找不到恢复备份？",
+  "You can remove this unfinished import from this device and start again. Keep your original signing backup.": "你可以移除本机上尚未完成的导入，然后重新开始。请保留原来的签名备份。",
+  "Remove this unfinished local import.": "我确认移除本机上尚未完成的导入。",
+  "Discard partial import": "放弃此次导入",
+  "Only a partial signing backup import can be abandoned.": "仅可放弃尚未配对的签名备份导入。",
+  "These backups belong to different key pairs.": "所选签名备份和恢复备份不属于同一组密钥。",
+  "Confirm the two legacy fingerprints before continuing.": "请先核对并确认两份旧备份的指纹。",
+  "Confirm abandoning this partial import.": "请先确认放弃此次导入。",
+  "Invalid backup pair fingerprint": "备份的配对指纹无效"
 }

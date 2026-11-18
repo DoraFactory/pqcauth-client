@@ -21,6 +21,12 @@ export class PendingApproval {
     if(this.current)throw Error('Another approval is open. Complete or close it first.');
     const id=crypto.randomUUID(),now=Date.now();this.current={id,request,sender,reply,expires:now+SIGNER_IDLE_MS,maxExpires:now+(request.method==='connect'?SIGNER_SETUP_MAX_MS:SIGNER_IDLE_MS)};return this.current;
   }
-  take(id){if(!this.current||this.current.id!==id)throw Error('Request closed or expired');return this.current;}
-  finish(id,result,error){const p=this.take(id);this.current=null;p.reply(error?{ok:false,error}:{ok:true,result});return p;}
+  take(id){if(!this.current||this.current.id!==id||Date.now()>=this.current.expires)throw Error('Request closed or expired');return this.current;}
+  cancel(id,error){
+    const p=this.current;
+    if(!p||p.id!==id)return;
+    this.current=null;
+    p.reply({ok:false,error});
+  }
+  finish(id,result,error){if(error)return this.cancel(id,error);const p=this.take(id);this.current=null;p.reply({ok:true,result});return p;}
 }

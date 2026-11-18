@@ -15,7 +15,7 @@ const keyring=new Keyring(chrome.storage.local,Date.now,discard);
 // Timers are best effort in MV3. Every private operation also checks the deadline;
 // service-worker suspension discards the in-memory session and locks earlier.
 setInterval(()=>keyring.status().catch(()=>keyring.lock()),10000).unref?.();
-const fail=message=>{const p=approvals.current;if(!p)return;keyring.clearRecovery(p.request.args.owner);discard();approvals.finish(p.id,null,message);clearTimeout(timer);if(p.windowId)chrome.windows.remove(p.windowId).catch(()=>{});};
+const fail=message=>{const p=approvals.current;if(!p)return;keyring.clearRecovery(p.request.args.owner);discard();clearTimeout(timer);if(p.windowId)chrome.windows.remove(p.windowId).catch(()=>{});approvals.cancel(p.id,message);};
 function scheduleExpiry(p){clearTimeout(timer);timer=setTimeout(()=>{if(approvals.current===p)fail('Signer request expired');},Math.max(0,p.expires-Date.now()));}
 async function signerStatus(){
   if(approvals.current&&Date.now()>=approvals.current.expires)fail('Signer request expired');
@@ -111,6 +111,11 @@ async function handleKeyring(message,sender){
     if((await chain.snapshot(owner)).policy)throw Error('Account is already registered. Import its backup.');
     await guard();await keyring.createAccount(owner,guard);return keyring.accountView(owner);
   }
+  if(action==='abandonPartialImport'){
+    if(p.request.method!=='connect'||args.confirm!==true)throw Error('Confirm abandoning this partial import.');
+    const check=async()=>{await guard();if((await chain.snapshot(owner)).policy)throw Error('Account is already registered. Import its backup.');await guard();};
+    await keyring.abandonPartialImport(owner,args.signingPublicKey,check);discard();return true;
+  }
   if(action==='restartDraft'){
     if(!p||p.request.method!=='connect'||args.confirm!==true)throw Error('Confirm restarting this unfinished account first.');
     const check=async()=>{await guard();if((await chain.snapshot(owner)).policy)throw Error('Account is already registered. Import its backup.');await guard();};
@@ -124,7 +129,7 @@ async function handleKeyring(message,sender){
   if(action==='import'){
     if(p.request.method!=='connect')throw Error('Connection request required');
     const state=await chain.snapshot(owner),keys=await registeredKeys(chain,owner,state.policy,state.height);await guard();
-    await keyring.importBackup(owner,args.record,args.password,keys,guard);return keyring.accountView(owner);
+    await keyring.importBackup(owner,args.record,args.password,keys,guard,args.confirmLegacyPair===true);return keyring.accountView(owner);
   }
   if(action==='connect'){
     if(p.request.method!=='connect')throw Error('Connection request required');
@@ -173,11 +178,12 @@ chrome.runtime.onMessageExternal.addListener((message,sender,reply)=>{
     if(message.method!=='connect'&&saved[grant]!==message.args.walletPublicKey)throw Error('Connect and approve this account in PQC Signer first');
     if(message.method==='getAccount'){const v=saved[vaultKey(message.args.owner)];if(!v)throw Error('Account key is not saved');reply({ok:true,result:publicAccount(v)});return;}
     if(passwordChanging)throw Error('Password change is in progress. Try connecting again when it finishes.');
+    if(approvals.current&&Date.now()>=approvals.current.expires)fail('Signer request expired');
     const p=approvals.begin(message,sender,reply);scheduleExpiry(p);
     try{const win=await chrome.windows.create({url:chrome.runtime.getURL('approve.html#'+p.id),type:'popup',width:420,height:680,focused:true});
       if(approvals.current!==p){await chrome.windows.remove(win.id).catch(()=>{});return;}
       p.windowId=win.id;p.uiTabId=win.tabs?.[0]?.id;
-    }catch(e){fail(e.message);}
+    }catch(e){if(approvals.current===p)fail(e.message);}
   })().catch(e=>reply({ok:false,error:e.message}));return true;
 });
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{

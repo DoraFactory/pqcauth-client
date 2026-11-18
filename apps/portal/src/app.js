@@ -40,7 +40,7 @@ function render(){
 }
 async function run(task){if(busy)return;busy=true;render();try{await task();}catch(e){progress('Operation stopped',e.message);}finally{busy=false;render();}}
 const walletArgs=()=>({owner:wallet.bech32Address,walletPublicKey:b64(wallet.pubKey)});
-async function refresh(){const s=session.capture();const next=await chain.snapshot(s.owner);s.assert();snapshot=next;await reconcile(s);s.assert();render();}
+async function refresh(){const s=session.capture();const next=await chain.snapshot(s.owner);s.assert();snapshot=next;await navigator.locks.request('pqcauth:'+N.chainId+':'+s.owner,async()=>{s.assert();await reconcile(s);});s.assert();render();}
 function showReceipt(r){$('receipt').hidden=false;uiText('result',r.state==='confirmed'?'Transaction confirmed.':r.state==='rejected'?'Node rejected this transaction.':r.state==='failed'?'Transaction failed on-chain.':'Transaction outcome is still pending.');$('hash').textContent=r.txhash;uiText('receipt-help',r.state==='pending'?'Refresh to query the existing transaction. It will not be sent again.':r.state==='confirmed'?'Refresh to verify the latest protection state.':'');}
 async function reconcile(s){
   const record=pending();if(!record)return;

@@ -31,7 +31,7 @@ function fixture(initial,registered=false,waitForSnapshot=false,withoutSaved=fal
     if(action==='create'){await keyring.createAccount(wallet.owner);return keyring.accountView(wallet.owner);}
     if(action==='restartDraft'){if(registered)throw Error('Account is already registered. Import its backup.');await keyring.restartDraft(wallet.owner,args.signingPublicKey,async()=>{});return keyring.accountView(wallet.owner);}
     if(action==='export')return keyring.exportBackup(wallet.owner,args.role);
-    if(action==='import'){await keyring.importBackup(wallet.owner,args.record,args.password,registered?{signingPublicKey:initial.signingPublicKey,recoveryPublicKey:initial.recoveryPublicKey}:null);return keyring.accountView(wallet.owner);}
+    if(action==='import'){await keyring.importBackup(wallet.owner,args.record,args.password,registered?{signingPublicKey:initial.signingPublicKey,recoveryPublicKey:initial.recoveryPublicKey}:null,undefined,args.confirmLegacyPair);return keyring.accountView(wallet.owner);}
     if(action==='migrate')return keyring.migrate(wallet.owner,args.password,args.recoveryPassword||args.password);
     if(action==='prepare'){workerPrepared=await engine.prepare(chain,context.request.args,await keyring.account(wallet.owner),null,()=>{},keyring.capture(),keyring.keys.bind(keyring));return {plan:workerPrepared.plan};}
     if(action==='discard'){restoreSession.clear();vaultTools.erase(workerPrepared?.signing);workerPrepared=null;return true;}
