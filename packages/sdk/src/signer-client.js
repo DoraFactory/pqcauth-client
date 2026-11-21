@@ -10,7 +10,12 @@ export class PqcSignerClient {
     else throw Error('Unsupported signer method');
     return new Promise((resolve,reject)=>{
       if(!this.runtime?.sendMessage)return reject(Error('Install PQC Signer in Chrome, then reload this page.'));
-      const timer=setTimeout(()=>reject(Error('Signer request expired. Close its window and try again.')),(method==='connect'?SIGNER_SETUP_MAX_MS:SIGNER_IDLE_MS)+5000);
+      const needsApproval = method === 'connect' || method === 'sign';
+      const deadline = method === 'connect' ? SIGNER_SETUP_MAX_MS : SIGNER_IDLE_MS;
+      const timer = setTimeout(() => reject(Error(needsApproval
+        ? 'Signer request expired. Close its window and try again.'
+        : 'PQC Signer did not respond. Check the extension in Chrome, then try again.')),
+        needsApproval ? deadline + 5000 : 8000);
       this.runtime.sendMessage(SIGNER_EXTENSION_ID,{channel:SIGNER_CHANNEL,method,args},response=>{
         clearTimeout(timer);
         if(this.runtime.lastError)return reject(Error('PQC Signer is unavailable. Check that it is installed and enabled.'));

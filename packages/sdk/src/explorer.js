@@ -141,7 +141,7 @@ export class ExplorerCoordinator {
     },assertActive);
   }
   async hybrid(intent,guard,onBroadcast=()=>{}){
-    this.progress('pqc');
+    this.progress('checkingSigner');
     const capabilities=await this.signer.request('ping');guard();
     // Earlier builds report only protocol version 1 and reject delegation fields.
     if(['delegate','explorer'].includes(intent.kind)&&(capabilities?.version!==1||!Array.isArray(capabilities.actions)||!capabilities.actions.includes(intent.kind))){
@@ -153,9 +153,12 @@ export class ExplorerCoordinator {
     catch(e){
       // Only a missing website grant leads to connection; all other failures stop.
       if(!e.message.includes('Connect and approve this account'))throw e;
+      guard();
+      this.progress('connect');
       account=await this.signer.connect({owner:intent.owner,walletPublicKey:intent.walletPublicKey});
     }
-    guard();const result=await this.signer.sign(intent);guard();
+    guard();this.progress('pqc');
+    const result=await this.signer.sign(intent);guard();
     const built=verifySignerResult(intent,account,result,ml_dsa65),d=result.plan;
     this.progress('verifying');assertPlanState(d,await this.chain.snapshot(intent.owner));guard();
     const expected={bodyBytes:new Uint8Array(built.body),authInfoBytes:new Uint8Array(built.auth),chainId:N.chainId,accountNumber:Long.fromString(d.accountNumber,true)};

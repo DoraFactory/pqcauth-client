@@ -183,3 +183,17 @@ test('adapter cancellation after reserving a hash but before broadcast releases 
   const e=Error('Dialog closed before network submission');e.code='BROADCAST_NOT_ATTEMPTED';throw e;
  }),/Dialog closed/);assert.equal(c.pending(owner),null);
 });
+
+test('only asks for PQC confirmation when dispatching sign, after any required connection',async()=>{
+  for(const granted of [false,true]){
+    const {c,calls}=setup(true);
+    c.signer={
+      request:async()=>{calls.push('ping');return {version:1};},
+      getAccount:async()=>{calls.push('account');if(!granted)throw Error('Connect and approve this account');return wallet;},
+      connect:async()=>{calls.push('popup-connect');return wallet;},
+      sign:async()=>{calls.push('popup-sign');throw Error('stop at approval');}
+    };
+    await assert.rejects(c.hybrid({...wallet,kind:'send'},()=>{}),/stop at approval/);
+    assert.deepEqual(calls,['checkingSigner','ping','account',...(granted?[]:['connect','popup-connect']),'pqc','popup-sign']);
+  }
+});
