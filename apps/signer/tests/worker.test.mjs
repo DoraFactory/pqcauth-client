@@ -10,7 +10,7 @@ import {wallet,fakeChain,oldPasswordVault} from './fixtures.mjs';
 import {SignerChain} from '@dorafactory/pqcauth-sdk/signer-chain';import {vaultKey} from '../src/vault.js';import {grantKey} from '../src/gateway.js';
 const listeners={},saved={},windows=[],extraContexts=[];let seq=1;
 const event=name=>({addListener:fn=>listeners[name]=fn});
-globalThis.chrome={runtime:{getManifest:()=>({version:'0.1.22'}),id:'extension',getContexts:async(filter={})=>[...windows.map(w=>({contextType:'TAB',documentId:'approval-doc-'+w.id,tabId:w.id+100,windowId:w.id,documentUrl:w.url,frameId:0})),...extraContexts].filter(c=>(!filter.documentIds||filter.documentIds.includes(c.documentId))&&(!filter.documentUrls||filter.documentUrls.includes(c.documentUrl))&&(!filter.contextTypes||filter.contextTypes.includes(c.contextType))),getURL:p=>'chrome-extension://extension/'+p,onMessageExternal:event('external'),onMessage:event('internal')},storage:{local:{setAccessLevel:async()=>{},get:async keys=>Object.fromEntries((keys===null?Object.keys(saved):Array.isArray(keys)?keys:[keys]).filter(k=>k in saved).map(k=>[k,saved[k]])),set:async v=>Object.assign(saved,v),remove:async k=>delete saved[k]}},windows:{create:async options=>{const id=seq++;windows.push({id,...options});return {id,tabs:[{id:id+100}]};},remove:async()=>{},onRemoved:event('windowRemoved')},tabs:{get:async()=>({url:N.origin+'/signer/'}),onRemoved:event('tabRemoved'),onUpdated:event('tabUpdated'),create:async()=>{}},action:{onClicked:event('click')}};
+globalThis.chrome={runtime:{getManifest:()=>({version:'0.1.22'}),id:'extension',getContexts:async(filter={})=>[...windows.map(w=>({contextType:'TAB',documentId:'approval-doc-'+w.id,tabId:w.id+100,windowId:w.id,documentUrl:w.url,frameId:0})),...extraContexts].filter(c=>(!filter.documentIds||filter.documentIds.includes(c.documentId))&&(!filter.documentUrls||filter.documentUrls.includes(c.documentUrl))&&(!filter.contextTypes||filter.contextTypes.includes(c.contextType))),getURL:p=>'chrome-extension://extension/'+p,onMessageExternal:event('external'),onMessage:event('internal')},storage:{local:{setAccessLevel:async()=>{},get:async keys=>Object.fromEntries((keys===null?Object.keys(saved):Array.isArray(keys)?keys:[keys]).filter(k=>k in saved).map(k=>[k,saved[k]])),set:async v=>Object.assign(saved,v),remove:async keys=>{for(const k of [].concat(keys))delete saved[k];}}},windows:{create:async options=>{const id=seq++;windows.push({id,...options});return {id,tabs:[{id:id+100}]};},remove:async()=>{},onRemoved:event('windowRemoved')},tabs:{get:async()=>({url:N.origin+'/signer/'}),onRemoved:event('tabRemoved'),onUpdated:event('tabUpdated'),create:async()=>{}},action:{onClicked:event('click')}};
 SignerChain.prototype.snapshot=async owner=>fakeChain(saved[vaultKey(owner)],false).snapshot();
 SignerChain.prototype.query=async()=>({gas_info:{gas_used:'300000'}});
 await import('../src/worker.js');
@@ -25,7 +25,10 @@ test('actual worker grants only after popup completion; getAccount returns publi
   const invoke=(action,args={})=>internal('keyring',win,{action,args});
   const password='synthetic-master-R8mQ2vK9xT4pN7zF6bW3jH5c';
   assert.equal((await invoke('setup',{password,confirm:password})).ok,true);
-  assert.equal((await invoke('create')).ok,true);
+  assert.equal((await invoke('create',{name:'   '})).ok,false);
+  assert.equal(saved[vaultKey(wallet.owner)],undefined);
+  assert.equal((await invoke('create',{name:' Daily '})).ok,true);
+  assert.equal(saved[nameKey(wallet.owner)],'Daily');
   for(const role of ['signing','recovery']){const record=(await invoke('export',{role})).result;assert.equal((await invoke('import',{record})).ok,true);}
   assert.equal((await internal('finish',win)).ok,false,'old bypass completion is disabled');
   assert.equal((await invoke('connect')).ok,true);assert.equal((await q.done).ok,true);
@@ -85,7 +88,7 @@ test('keyring control rejects webpages, wrong extension and closed documents',as
   for(const sender of [from,{...ui(win),id:'other'},{...ui(win),url:'chrome-extension://extension/unknown.html'},{...ui(win),url:'chrome-extension://extension/popup.html'}]){
     const reply=await new Promise(r=>listeners.internal({op:'keyring',action:'status'},sender,r));assert.equal(reply.ok,false);
   }
-  const status=await internal('keyring',win,{action:'status'});assert.deepEqual(Object.keys(status.result).sort(),['epoch','exists','expires','hasSavedKeys','recoveryRequired','unlocked']);
+  const status=await internal('keyring',win,{action:'status'});assert.deepEqual(Object.keys(status.result).sort(),['epoch','exists','expires','hasSavedKeys','pendingRequest','recoveryRequired','unlocked']);
   const denied=await internal('keyring',win,{action:'export',args:{owner:'another-owner',role:'signing'}});
   assert.equal(denied.result?.owner,wallet.owner,'request-bound owner overrides supplied account');
   await internal('reject',win);await q.done;
@@ -124,7 +127,7 @@ test('actual worker verifies registered backup before setup and saves only after
     const checked=await invoke('verifyRestore',{record:legacy.records.signing,password:'old-password'});assert.deepEqual(checked,{ok:true,result:true});assert.deepEqual(saved,{});
     assert.equal((await invoke('saveRestore')).ok,false,'cannot save without an unlocked root');
     const password='q7!Rm2@Vx9#Lp4z';assert.equal((await invoke('setup',{password,confirm:password})).ok,true);
-    const imported=await invoke('saveRestore');assert.equal(imported.ok,true);assert.equal(imported.result.signingPublicKey,legacy.signingPublicKey);
+    const imported=await invoke('saveRestore',{name:'Cold account'});assert.equal(saved[nameKey(wallet.owner)],'Cold account');assert.equal(imported.ok,true);assert.equal(imported.result.signingPublicKey,legacy.signingPublicKey);
     assert.equal(imported.result.records.signing.v,3);assert.equal(JSON.stringify(imported).includes('old-password'),false);
     assert.equal((await invoke('saveRestore')).ok,false,'cannot consume staged restoration twice');
     await invoke('lock');
@@ -179,7 +182,7 @@ test('worker close discards temporary recovery and restart cannot bypass fresh r
   let done=begin();await flush();let win=windows.at(-1);
   const invoke=(action,args={})=>internal('keyring',win,{action,args});
   await invoke('unlock',{password:'synthetic-master-R8mQ2vK9xT4pN7zF6bW3jH5c'});
-  const created=await invoke('create');assert.equal(created.ok,true);assert.equal(created.result.recoveryAvailable,true);assert.equal(saved[vaultKey(account.owner)].records.recovery,undefined);
+  const created=await invoke('create',{name:'Validator'});assert.equal(created.ok,true);assert.equal(created.result.recoveryAvailable,true);assert.equal(saved[vaultKey(account.owner)].records.recovery,undefined);
   const original=created.result.signingPublicKey;
   listeners.windowRemoved(win.id);assert.equal((await done).ok,false);
   done=begin();await flush();win=windows.at(-1);
@@ -200,9 +203,57 @@ test('closing a request during its account write cannot resurrect temporary reco
   let done=begin();await flush();let win=windows.at(-1);const set=chrome.storage.local.set;
   try{
     chrome.storage.local.set=async values=>{await set(values);if(values[vaultKey(account.owner)])listeners.windowRemoved(win.id);};
-    assert.equal((await internal('keyring',win,{action:'create'})).ok,false);assert.equal((await done).ok,false);
+    assert.equal((await internal('keyring',win,{action:'create',args:{name:'Interrupted'}})).ok,false);assert.equal((await done).ok,false);
   }finally{chrome.storage.local.set=set;}
   done=begin();await flush();win=windows.at(-1);
   const view=await internal('keyring',win,{action:'accountView'});assert.equal(view.ok,true);assert.equal(view.result.recoveryAvailable,false);assert.equal(view.result.records.recovery,undefined);
   await internal('reject',win);await done;
+});
+
+test('removal is local, unlocked, confirmed, and bound to the saved signing key',async()=>{
+  const sender={id:'extension',documentId:'remove-manager',url:chrome.runtime.getURL('manager.html'),frameId:0};
+  extraContexts.push({...sender,documentUrl:sender.url});
+  const invoke=(action,args={})=>new Promise(resolve=>listeners.internal({op:'keyring',action,args},sender,resolve));
+  const owner=wallet.owner,key=vaultKey(owner),name=nameKey(owner),grant=grantKey(N.origin,owner),stage='keyring:staged:'+key;
+  const other=address(new Uint8Array(20).fill(61)),otherKey=vaultKey(other);
+  const args={owner,confirm:true,signingPublicKey:'selected-test-key'};
+  try {
+    Object.assign(saved,{[key]:{owner,signingPublicKey:args.signingPublicKey,records:{signing:{v:3}}},[name]:'Local name',[grant]:'grant',[stage]:'partial',[selectionKey]:key,[otherKey]:'keep'});
+    await invoke('lock');
+    assert.equal((await invoke('removeAccount',args)).ok,false);
+    assert.equal((await invoke('unlock',{password:'synthetic-master-R8mQ2vK9xT4pN7zF6bW3jH5c'})).ok,true);
+    assert.equal((await invoke('removeAccount',{...args,confirm:false})).ok,false);
+    assert.equal((await invoke('removeAccount',{...args,signingPublicKey:'stale'})).ok,false);
+    const pending=request();await flush();
+    assert.equal((await invoke('removeAccount',args)).ok,false);
+    const win=windows.at(-1);
+    assert.equal((await internal('keyring',win,{action:'removeAccount',args})).ok,false);
+    await internal('reject',win);await pending.done;
+    assert.equal((await invoke('removeAccount',args)).ok,true);
+    for(const k of [key,name,grant,stage,selectionKey])assert.equal(saved[k],undefined);
+    assert.equal(saved[otherKey],'keep');assert.equal((await invoke('status')).result.exists,true);
+  } finally {extraContexts.pop();}
+});
+
+test('a rejected popup opens the same approval in a tab and rejection closes only that tab',async()=>{
+  const createWindow=chrome.windows.create,createTab=chrome.tabs.create,removeTab=chrome.tabs.remove,removeWindow=chrome.windows.remove;
+  const closedTabs=[],closedWindows=[];
+  let fallback;
+  try {
+    chrome.windows.create=async()=>{throw Error('Window unavailable');};
+    chrome.tabs.create=async options=>{fallback={...options,id:814,windowId:714};return fallback;};
+    chrome.tabs.remove=async id=>{closedTabs.push(id);};
+    chrome.windows.remove=async id=>{closedWindows.push(id);};
+    const q=request();await flush();
+    assert.equal(fallback.active,true);
+    const sender={id:'extension',documentId:'fallback-doc',frameId:0,url:fallback.url,tab:{id:fallback.id,windowId:fallback.windowId}};
+    extraContexts.push({documentId:sender.documentId,frameId:0,tabId:fallback.id,windowId:fallback.windowId,documentUrl:fallback.url});
+    const invoke=op=>new Promise(resolve=>listeners.internal({op,id:fallback.url.split('#')[1]},sender,resolve));
+    assert.equal((await invoke('context')).ok,true);
+    await invoke('reject');assert.equal((await q.done).ok,false);
+    assert.deepEqual(closedTabs,[814]);assert.deepEqual(closedWindows,[]);
+  }finally{
+    chrome.windows.create=createWindow;chrome.windows.remove=removeWindow;chrome.tabs.create=createTab;chrome.tabs.remove=removeTab;
+    const i=extraContexts.findIndex(c=>c.documentId==='fallback-doc');if(i>=0)extraContexts.splice(i,1);
+  }
 });

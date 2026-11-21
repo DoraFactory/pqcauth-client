@@ -14,7 +14,7 @@ npm start
 
 In Chrome, open `chrome://extensions`, enable Developer mode, select **Load unpacked**, and select `apps/signer/dist`. The name is **Dora PQC Signer** and the unpacked ID is `nfnodjgmomnidinilhldbdfpkiobcoid`. The manifest contains only a public key to keep this developer ID stable; it is not a release-signing credential.
 
-Open http://127.0.0.1:8787/signer/ . Connect Keplr, then select Connect PQC Signer. Key setup and backups take place in the extension's separate window. Approve the connection there before using registration or lifecycle actions. Each transaction opens a new extension review and then a Keplr confirmation. The toolbar opens a manager for encrypted backup export and revoking website access.
+Open http://127.0.0.1:8787/signer/ . Connect Keplr, then select Connect PQC Signer. Key setup and backups take place in the extension's separate window. Approve the connection there before using registration or lifecycle actions. Each transaction opens a new extension review and then a Keplr confirmation. The toolbar opens a manager for private key file export and revoking website access.
 
 The extension accepts only the top-level `http://127.0.0.1:8787` origin. No bridge server on 8790 is needed. Other ports, localhost aliases and the deployed Explorer are not enabled yet. The public product direction is an Explorer PQCAuth tab; this local page is a development harness.
 
@@ -22,11 +22,13 @@ The extension accepts only the top-level `http://127.0.0.1:8787` origin. No brid
 
 Keep the original page and its browser data. Export your encrypted signing backup from that page yourself, then choose **I have a backup** in the new extension window. Enter its password only in the extension. The extension independently checks the registered public key. A registered account can connect using its signing backup; its recovery public key is fetched from the chain, and the recovery private key is not required for normal transactions.
 
-For an unregistered setup, both backups must be imported/checked before registration. New setup stores both encrypted drafts atomically, so refreshing or closing before downloading the recovery file does not discard it. A download alone does not mark a backup checked. Existing keys are never silently overwritten. Signer-wide password changes and explicit conversion of old per-account ciphertext are implemented in the extension. Existing downloaded backups retain their original passwords. Key rotation is a separate workflow; see [keyring design](../../docs/signer-keyring.md).
+New accounts download two plaintext JSON files, one signing key and one recovery key. Each file contains a Base64-encoded 32-byte ML-DSA-65 private seed. Anyone holding the file can use that key. Select each downloaded file to verify it before registration. The extension encrypts the signing seed in local storage. The temporary recovery seed is discarded after verification or when its worker session ends, so save the recovery file before locking or closing the signer.
+
+On a new device, select the signing file and set or unlock the device password to save the key locally. An unregistered account also needs its matching recovery file. Previously exported v2 and v4 encrypted files still require their original passwords. Changing the signer password affects only local access. Key rotation is a separate workflow; see [keyring design](../../docs/signer-keyring.md).
 
 ## Boundary
 
-This signer queries the testnet to check state and estimate fees. It is not fully offline. Passwords are entered only in extension-owned pages. Encryption, decryption and signing run in the service worker; the approval page receives public plans and encrypted backup files, not decrypted private keys. The web page receives public keys, proofs and transaction bytes, never password/seed/backup records. Request closure, navigation, rejection, expiration or worker restart prevents an outstanding approval from being reused. Each request expires after five minutes.
+This signer queries the testnet to check state and estimate fees. It is not fully offline. Passwords are entered only in extension-owned pages. Encryption, decryption and signing run in the service worker; the trusted extension page handles a portable private seed during an explicit backup download or import. The web page receives public keys, proofs and transaction bytes, never password/seed/backup records. Request closure, navigation, rejection, expiration or worker restart prevents an outstanding approval from being reused. Each request expires after five minutes.
 
 The fixed self-transfer is for testing only. No arbitrary recipient, staking, IBC, rotation or recovery UI is included. Keplr may still label custom module messages as Custom; the extension provides an independent readable review, while the same account, fee and fixed memo remain visible in Keplr.
 

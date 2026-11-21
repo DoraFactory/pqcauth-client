@@ -1,12 +1,12 @@
-// Offline escape hatch for the encrypted web backups. Never connects to a node.
+// Offline escape hatch for signer backups. Never connects to a node.
 import { readFile, writeFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
-import { openSeed } from '@dorafactory/pqcauth-core/backup';
+import { isPlainBackup, readBackupSeed } from '@dorafactory/pqcauth-core/backup';
 import { sha256 } from '@dorafactory/pqcauth-core/bytes';
 
 export async function exportLegacyKey(record, password, destination) {
-  const seed = await openSeed(record, password, { chain_id: 'vota-testnet',
+  const seed = await readBackupSeed(record, password, { chain_id: 'vota-testnet',
     network_id: '0XSwgkx4YtjVQ27PGAvvRNVehBUCpPYruAazPamiX0M=', owner: record.owner, role: record.role });
   let keys;
   try {
@@ -39,12 +39,12 @@ function hiddenPassword() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const [source, destination] = process.argv.slice(2);
-    if (!source || !destination || process.argv.length !== 4) throw new Error('Usage: node backup-cli.mjs encrypted-backup.json new-output.key');
+    if (!source || !destination || process.argv.length !== 4) throw new Error('Usage: node backup-cli.mjs backup.json new-output.key');
     if ((await stat(source)).size > 8192) throw new Error('Backup file is too large');
     const record = JSON.parse(await readFile(source, 'utf8'));
     console.log(`Offline export of ${record.role} key. Output is a plaintext binary private key with 0600 permissions, for emergency CLI use only.`);
     console.log(`Account: ${record.owner}\nPublic key fingerprint: ${record.public_key_sha256}`);
-    await exportLegacyKey(record, await hiddenPassword(), destination);
+    await exportLegacyKey(record, isPlainBackup(record) ? undefined : await hiddenPassword(), destination);
     console.log('Wrote a new 4032-byte private key file without network access or overwriting existing files. Handle the plaintext file securely after use.');
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

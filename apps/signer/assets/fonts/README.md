@@ -11,3 +11,8 @@ Inter and Noto Sans SC are redistributed under SIL Open Font License 1.1; see In
 - https://github.com/google/fonts/blob/main/ofl/notosanssc/OFL.txt
 
 All fonts load locally under the extension's existing self-only content policy. No remote fonts, permissions, wallet data or network requests are added. The UI uses this font stack for titles, body copy, buttons, fields, addresses and review text. The Dora Factory wordmark remains a brand image.
+
+The account backup and connected-websites screens use two additional local faces.
+The Latin face is the Nunito variable Latin WOFF2 from `@fontsource-variable/nunito@5.3.0` (Nunito-Latin-OFL.txt).
+The Chinese face is a renamed subset of 975Maru SC Bold from `cn-fontsource-975-maru-sc-bold@1.0.1` (SignerRoundedSC-OFL.txt).
+It contains the non-Latin glyphs in the localized labels and messages for these views. Other characters fall back to the signer’s normal fonts.

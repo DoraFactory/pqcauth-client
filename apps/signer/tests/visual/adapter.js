@@ -38,10 +38,17 @@ else if(m.action==='status'){if(previewCase==='status-error')throw Error('Storag
 else if(m.action==='lock'){previewStatus={...previewStatus,unlocked:false,epoch:previewStatus.epoch+1};}
 else if(m.action==='unlock'){throw Error('Synthetic preview: unlock is disabled');}
 else if(m.action==='setup'||m.action==='changePassword'||m.action==='approve'||m.action==='connect')throw Error('Synthetic preview: credential and signing operations are disabled');
+else if(m.action==='removeAccount'){
+  const owner=m.args.owner,key='vault:vota-testnet:'+owner;
+  if(!previewStatus.unlocked||!m.args.confirm||previewSaved[key]?.signingPublicKey!==m.args.signingPublicKey)throw Error('Synthetic account mismatch');
+  for(const entry of Object.keys(previewSaved)){
+    if(entry===key||entry==='ui:account-name:vota-testnet:'+owner||(entry.startsWith('grant:')&&entry.endsWith(':'+owner)))delete previewSaved[entry];
+  }
+  previewNotify({[key]:{}});
+}
 else if(m.action==='prepare')result={plan:previewPlan};
-else if(m.action==='export')result={v:2,kdf:'PBKDF2-SHA256-600000',owner:previewOwner,role:m.args.role,chain_id:'vota-testnet',network_id:'0XSwgkx4YtjVQ27PGAvvRNVehBUCpPYruAazPamiX0M=',ct:'synthetic-no-key'};
-else if(m.action==='import' && m.args.record.ct==='synthetic-no-key' && ['backup','recovery-backup'].includes(previewCase)){
-if(m.args.password!=='synthetic-backup-password')throw Error('Wrong backup password');
+else if(m.action==='export')result={v:5,format:'ML-DSA-65-plaintext-seed',seed:btoa(String.fromCharCode(...new Uint8Array(32))),public_key_sha256:'0'.repeat(64),peer_sha256:'0'.repeat(64),owner:previewOwner,role:m.args.role,chain_id:'vota-testnet',network_id:'0XSwgkx4YtjVQ27PGAvvRNVehBUCpPYruAazPamiX0M='};
+else if(m.action==='import' && m.args.record.v===5&&m.args.record.public_key_sha256==='0'.repeat(64) && ['backup','recovery-backup'].includes(previewCase)){
 previewVault.verified[m.args.record.role]=true;if(m.args.record.role==='recovery'){previewVault.recoveryAvailable=false;delete previewVault.records.recovery;}result=structuredClone(previewVault);
 }else if(m.action==='verifyRestore'&&m.args.password==='synthetic-backup-password')result=true;
 else if(m.action==='import'||m.action==='verifyRestore')throw Error('Wrong backup password');

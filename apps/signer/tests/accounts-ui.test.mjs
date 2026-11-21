@@ -8,7 +8,7 @@ import { vaultKey } from '../src/vault.js';
 import { SIGNER_NETWORK as N } from '@dorafactory/pqcauth-sdk/signer-config';
 const source=readFileSync(new URL('../src/accounts-ui.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace('export function startAccounts','function startAccounts');
 const a='dora1synthetic-account-a',b='dora1synthetic-account-b';
-const record=owner=>({owner,records:{signing:{v:3,ct:'fixture-'+owner}}});
+const record=owner=>({owner,recoveryPublicKey:'synthetic-recovery',verified:{signing:true,recovery:true},records:{signing:{v:3,ct:'fixture-'+owner}}});
 function fixture(manager=true, supplied={},failRead=false) {
   const saved={[vaultKey(a)]:record(a),[vaultKey(b)]:record(b),[model.nameKey(a)]:'Personal',[model.nameKey(b)]:'Staking',['grant:http://127.0.0.1:5173:'+a]:'A',['grant:http://127.0.0.1:5173:'+b]:'B',...supplied};
   const nodes=new Map(),events={},changes=[],downloads=[],writes=[];let languageChange, pendingExport, gateCallback, passwordError; const calls=[]; let gateState={unlocked:true};
@@ -44,7 +44,7 @@ test('actual account UI switches details, filters search, persists preference an
 });
 test('rename stores only UI metadata and scoped disconnect leaves other account and both vaults untouched',async()=>{
   const f=fixture();await f.flush();const before=JSON.stringify([f.saved[vaultKey(a)],f.saved[vaultKey(b)]]);
-  f.node('account-alias').value='<b>Work</b>';await f.node('save-name').onclick();await f.flush();
+  f.node('edit-name').onclick();f.node('account-alias').value='<b>Work</b>';await f.node('save-name').onclick();await f.flush();
   assert.equal(f.node('account-name').textContent,'<b>Work</b>');assert.equal(f.saved[model.nameKey(a)],'<b>Work</b>');
   assert.equal(f.node('status').textContent,'Account name saved on this device.');
   await f.node('grants').children[0].children[1].onclick();await f.flush();
@@ -71,10 +71,11 @@ test('empty and stale preferences recover safely; storage updates refresh names 
 test('wallet navigation stays in the popup; backup shortcut opens the selected account without losing its guard',async()=>{
  const f=fixture(false);await f.flush();
  assert.equal(f.node('screen-home').hidden,false);assert.equal(f.node('screen-settings').hidden,true);
- f.node('backup-shortcut').onclick();assert.equal(f.node('screen-details').hidden,false);assert.equal(f.node('backup-panel').open,true);
+ f.node('nav-settings').onclick();f.node('backup-shortcut').onclick();assert.equal(f.node('screen-backup').hidden,false);assert.equal(f.node('screen-details').hidden,true);
+ assert.equal(f.node('nav-settings').attributes['aria-current'],'page');
  const pending=f.node('backup-actions').children[0].onclick();f.finishExport();await pending;
  assert.deepEqual(f.downloads,[`pqcauth-signing-${a}.json`]);
- f.node('nav-settings').onclick();assert.equal(f.node('screen-settings').hidden,false);assert.equal(f.node('nav-settings').attributes['aria-current'],'page');
+ f.node('back').onclick();assert.equal(f.node('screen-settings').hidden,false);assert.equal(f.node('nav-settings').attributes['aria-current'],'page');
  f.node('old-signer-password').value='synthetic transient';f.node('nav-accounts').onclick();assert.equal(f.node('old-signer-password').value,'');
  assert.equal(f.node('screen-accounts').hidden,false);await f.options()[1].onclick();
  assert.equal(f.node('screen-home').hidden,false);assert.equal(f.node('account-name').textContent,'Staking');
@@ -85,7 +86,7 @@ test('navigation away or session locking discards a pending export and hides all
   const pending=f.node('backup-actions').children[0].onclick();
   if(action==='navigate')f.node('nav-home').onclick();else f.lock();
   f.finishExport();await pending;assert.deepEqual(f.downloads,[]);
-  if(action==='lock'){assert.equal(f.node('saved-area').hidden,true);assert.equal(f.node('wallet-footer').hidden,true);assert.equal(f.node('gate-language').hidden,false);}
+  if(action==='lock'){assert.equal(f.node('saved-area').hidden,true);assert.equal(f.node('wallet-footer').hidden,true);}
  }
 });
 test('empty signer offers account onboarding and settings, with no misleading connected key',async()=>{
@@ -123,7 +124,14 @@ test('password change validates before calling worker, preserves correctable inp
  f.node('nav-home').onclick();assert.equal(next.value,'');assert.equal(confirm.value,'');assert.equal(next.type,'password');
 });
 
-test('language updates preserve navigation, unsaved account name and expanded backup panel',async()=>{
- const f=fixture(false);await f.flush();f.node('backup-shortcut').onclick();f.node('account-alias').value='Unsaved name';f.node('old-signer-password').value='transient';f.languageChange();
- assert.equal(f.node('screen-details').hidden,false);assert.equal(f.node('backup-panel').open,true);assert.equal(f.node('account-alias').value,'Unsaved name');assert.equal(f.node('old-signer-password').value,'');assert.equal(f.node('gate-language').hidden,false);
+test('details keeps rename drafts across language changes and discards them on cancel or account switch',async()=>{
+ const f=fixture(false);await f.flush();
+ f.node('nav-settings').onclick();f.node('manage').onclick();f.node('edit-name').onclick();
+ f.node('account-alias').value='Unsaved name';f.languageChange();
+ assert.equal(f.node('screen-details').hidden,false);assert.equal(f.node('alias-editor').hidden,false);
+ assert.equal(f.node('account-alias').value,'Unsaved name');f.node('cancel-name').onclick();
+ assert.equal(f.node('details-account-name').textContent,'Personal');assert.equal(f.node('alias-editor').hidden,true);
+ f.node('edit-name').onclick();f.node('account-alias').value='Other draft';f.node('choose-account').onclick();await f.options()[1].onclick();
+ assert.equal(f.node('screen-details').hidden,false);assert.equal(f.node('account-alias').value,'Staking');
+ assert.equal(f.node('alias-editor').hidden,true);assert.equal(f.node('fingerprints').children.length,2);
 });

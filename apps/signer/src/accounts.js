@@ -9,6 +9,11 @@ export function accountName(value) {
   if (typeof value !== 'string' || [...value].length > 32 || /[\p{Cc}\p{Cf}]/u.test(value)) throw Error('Use up to 32 characters without control characters.');
   return value.trim();
 }
+export function requiredAccountName(value) {
+  const name = accountName(value ?? '');
+  if (!name) throw Error('Enter an account name.');
+  return name;
+}
 export function savedAccounts(entries) {
   return Object.entries(entries).filter(([key, v]) => v?.owner && key === vaultKey(v.owner) && v.records?.signing)
     .map(([key, vault]) => {

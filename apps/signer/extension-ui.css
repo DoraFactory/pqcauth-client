@@ -246,7 +246,6 @@
 .transaction-meta .transaction-row:first-child dd{font-weight:600;color:var(--ink);font-size:14px}
 #review-card .transaction-next{font:400 11px/18px var(--font-copy);margin:14px 0 0;color:var(--muted)}
 #review-card:has(#explorer-review:not([hidden])) details{border-top:0;margin-top:10px;padding-top:0}
-#review-card:has(#explorer-review:not([hidden])) summary{font-size:11px;font-weight:500;color:var(--muted)}
 
 /* Account browsing is separate from the account bound to a signing request. */
 .signer-home{height:580px}
@@ -261,7 +260,6 @@
 .account-option>span:first-child{min-width:0}
 .account-option strong{display:block;font-size:12px;line-height:18px;font-weight:600;overflow-wrap:anywhere}
 .account-option small{display:block;font-size:10px;line-height:16px;font-weight:400;color:var(--muted)}
-.account-option[aria-pressed=true]{background:var(--orange-soft);border-color:var(--orange-line);color:var(--orange-text)}
 .account-tick{color:var(--orange-text);flex:none}
 #account-no-results{padding:8px;font-size:12px}
 .account-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -309,7 +307,6 @@
 .keyring-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0;font-size:11px;color:var(--muted)}
 .keyring-bar button{min-height:28px;padding:3px 9px;font-size:10px;background:transparent;box-shadow:none}
 .keyring-gate{padding:18px!important;margin:14px 0!important;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow-card)}
-.keyring-symbol{font-size:30px;color:var(--orange);margin-bottom:8px}
 .keyring-gate h2{font-size:18px!important;line-height:24px!important;margin-bottom:8px}
 .keyring-gate p{font-size:12px;line-height:19px;margin:8px 0}
 .keyring-gate label{font-size:11px;margin-top:12px}
@@ -332,7 +329,6 @@
 .keyring-gate .validation-error,.signer-manager .keyring-gate>.validation-error{color:var(--danger);font-size:12px;line-height:18px}
 .keyring-gate .validation-ok{color:var(--ok)}
 .keyring-gate input[aria-invalid="true"]{border-color:var(--danger);background:var(--danger-soft)}
-.keyring-gate .keyring-symbol{display:none}
 .keyring-gate .restore-steps{list-style:decimal;margin:14px 0;padding-left:22px;color:var(--muted);font-size:12px;line-height:20px}
 .keyring-gate .restore-steps li:first-child{color:var(--ink);font-weight:600}
 .keyring-gate .restore-password-note{padding:12px;background:var(--orange-soft);border-radius:10px;color:var(--ink-2)}

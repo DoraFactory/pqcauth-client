@@ -1,22 +1,16 @@
-/* Shared product contract. Loaded last on every signer entry.
-   Dora orange and ink, on a cooler field, with the PQC lattice as the signer mark. */
+/* Shared Dora Vota palette for the wallet, manager and approval windows. */
 :root{
-  --paper:#f6f5f8;--surface:#ffffff;--surface-2:#f1f0f4;
-  --ink:#1b1b2a;--ink-2:#3c3c52;--muted:#6c6c93;--faint:#9493ab;
-  --line:#e4e2ec;--line-strong:#d5d3e0;
-  --orange:#e36a16;--orange-hover:#f07a22;--orange-press:#c24a0c;--orange-text:#c4510c;
-  --orange-soft:#fff3e8;--orange-line:#f0c4a4;--orange-ring:rgba(227,106,22,.22);
-  --pocket:#161622;--pocket-2:#242438;
-  --action:#e36a16;--action-hover:#f07a22;
-  --danger:#d2341a;--danger-soft:#fff1ee;
-  --shadow-card:0 1px 2px #1b1b2a0a,0 12px 28px -18px #1b1b2a2e;
-  --shadow-orange:0 8px 18px -8px rgba(255,102,0,.48);
-}
-body.signer-wallet{
-  --paper:#f6f5f8;--surface:#ffffff;--surface-2:#f1f0f4;
-  --ink:#1b1b2a;--ink-2:#3c3c52;--muted:#6c6c93;--faint:#9493ab;
-  --line:#e4e2ec;--line-strong:#d5d3e0;--orange:#e36a16;--orange-text:#c4510c;
-  --action:#e36a16;--action-hover:#f07a22;--danger:#d2341a;--danger-soft:#fff1ee;
+  --paper:#fffaf0;--surface:#fff;--surface-2:#fff5d8;
+  --ink:#201f21;--ink-2:#414043;--muted:#656268;--faint:#716d73;
+  --line:#e5e1dd;--line-strong:#cbc6c2;
+  --orange:#ff6600;--orange-hover:#ffae18;--orange-press:#ff870a;--orange-text:#ba4200;
+  --sun:#ffb81c;--sun-ink:#20202b;--sun-card:linear-gradient(120deg,#ffe269,#ffb31c 66%,#ff940e);
+  --orange-soft:#fff1bb;--orange-line:#ffc444;--orange-ring:rgba(255,145,0,.3);
+  --pocket:#222126;--pocket-2:#322d30;
+  --action:var(--sun-card);
+  --danger:#b92d1c;--danger-soft:#fff1ee;
+  --shadow-card:0 1px 2px #261b160a,0 6px 22px -16px #35261b42;
+  --shadow-orange:0 6px 16px -10px #ad460d66;
 }
 :is(.signer-wallet,.signer-approval){font-size:14px;line-height:1.5}
 :is(.signer-wallet,.signer-approval) main{scroll-padding:20px;scrollbar-gutter:stable;overflow-x:hidden}
@@ -26,46 +20,40 @@ body.signer-wallet{
 .signer-wallet .keyring-gate .primary,
 .signer-approval #download,
 .signer-approval #import-backup:has(#import-filename[hidden]) :is(#verify,#import-select){
-  min-height:50px;border:0;border-radius:14px;background:#ff6a00;color:#fff;
-  font:600 17px/22px var(--font-display);letter-spacing:-.015em;text-shadow:none;box-shadow:none;
-}
-:is(.signer-wallet,.signer-approval) button.primary:hover:not(:disabled),
-.signer-wallet .keyring-gate .primary:hover:not(:disabled),
-.signer-approval #download:hover:not(:disabled),
-.signer-approval #import-backup:has(#import-filename[hidden]) :is(#verify,#import-select):hover:not(:disabled){
-  background:#ff7e22;border:0;color:#fff;text-shadow:none;box-shadow:none;
+  min-height:50px;border:0;border-radius:14px;background:var(--action);color:var(--sun-ink);
+  font:750 17px/22px var(--font-display);letter-spacing:-.015em;text-shadow:none;box-shadow:none;
 }
 :is(.signer-wallet,.signer-approval) button.primary:active:not(:disabled),
 .signer-wallet .keyring-gate .primary:active:not(:disabled),
 .signer-approval #download:active:not(:disabled),
 .signer-approval #import-backup:has(#import-filename[hidden]) :is(#verify,#import-select):active:not(:disabled){
-  background:#e85f00;border:0;color:#fff;text-shadow:none;box-shadow:none;transform:none;
+  background:var(--orange-press);border:0;color:var(--sun-ink);text-shadow:none;box-shadow:none;transform:none;
 }
 :is(.signer-wallet,.signer-approval) :is(button,summary,a):focus-visible{outline:2px solid var(--orange);outline-offset:3px}
 :is(.signer-wallet,.signer-approval) input{font-size:14px;min-height:44px}
 :is(.signer-wallet,.signer-approval) :is(.keyring-feedback,.validation-error,.keyring-strength):empty{display:none}
 /* One brand, one language choice and stable targets in all three entries. */
-:is(.signer-wallet,.signer-approval)>header{height:64px;min-height:64px;padding:0 18px;gap:10px;background:#fff;border-bottom:1px solid var(--line);flex-shrink:0}
-.wallet-brand{display:flex;align-items:center;gap:9px;flex-shrink:0;white-space:nowrap;font:600 15px/18px var(--font-display);color:var(--ink);letter-spacing:-.01em}
-.wallet-brand>svg{width:28px;height:28px;flex:none;display:block}
+:is(.signer-wallet,.signer-approval)>header{height:64px;min-height:64px;padding:0 18px;gap:10px;background:var(--surface);border-bottom:1px solid var(--line);flex-shrink:0}
+.wallet-brand{display:flex;align-items:center;gap:9px;flex-shrink:0;white-space:nowrap;font:800 16px/20px var(--font-display);color:var(--ink);letter-spacing:-.01em}
+.wallet-brand>.pqc-mark{width:28px;height:28px;flex:none;display:block}
 .wallet-brand small{display:block;margin-top:1px;font:600 8px/11px var(--font-display);letter-spacing:.12em;color:var(--muted)}
 :is(.signer-wallet,.signer-approval) header nav{flex:none;padding:3px;gap:2px;border-radius:12px}
 :is(.signer-wallet,.signer-approval) header nav button{min-width:34px;min-height:34px;padding:0 8px;font-size:12px;line-height:20px;white-space:nowrap;flex:none}
 .signer-approval .approval-header-tools{min-width:0;gap:6px}
 .signer-approval .approval-cancel{min-height:36px;padding:4px 6px;font-size:12px;white-space:nowrap}
 /* Full-page manager uses the available window, never a left-aligned tiny popup. */
-html.signer-manager-document{min-width:320px;background:#eceaf1}
+html.signer-manager-document{min-width:320px;background:var(--paper)}
 .signer-manager-document .signer-wallet{width:100%;min-width:320px;max-width:480px;height:100dvh;max-height:none;margin:0 auto;box-shadow:0 0 28px #493a2310}
 /* Wallet content: 12px metadata, 13px explanatory text, 14px inputs. */
 .signer-wallet main{padding:12px 20px 24px}
 .signer-wallet .keyring-bar{font-size:12px;line-height:18px;margin:0 0 12px;gap:8px}
-.signer-wallet .keyring-bar button{font-size:12px;min-height:32px;text-decoration:none;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.signer-wallet .keyring-bar button{font-size:12px;min-height:32px;text-decoration:none;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
 .signer-wallet #choose-account{font-size:14px;min-height:36px}
 .signer-wallet .wallet-caption,.signer-wallet p.wallet-caption,
 .signer-wallet .section-caption,.signer-wallet .saved-tag,.signer-wallet #account-network,
 .signer-wallet #copy-address,.signer-wallet .wallet-readiness,.signer-wallet .action-count,
 .signer-wallet .account-option small,.signer-wallet .count-badge,.signer-wallet .wallet-about,
-.signer-wallet .wallet-panel small,.signer-wallet .wallet-panel label,.signer-wallet .wallet-tabs button{font-size:12px;line-height:19px}
+.signer-wallet .wallet-panel small,.signer-wallet .wallet-panel label{font-size:12px;line-height:19px}
 .signer-wallet .wallet-panel p,.signer-wallet .wallet-signing-info>p,.signer-wallet .wallet-connect>p,
 .signer-wallet .connect-steps li,.signer-wallet .wallet-empty p{font-size:13px;line-height:21px}
 .signer-wallet .wallet-panel h2{font-size:15px;line-height:22px}
@@ -81,9 +69,19 @@ html.signer-manager-document{min-width:320px;background:#eceaf1}
 .signer-wallet .account-option{min-height:76px}.signer-wallet .account-option strong{font-size:14px;line-height:21px}
 .signer-wallet #account-list{max-height:none}
 .signer-wallet #account-address,.signer-wallet .connection-card code{font-size:12px;line-height:20px}
-.signer-wallet .wallet-signing-info{padding-top:14px;border-top:1px solid var(--line)}
+.signer-wallet .wallet-signing-info {
+  margin-top:12px;padding:14px 16px;border:1px solid #efce91;border-radius:16px;background:#fff1cb;
+}
+.signer-wallet .wallet-signing-info h2 {
+  margin:0;font:850 17px/1.35 var(--font-display);color:var(--sun-ink);
+}
+.signer-wallet .wallet-signing-info > p {margin:5px 0 12px;color:var(--ink-2);font-weight:600}
+.signer-wallet #home-open-explorer {
+  display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:42px;
+  margin:0;padding:8px 12px;font-size:14px;font-weight:800;
+}
+.signer-wallet #home-open-explorer svg {flex:none}
 .signer-wallet .wallet-actions{margin:14px 0 18px}
-.signer-wallet .wallet-tabs button{min-height:52px}
 .signer-wallet #status{font-size:12px;line-height:19px}
 .signer-wallet .wallet-empty{padding-top:12px}
 .signer-wallet .wallet-empty small{font-size:12px;line-height:19px}
@@ -95,9 +93,8 @@ html.signer-manager-document{min-width:320px;background:#eceaf1}
 :is(.signer-wallet,.signer-approval) .keyring-gate #signer-password-strength{margin:6px 0 0;padding:0;font:500 12px/18px var(--font-copy)}
 .signer-wallet .keyring-gate label{font-size:13px;margin:10px 0 6px}
 .signer-wallet .keyring-gate .password-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
-.signer-wallet .keyring-gate .password-actions button{font-size:12px;line-height:18px;min-height:40px;margin:0;padding:6px 8px;background:#fff;border:1px solid var(--line);border-radius:8px}
+.signer-wallet .keyring-gate .password-actions button{font-size:12px;line-height:18px;min-height:40px;margin:0;padding:6px 8px;background:var(--surface);border:1px solid var(--line);border-radius:8px}
 .signer-wallet .keyring-gate .keyring-strength{font-size:12px;line-height:19px}
-.signer-wallet #keyring-host[data-keyring-state=setup] .keyring-symbol{margin:0 auto 12px}
 .signer-wallet #keyring-host[data-keyring-state=setup] .keyring-gate>p:first-of-type{margin-bottom:14px}
 /* Approval surfaces prioritize the operation while preserving full origin/address. */
 .signer-approval main{padding:18px 20px 24px}
@@ -124,19 +121,18 @@ html.signer-manager-document{min-width:320px;background:#eceaf1}
 .signer-approval #password-wrap label{font-size:13px;line-height:20px}
 .signer-approval #password-wrap #reveal-backup-password{min-height:36px;font-size:12px}
 .signer-approval #import-backup #backup-back{min-height:40px;margin-top:8px}
-.signer-approval #review-card summary{font-size:12px;line-height:20px;min-height:36px;padding:8px 0}
 .signer-approval #review-card .transaction-note{font-size:12px;line-height:20px}
 .signer-approval .transaction-note+.transaction-note{margin-top:8px!important}
 .signer-approval .transaction-row dt{font-size:12px;line-height:19px}
 .signer-approval #fingerprints{font-size:12px;line-height:20px;user-select:all}
 .signer-approval .transaction-next{font-size:12px;line-height:20px}
-.signer-approval .actions{padding:12px 20px;background:#fff;box-shadow:0 -8px 18px #1b1b2a0a}
+.signer-approval .actions{padding:12px 20px;background:var(--surface);box-shadow:0 -8px 18px #1b1b2a0a}
 .signer-approval .actions button{min-height:46px;font-size:14px}
 .signer-approval .keyring-gate .password-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .signer-approval .keyring-gate .password-actions button{font-size:12px;min-height:40px;padding:6px 8px}
 @media(max-width:359px){
  .signer-approval>header{padding:0 12px;gap:6px}
- .signer-approval .wallet-brand{font-size:14px;gap:6px}.signer-approval .wallet-brand>svg{width:22px}
+ .signer-approval .wallet-brand{font-size:14px;gap:6px}.signer-approval .wallet-brand>.pqc-mark{width:22px}
  .signer-approval header nav button{min-width:30px;padding:0 6px}
  .signer-approval main{padding:16px 14px 20px}.signer-approval .actions{padding:12px 14px}
 }
@@ -147,7 +143,6 @@ html.signer-manager-document{min-width:320px;background:#eceaf1}
 .signer-wallet #screen-add .connect-steps{margin:16px 0;gap:10px}
 .signer-wallet .signer-settings .password-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .signer-wallet .signer-settings .password-actions button{width:100%;margin:0}
-.signer-wallet #details-account-name{display:none}
 
 /* Long memos and full fingerprints remain readable at narrow widths. */
 .signer-approval .transaction-meta .transaction-memo{display:block}
@@ -167,6 +162,8 @@ html.signer-manager-document{min-width:320px;background:#eceaf1}
 .recovery-help{margin-top:16px;font-size:12px;line-height:1.6}
 .recovery-help summary{cursor:pointer;min-height:36px;padding:8px 0}
 .recovery-help p{font-size:12px!important}
+.recovery-help ol{margin:8px 0 0;padding-inline-start:20px;color:var(--ink-2)}
+.recovery-help li+li{margin-top:6px}
 #cancel-warning,.keyring-lock-warning{display:flex;flex-wrap:wrap;gap:8px}
 #cancel-warning p,.keyring-lock-warning p{flex-basis:100%;margin:0 0 8px;font-size:12px;line-height:1.6}
 #cancel-warning button,.keyring-lock-warning button{flex:1;min-width:120px;min-height:40px;margin:0;font-size:12px}
@@ -174,84 +171,80 @@ html.signer-manager-document{min-width:320px;background:#eceaf1}
 #export-check h3{font-size:14px;line-height:1.5}
 #export-check button{width:100%;margin-top:8px}
 #export-filename,#resume-owner{display:block;overflow-wrap:anywhere;font-size:12px;line-height:1.6}
-#password-request-note button,#password-backups,#resume-setup{width:100%;margin-top:8px}
+#password-request-note button,#resume-setup{width:100%;margin-top:8px}
 
-/* PQC Signer surface. Cool field, ink lattice card, orange as the only accent. */
-body.signer-wallet{
+/* Shared canvas around the wallet and approval cards. */
+body:is(.signer-wallet,.signer-approval){
   background-color:var(--paper);
   background-image:radial-gradient(460px 200px at 100% -48px,#ff660014,transparent 72%);
 }
 .signer-manager-document .signer-wallet{box-shadow:0 0 32px #1b1b2a14}
-:is(.signer-wallet,.signer-approval) header nav{background:#eceaf2}
-:is(.signer-wallet,.signer-approval) header nav button[aria-pressed=true]{background:#fff;color:var(--orange-text)}
+:is(.signer-wallet,.signer-approval) header nav{background:var(--surface-2)}
+:is(.signer-wallet,.signer-approval) header nav button[aria-pressed=true]{background:var(--sun-ink);color:var(--sun)}
 :is(.signer-wallet,.signer-approval) :is(h1,.screen-heading h1,.wallet-empty h1,.keyring-gate h2,#account-name){
-  font-family:var(--font-display);font-weight:650;letter-spacing:-.015em;
+  font-family:var(--font-display);font-weight:800;letter-spacing:var(--display-tracking);text-wrap:balance;
 }
 .signer-wallet .wallet-account-card{
-  padding:11px 16px;border:1px solid #2c2c40;border-radius:18px;
-  background:
-    radial-gradient(150px 96px at 112% -8%,#ffb06066,transparent 68%),
-    linear-gradient(165deg,#222233 0%,#161622 64%);
-  box-shadow:0 18px 36px -22px #161622cc;
+  padding:15px 17px;border:1px solid var(--orange-line);border-radius:20px;
+  box-shadow:0 10px 22px -18px #ff950e88;
 }
 .signer-wallet .wallet-account-card .account-card-top{margin-bottom:6px}
-.signer-wallet #account-name{font-size:20px;line-height:25px}
+.signer-wallet #account-name{color:var(--sun-ink);font-size:24px;line-height:1.17}
 .signer-wallet #copy-address{min-height:20px;margin:1px 0 0;line-height:18px}
 .signer-wallet .wallet-readiness{margin-top:8px;padding-top:7px}
-.signer-wallet .wallet-account-card::before{
+/* Every surface identifying the current account uses the same gold and grid. */
+.signer-wallet :is(.wallet-account-card,.address-panel,.account-option[aria-pressed=true]),
+.signer-approval .request-account{
+  position:relative;overflow:hidden;background:var(--sun-card);
+  border-color:var(--orange-line);color:var(--sun-ink);
+}
+.signer-wallet :is(.wallet-account-card,.address-panel,.account-option[aria-pressed=true])::before,
+.signer-approval .request-account::before{
   content:"";position:absolute;inset:0;pointer-events:none;
-  background-image:linear-gradient(#ffb06024 1px,transparent 1px),linear-gradient(90deg,#ffb06024 1px,transparent 1px);
+  background-image:linear-gradient(#ffd8b410 1px,transparent 1px),linear-gradient(90deg,#ffd8b410 1px,transparent 1px);
   background-size:16px 16px;background-position:center;
   -webkit-mask-image:linear-gradient(180deg,#000 0%,transparent 78%);
   mask-image:linear-gradient(180deg,#000 0%,transparent 78%);
 }
-.signer-wallet .wallet-account-card>*{position:relative}
-.signer-wallet #account-network{color:#ffb48a;font-family:var(--font-display);font-weight:600;letter-spacing:.08em}
-.signer-wallet .saved-tag{color:#c8c6d8;font-family:var(--font-display);font-weight:600;letter-spacing:.08em}
-.signer-wallet #copy-address{color:#d5d3e2}
-.signer-wallet .wallet-readiness{border-top-color:#ffffff1f;color:#e4e2ee}
+.signer-wallet :is(.wallet-account-card,.address-panel,.account-option[aria-pressed=true])>*,
+.signer-approval .request-account>*{position:relative}
+.signer-wallet .account-option[aria-pressed=true] :is(small,.account-tick),
+.signer-approval .request-account .account-caption small{color:var(--sun-ink)}
+.signer-wallet #account-network{color:var(--sun-ink);font-family:var(--font-display);font-weight:600;letter-spacing:.08em}
+.signer-wallet .saved-tag{color:#403b32;font-family:var(--font-display);font-weight:600;letter-spacing:.08em}
+.signer-wallet #copy-address{color:var(--sun-ink)}
+.signer-wallet .wallet-readiness{border-top-color:#20202b2e;color:var(--sun-ink)}
 .signer-wallet .readiness-dot{background:#12a36a;box-shadow:0 0 0 3px #12a36a33}
 .signer-approval>header{padding:0 12px;gap:8px}
 .signer-approval .wallet-brand{font-size:14px;gap:7px;min-width:0}
-.signer-approval .wallet-brand>svg{width:22px;height:22px}
+.signer-approval .wallet-brand>.pqc-mark{width:22px;height:22px}
 .signer-approval .wallet-brand small{letter-spacing:.12em}
 .signer-approval .approval-header-tools{display:flex;align-items:center;flex:none;gap:2px;min-width:0}
-.signer-approval header nav{padding:2px;background:#eceaf2}
+.signer-approval header nav{padding:2px;background:var(--surface-2)}
 .signer-approval header nav button{min-width:0;min-height:28px;padding:0 6px;font-size:11px}
 .signer-approval .approval-cancel{min-height:28px;padding:0 6px;font-size:12px}
-.signer-wallet .wallet-actions button{background:#fff;border-color:var(--line);color:var(--ink);border-radius:14px;box-shadow:0 1px 2px #1b1b2a0a}
-.signer-wallet .wallet-actions button:hover:not(:disabled){border-color:var(--orange-line);color:var(--orange-text);background:#fff}
+.signer-wallet .wallet-actions button{background:var(--surface);border-color:var(--line);color:var(--ink);border-radius:14px;box-shadow:0 1px 2px #1b1b2a0a}
+.signer-wallet .wallet-actions button:hover:not(:disabled){border-color:var(--orange-line);color:var(--orange-text);background:var(--surface)}
 .signer-wallet .wallet-actions svg{color:var(--orange)}
-.signer-wallet .wallet-footer{background:#fff;box-shadow:0 -1px 0 var(--line)}
+.signer-wallet .wallet-footer{background:var(--surface);box-shadow:0 -1px 0 var(--line)}
 .signer-wallet .wallet-tabs button{color:var(--muted)}
 .signer-wallet .wallet-tabs button[aria-current=page]{color:var(--orange);background:var(--orange-soft)}
-.signer-wallet .wallet-tabs button:hover:not(:disabled){background:#f4f3f7;color:var(--ink)}
+.signer-wallet .wallet-tabs button:hover:not(:disabled){background:var(--surface-2);color:var(--ink)}
 .signer-wallet .wallet-tabs button[aria-current=page]:hover:not(:disabled){background:var(--orange-soft);color:var(--orange)}
 .signer-wallet .section-caption{font-family:var(--font-display);font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .signer-wallet .signing-steps b,.signer-wallet .connect-steps b{
-  background:var(--pocket);color:#ffc27a;font-family:var(--font-display);font-weight:600;
+  background:var(--pocket);color:var(--sun);font-family:var(--font-display);font-weight:600;
 }
 .signer-wallet .signing-steps .step-arrow{color:#b7b6c9}
-.signer-wallet .wallet-panel,.signer-wallet .account-option,.signer-wallet .connection-card{background:#fff;border-color:var(--line);box-shadow:0 1px 2px #1b1b2a08}
-.signer-wallet .account-option[aria-pressed=true]{border-color:var(--orange-line);background:var(--orange-soft);color:var(--orange-text)}
-.signer-wallet #add-account{border-color:var(--orange-line);background:#fff;color:var(--orange-text)}
-.signer-wallet .count-badge{background:#eceaf2;color:var(--ink-2)}
+.signer-wallet .wallet-panel,.signer-wallet .account-option,.signer-wallet .connection-card{background:var(--surface);border-color:var(--line);box-shadow:0 1px 2px #1b1b2a08}
+.signer-wallet #add-account{border-color:var(--orange-line);background:var(--surface);color:var(--orange-text)}
+.signer-wallet .count-badge{background:var(--surface-2);color:var(--ink-2)}
 .signer-wallet .wallet-orbit,.signer-wallet .wallet-orbit.small{
   display:grid;place-items:center;background:transparent;border:0;box-shadow:none;transform:none;
 }
 .signer-wallet .wallet-orbit{width:72px;height:72px;margin:18px auto 22px}
-.signer-wallet .wallet-orbit svg,.signer-wallet .wallet-orbit.small svg{display:block;transform:none;width:72px;height:72px}
-.signer-wallet .keyring-symbol{display:grid;place-items:center;border-color:#2a2a3c;background:var(--pocket);box-shadow:0 12px 24px -16px #161622}
-.signer-wallet .keyring-symbol:before,
-.signer-wallet #keyring-host[data-keyring-state=setup] .keyring-symbol:before{
-  content:"";position:absolute;left:50%;top:50%;width:36px;height:36px;margin:0;border:0;border-radius:0;
-  transform:translate(-50%,-50%);
-  background:url("assets/lock.svg") center/contain no-repeat;
-}
-.signer-wallet #keyring-host[data-keyring-state=setup] .keyring-symbol:before{width:30px;height:30px}
-.signer-wallet .keyring-symbol:after,
-.signer-wallet #keyring-host[data-keyring-state=setup] .keyring-symbol:after{content:none;display:none;border:0;background:none;width:0;height:0}
-.signer-approval #request-network{background:var(--surface-2);color:var(--ink-2)}
+.signer-wallet .wallet-orbit .pqc-mark,.signer-wallet .wallet-orbit.small .pqc-mark{display:block;transform:none;width:72px;height:72px}
+.signer-approval #request-network{background:var(--sun-ink);color:var(--sun)}
 .signer-approval .request-eyebrow,.signer-approval #backup-step,.signer-approval #verification-step{font-family:var(--font-display)}
 
 /* Warnings use the display face so they read before the surrounding copy. */
@@ -291,42 +284,18 @@ body.signer-wallet{
   width:44px;min-width:44px;max-width:44px;height:28px;min-height:28px;padding:0;
   font-size:12px;line-height:28px;box-shadow:none;
 }
-/* Brushed copper on filled controls, icons, and the address plaque. */
-.pqc-mark path{stroke:url(#pqc-metal)}
-.pqc-mark circle[fill="#ff6600"]{fill:url(#pqc-metal)}
-.signer-wallet .wallet-actions svg,
-.signer-wallet .wallet-tabs button[aria-current=page] svg{stroke:url(#pqc-metal);color:#e36a16}
-.signer-wallet .wallet-tabs button[aria-current=page]{
-  background:linear-gradient(180deg,#fff7f1,#ffe4d0);
-  box-shadow:inset 0 1px 0 #fff,inset 0 0 0 1px #f0c8a6;
-}
-.signer-wallet .wallet-tabs button[aria-current=page] span{
-  background:linear-gradient(180deg,#ffb15c,#c4470a);
-  -webkit-background-clip:text;background-clip:text;color:transparent;
-}
+.signer-wallet .wallet-actions svg{stroke:var(--orange);stroke-width:1.8}
+.signer-wallet .wallet-tabs button[aria-current=page] svg{stroke:currentColor;color:var(--sun);stroke-width:1.8}
+.signer-wallet .wallet-tabs button[aria-current=page],
 .signer-wallet .wallet-tabs button[aria-current=page]:hover:not(:disabled){
-  background:linear-gradient(180deg,#fff7f1,#ffe4d0);color:#c4510c;
+  background:var(--sun-ink);color:var(--sun);font-weight:700;box-shadow:none;
 }
-.signer-wallet .address-panel{
-  position:relative;overflow:hidden;border:1px solid #3a2a22;
-  background:
-    radial-gradient(140px 80px at 100% 0%,#ff9a4a55,transparent 72%),
-    linear-gradient(165deg,#2a211c 0%,#161622 68%);
-  box-shadow:inset 0 1px 0 #ffd7b033,0 12px 24px -18px #161622;
-}
-.signer-wallet .address-panel::before{
-  content:"";position:absolute;inset:0;pointer-events:none;
-  background-image:linear-gradient(#ffb0601c 1px,transparent 1px),linear-gradient(90deg,#ffb0601c 1px,transparent 1px);
-  background-size:14px 14px;
-  -webkit-mask-image:linear-gradient(180deg,#000,transparent 80%);
-  mask-image:linear-gradient(180deg,#000,transparent 80%);
-}
-.signer-wallet .address-panel>*{position:relative}
+.signer-wallet .address-panel{box-shadow:var(--shadow-card)}
 .signer-wallet .address-panel small{
-  margin-top:0;color:#ffc49a;font-family:var(--font-display);font-weight:650;letter-spacing:.08em;
+  margin-top:0;color:var(--sun-ink);font-family:var(--font-display);font-weight:650;letter-spacing:.08em;
 }
 .signer-wallet .address-panel #account-address{
-  margin-top:6px;color:#fff6ec;font-size:12px;line-height:18px;font-weight:650;letter-spacing:0;
+  margin-top:6px;color:var(--sun-ink);font-size:12px;line-height:18px;font-weight:650;letter-spacing:0;
 }
 /* Show password is a quiet text control, not a second action button. */
 :is(.signer-wallet,.signer-approval) .keyring-gate .password-actions{
@@ -340,47 +309,287 @@ body.signer-wallet{
   background:transparent;border:0;color:var(--ink-2);text-decoration:underline;
 }
 
-/* The operation summary carries the color. Signed fields stay on a plain surface. */
+/* Vota gold marks the operation. Status changes keep their semantic accents. */
 .signer-approval #explorer-review .transaction-message {
-  --review-paper: #fff5e9;
-  --review-edge: #f2d6b2;
-  --review-ink: #82420e;
-  background: linear-gradient(115deg, var(--review-paper), #fff 140%);
-  border: 1px solid var(--review-edge);
-  border-radius: 12px;
-  padding: 14px;
+  --review-background:var(--sun-card);
+  --review-edge:var(--orange-line);
+  --review-accent:var(--sun-ink);
+  background:var(--review-background);
+  border:1px solid var(--review-edge);
+  border-radius:14px;
+  padding:16px;
 }
 .signer-approval #explorer-review .review-caution {
-  --review-paper: #ffede4;
-  --review-edge: #efc8b5;
-  --review-ink: #873918;
+  --review-background:linear-gradient(120deg,#fff1bb,#ffd3ac);
+  --review-edge:#ffab70;
+  --review-accent:#722b1d;
 }
 .signer-approval #explorer-review .review-protection {
-  --review-paper: #eaf6ef;
-  --review-edge: #c2dfce;
-  --review-ink: #20583b;
+  --review-background:linear-gradient(120deg,#fff3bf,#def3d0);
+  --review-edge:#b7d9ae;
+  --review-accent:#244d36;
 }
-.signer-approval .transaction-heading {margin-bottom:8px}
-.signer-approval .transaction-heading h3 {color:var(--review-ink)}
+.signer-approval .transaction-heading {margin-bottom:12px}
+.signer-approval .transaction-heading h3 {
+  color:var(--sun-ink);
+  font:800 21px/1.25 var(--font-display);
+  letter-spacing:var(--display-tracking);
+}
+.signer-approval .transaction-message .transaction-icon {
+  background:#ffffff16;color:var(--review-accent);
+}
+.signer-approval .transaction-message :is(.transaction-count,dt) {
+  color:var(--review-accent);font-weight:650;
+}
+.signer-approval .transaction-fields .transaction-row:last-child {padding-bottom:0}
+.signer-approval .transaction-fields dd {color:var(--sun-ink);font-weight:650}
 .signer-approval #review-card .transaction-note {
-  margin:0;
-  padding:0;
-  background:transparent;
-  color:#443d43;
+  margin:0;padding:0;background:transparent;color:var(--sun-ink);
 }
 .signer-approval #explorer-review .transaction-timing {
-  margin:12px 0 0;
-  padding-top:10px;
-  border-top:1px solid var(--review-edge);
-  color:var(--review-ink);
-  font-size:12px;
-  line-height:1.55;
+  margin:12px 0 0;padding-top:10px;border-top:1px solid #20202b33;
+  color:var(--review-accent);font-size:12px;line-height:1.55;
+}
+.signer-approval #review-card .transaction-meta dt {
+  color:var(--orange-text);font:700 13px/20px var(--font-display);
+}
+.signer-approval #review-card summary {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:8px 0;min-height:40px;list-style:none;cursor:pointer;
+  color:var(--orange-text);font:750 13px/20px var(--font-display);
+}
+.signer-approval #review-card summary::-webkit-details-marker {display:none}
+.signer-approval #review-card summary::after {
+  content:"";width:7px;height:7px;flex:none;margin-inline-end:4px;
+  border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);
+}
+.signer-approval #review-card details[open]>summary::after {transform:rotate(225deg)}
+.signer-approval #review-card summary:hover {text-decoration:underline;text-underline-offset:3px}
+.signer-approval .transaction-meta .transaction-row:last-child dd {
+  color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums;
 }
 .signer-approval .transaction-meta .transaction-row:first-child {
   padding:10px 12px;
-  background:#f1effb;
+  background:var(--surface-2);
   border:0;
   border-radius:10px;
 }
 .signer-approval .transaction-meta {border-top:0}
-.signer-approval .transaction-meta .transaction-row:first-child :is(dt,dd) {color:#443774}
+.signer-approval .transaction-meta .transaction-row:not(.transaction-memo) {
+  display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;
+}
+.signer-approval .transaction-meta .transaction-row:not(.transaction-memo) dd {
+  min-width:0;max-width:100%;margin-inline-start:auto;
+}
+
+/* Headings, values and supporting copy have distinct weights on every entry. */
+.signer-wallet .screen-heading h1,.signer-wallet .wallet-empty h1,.signer-approval h1{
+  font-size:26px;line-height:1.18;
+}
+.signer-wallet .wallet-panel h2,.signer-approval section h2{
+  font-family:var(--font-display);font-weight:750;letter-spacing:var(--display-tracking);
+}
+.signer-wallet .wallet-panel summary,.signer-wallet .account-option strong{font-weight:700}
+.signer-approval .transaction-meta .transaction-row:first-child dd{
+  color:var(--ink);font:750 16px/1.4 var(--font-display);font-variant-numeric:tabular-nums;
+}
+
+/* Paint the light behind the label so the entire button stays clickable. */
+@media (any-hover: hover) {
+  :is(.signer-wallet,.signer-approval) button.primary,
+  .signer-wallet .account-option[aria-pressed=true],
+  .signer-approval #download,
+  .signer-approval #import-backup:has(#import-filename[hidden]) :is(#verify,#import-select) {
+    &:enabled:hover:not(:active) {
+      color:var(--sun-ink);
+      background:var(--sun-card);
+      box-shadow:inset 0 0 0 1px #fff9,0 0 0 2px #ffb81c55,0 3px 12px #ff940e40;
+      @media (prefers-reduced-motion: no-preference) {
+        background-image:linear-gradient(110deg,transparent 40%,#fff7 50%,transparent 60%),var(--sun-card);
+        background-size:280% 100%,100% 100%;
+        background-repeat:no-repeat;
+        animation:signer-button-shine 520ms ease-out both;
+      }
+    }
+  }
+}
+@keyframes signer-button-shine {
+  from {background-position:100% 0,center}
+  to {background-position:0% 0,center}
+}
+
+/* Account settings and public identity */
+.signer-wallet .account-fingerprints h2 {
+  margin:0;font-size:15px;line-height:1.4;letter-spacing:-.02em;
+}
+.signer-wallet .settings-group {
+  margin:0 0 14px;padding:0;border:0;background:transparent;box-shadow:none;
+}
+.signer-wallet .settings-heading {
+  display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 4px 6px;
+}
+.signer-wallet .settings-heading h2 {
+  margin:0;color:var(--ink-2);font-size:12px;line-height:18px;font-weight:700;
+}
+.signer-wallet #settings-owner {font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.signer-wallet .settings-list {margin:0;padding:3px;border-radius:16px}
+.signer-wallet .settings-list .settings-item {
+  position:relative;display:flex;align-items:center;gap:10px;width:100%;min-height:46px;
+  margin:0;padding:7px 11px;border:0;border-radius:12px;background:transparent;
+  box-shadow:none;text-align:start;color:var(--ink);font-size:14px;font-weight:650;line-height:20px;
+}
+.signer-wallet .settings-item > span {flex:1;min-width:0}
+.signer-wallet .setting-icon {
+  box-sizing:border-box;flex:none;width:29px;height:29px;padding:6px;
+  border-radius:9px;color:#9d4412;background:linear-gradient(145deg,#ffedac,#ffd478);
+}
+.signer-wallet .settings-item::before {
+  content:"";position:absolute;top:0;inset-inline:50px 12px;height:1px;background:var(--line);
+}
+.signer-wallet .settings-item:first-child::before {display:none}
+.signer-wallet .settings-list .settings-item small {
+  flex:none;margin:0;font-size:11px;font-weight:500;line-height:18px;color:var(--muted);
+}
+.signer-wallet .settings-list .settings-count {
+  min-width:20px;text-align:center;padding:0 5px;border-radius:7px;background:#fff2ce;color:#74431b;
+  font-variant-numeric:tabular-nums;
+}
+.signer-wallet .settings-list :is(button,summary).settings-item {cursor:pointer}
+.signer-wallet .settings-list :is(button,summary).settings-item::after {
+  content:"";display:block;flex:none;width:6px;height:6px;margin:0 3px;
+  border:solid var(--muted);border-width:1.5px 1.5px 0 0;transform:rotate(45deg);
+}
+.signer-wallet .settings-list summary.settings-item::after {transform:rotate(135deg)}
+.signer-wallet .settings-list details[open] > summary.settings-item::after {transform:rotate(-45deg)}
+.signer-wallet .settings-list :is(button,summary).settings-item:is(:hover,:focus-visible) {background:#fff4d9}
+.signer-wallet .settings-password-form {padding:0 12px 14px}
+@media (prefers-reduced-motion:no-preference) {
+  .signer-wallet .settings-list .settings-item {transition:background-color .16s ease-out}
+  .signer-wallet .settings-list summary.settings-item::after {transition:transform .16s ease-out}
+}
+.signer-wallet .profile-line,.signer-wallet .alias-actions {
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+}
+.signer-wallet .profile-line button,.signer-wallet .alias-actions button {
+  width:auto;min-height:34px;margin:0;padding:5px 12px;border-radius:12px;font-size:12px;
+}
+.signer-wallet .account-profile {
+  background:var(--sun-card);border-color:#ffb42a;color:var(--sun-ink);
+}
+.signer-wallet .account-profile .profile-line > div {min-width:0}
+.signer-wallet .account-profile small {
+  margin:0;color:var(--sun-ink);font-size:12px;font-weight:750;
+}
+.signer-wallet #details-account-name {
+  display:block;margin-top:4px;overflow-wrap:anywhere;color:var(--sun-ink);
+  font:850 22px/1.25 var(--font-display);letter-spacing:var(--display-tracking);
+}
+.signer-wallet .profile-address {
+  margin-top:14px;padding-top:12px;border-top:1px solid #20202b36;
+}
+.signer-wallet .account-profile #account-address {
+  color:var(--sun-ink);font-weight:600;overflow-wrap:anywhere;
+}
+.signer-wallet #alias-editor {margin-top:10px}
+.signer-wallet .alias-actions {justify-content:flex-end;margin-top:10px}
+.signer-wallet .account-fingerprints {
+  background:linear-gradient(135deg,#fff2ca,#ffe0a8);border-color:#efce91;
+}
+.signer-wallet .account-fingerprints h2 {font-size:16px;font-weight:800;color:var(--sun-ink)}
+.signer-wallet .account-fingerprints .profile-line > small {
+  margin:0;color:#624729;font:700 11px/1.4 ui-monospace,monospace;white-space:nowrap;
+}
+.signer-wallet .account-fingerprints #fingerprints {
+  display:grid;gap:8px;margin-top:12px;padding:0;background:transparent;
+}
+.signer-wallet .fingerprint-row {
+  min-width:0;margin:0;padding:10px 12px;border-radius:12px;background:#ffdf93;
+}
+.signer-wallet .fingerprint-row + .fingerprint-row {background:#ffcf9f}
+.signer-wallet .fingerprint-row strong {
+  color:var(--sun-ink);font:800 13px/1.4 var(--font-display);
+}
+.signer-wallet .fingerprint-row code {
+  display:block;margin-top:5px;color:var(--sun-ink);background:transparent;
+  font:600 12px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;
+  overflow-wrap:anywhere;white-space:normal;user-select:all;
+}
+.signer-wallet .profile-line button {
+  flex:none;border:1px solid #98662550;background:#fff2ce;color:var(--sun-ink);font-weight:750;
+}
+.signer-wallet .profile-line button:hover {background:#fff8e7;border-color:#98662590}
+
+/* Backup and site permissions use the same type hierarchy in both windows. */
+:is(#screen-backup,#screen-connections) {
+  --account-rounded:"Signer Rounded","Signer Rounded SC",ui-rounded,"Nunito Sans","NotoSansSC",sans-serif;
+  --account-panel:linear-gradient(125deg,#fff1bc,#ffdc91);
+}
+:is(#screen-backup,#screen-connections) :is(h1,h2,h3,p,button,label,code) {
+  font-family:var(--account-rounded);
+}
+:is(#screen-backup,#screen-connections) .screen-heading h1 {font-weight:900}
+#screen-backup .wallet-panel,#screen-connections .connections-summary {
+  background:var(--account-panel);border:1px solid #efc676;border-radius:17px;
+  padding:16px;box-shadow:var(--shadow-card);
+}
+#screen-backup .wallet-panel > p:first-of-type,
+#screen-connections .connections-summary .wallet-caption {
+  color:var(--sun-ink);font-size:14px;font-weight:750;line-height:1.5;margin:0 0 14px;
+}
+#screen-backup .wallet-panel :is(h2,h3,label,button) {font-weight:800}
+#screen-backup #backup-actions button {min-height:44px;border-radius:12px;font-size:15px}
+#screen-backup .wallet-panel button:not(.primary),
+#screen-connections .connection-card button {
+  background:#fff1ce;border:1px solid #c99344;color:var(--sun-ink);border-radius:11px;
+}
+#screen-backup .wallet-panel button:not(.primary):hover:not(:disabled),
+#screen-connections .connection-card button:hover:not(:disabled) {background:#ffe4a5}
+#screen-backup #export-check {border-top-color:#d9ae60}
+#screen-backup #recovery-note {
+  margin:12px 0 0;padding:10px 12px;background:#ffdfac;color:#5d381b;
+  border:1px solid #edbc77;border-radius:10px;font-weight:700;
+}
+#screen-connections .connections-summary {background:var(--sun-card);border-color:var(--orange-line)}
+#screen-connections #connections-account-name {
+  margin:0 0 4px;font-size:18px;line-height:1.3;font-weight:900;color:var(--sun-ink);
+}
+#screen-connections .connections-summary .wallet-caption {margin:0}
+#screen-connections .connection-card,#screen-connections #no-grants {
+  background:var(--account-panel);border:1px solid #efc676;border-radius:14px;padding:12px;
+}
+#screen-connections .connection-card code {
+  font-size:14px;line-height:1.45;font-weight:850;color:var(--sun-ink);overflow-wrap:anywhere;
+}
+#screen-connections .connection-card button {flex:none;min-height:38px;font-weight:800}
+#screen-connections :is(.wallet-caption,#no-grants) {font-weight:700}
+
+.signer-wallet #remove-shortcut {color:#9e3223}
+#remove-shortcut .setting-icon {background:#ffe1ca;color:#9e3223}
+:is(#remove-dialog, #language-dialog) {
+  box-sizing:border-box;width:min(380px,calc(100% - 32px));max-height:90vh;
+  margin:auto;padding:20px;background:#fffbf2;color:var(--ink);border:1px solid var(--line);
+  border-radius:18px;box-shadow:0 16px 48px #39270f30;
+}
+:is(#remove-dialog, #language-dialog)::backdrop {background:#24212a66}
+:is(#remove-dialog, #language-dialog) h2 {font:800 20px/1.3 var(--font-display);margin:0 0 14px}
+#remove-dialog :is(strong,code) {display:block;overflow-wrap:anywhere}
+#remove-dialog code {font-size:12px;user-select:all}
+#remove-dialog p {font-size:13px;line-height:1.55;margin:12px 0}
+#remove-dialog .remove-actions {display:flex;gap:10px;margin-top:18px}
+.remove-actions button {flex:1}
+#confirm-remove {background:#a13224;color:white}
+#remove-error {color:var(--danger)}
+#remove-error:empty {display:none}
+
+#language-dialog button {
+  display:flex;align-items:center;justify-content:space-between;width:100%;
+  margin:6px 0 0;padding:10px 14px;border:1px solid var(--line);border-radius:12px;
+  font-weight:700;background:#fff;color:var(--ink);
+}
+#language-dialog button[aria-pressed="true"] {background:#fff2c5;border-color:#ffb928}
+#language-dialog button[aria-pressed="true"]::after {content:"✓" / ""}
+#language-dialog #close-language-settings {width:auto;margin:16px 0 0 auto}
+
+#pending-approval {margin:4px 0 12px}
+#show-approval {width:100%}
+#show-approval-error:empty {display:none}

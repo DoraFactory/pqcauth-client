@@ -21,3 +21,16 @@ test('offline encrypted backup exports exact expanded key with 0600 permissions 
     await assert.rejects(exportLegacyKey(record, 'synthetic-password-R8mQ2vK9xT4pN7zF6bW3jH5c', destination), { code: 'EEXIST' });
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+test('offline export reads a v5 recovery file without a password', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pqc-synthetic-backup-'));
+  try {
+    const seed = new Uint8Array(32).fill(21), keys = ml_dsa65.keygen(seed);
+    const record = { v: 5, format: 'ML-DSA-65-plaintext-seed', seed: Buffer.from(seed).toString('base64'),
+      chain_id: 'vota-testnet', network_id: '0XSwgkx4YtjVQ27PGAvvRNVehBUCpPYruAazPamiX0M=',
+      owner: 'synthetic-owner', role: 'recovery', public_key_sha256: await sha256(keys.publicKey), peer_sha256: 'a'.repeat(64) };
+    const destination = join(dir, 'recovery.key');
+    await exportLegacyKey(record, undefined, destination);
+    assert.deepEqual(new Uint8Array(await readFile(destination)), keys.secretKey);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});

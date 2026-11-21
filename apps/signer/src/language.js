@@ -7,10 +7,16 @@ export function setupSignerLanguage(doc, legacyStore, preferred, onChange, exten
   const renderer = setupLanguage(doc, legacyStore, preferred, onChange);
   onChange?.();
   const buttons = [...doc.querySelectorAll('[data-language]')];
-  const notice = doc.getElementById('language-feedback');
+  const notices = ['language-feedback', 'language-choice-feedback'].map(id => doc.getElementById(id)).filter(Boolean);
   let disposed = false, busy = false, revision = 0, error = '';
   const controls = () => { for (const button of buttons) button.disabled = busy; };
-  const feedback = source => { error = source; if (notice) { notice.textContent = translate(source, renderer.getLanguage()); notice.hidden = !source; } };
+  const feedback = source => {
+    error = source;
+    for (const notice of notices) {
+      notice.textContent = translate(source, renderer.getLanguage());
+      notice.hidden = !source;
+    }
+  };
   const apply = value => {
     if (disposed || !valid(value)) return;
     renderer.setLanguage(value);
@@ -43,7 +49,7 @@ export function setupSignerLanguage(doc, legacyStore, preferred, onChange, exten
       const saved = await extension.storage.local.get(LANGUAGE_KEY);
       if (!disposed && token === revision && valid(saved[LANGUAGE_KEY])) apply(saved[LANGUAGE_KEY]);
     } catch {
-      if (!disposed && token === revision) feedback('Could not load the language. Select a language in the header to retry.');
+      if (!disposed && token === revision) feedback('Could not load the language. Select a language in signer settings to retry.');
     } finally { busy = false; if (!disposed) controls(); }
   })();
   const dispose = () => { disposed = true; extension.storage.onChanged.removeListener(changed); };

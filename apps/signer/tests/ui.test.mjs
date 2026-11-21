@@ -1,5 +1,6 @@
+import * as portable from '@dorafactory/pqcauth-core/backup';
 import {translate} from '../../playground/i18n.js';
-import { accountName, nameKey } from '../src/accounts.js';
+import { accountName, nameKey, requiredAccountName } from '../src/accounts.js';
 import {renderExplorerReview,renderOperationReview} from '../src/review-ui.js';
 import {normalizeMessages,reviewMessages} from '@dorafactory/pqcauth-sdk/explorer-messages';
 import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import {readFileSync} from 'node:fs';
@@ -20,18 +21,18 @@ function fixture(initial,registered=false,waitForSnapshot=false,withoutSaved=fal
 
   const context={id:'request',origin:N.origin,request:request||{method:'connect',args:wallet}};
   if(initial&&!withoutSaved)saved[vaultTools.vaultKey(wallet.owner)]=structuredClone(initial);
-  const storage={get:async k=>structuredClone(k===null?saved:{[k]:saved[k]}),set:async v=>Object.assign(saved,structuredClone(v)),remove:async k=>delete saved[k]};
+  const storage={get:async k=>structuredClone(k===null?saved:{[k]:saved[k]}),set:async v=>Object.assign(saved,structuredClone(v)),remove:async keys=>{for(const key of [].concat(keys))delete saved[key];}};
   const restoreSession=new RestoreSession(),keyring=new Keyring(storage,Date.now,()=>restoreSession.clear());let workerPrepared,gateCallback,languageChange,heartbeat,requestExpired=false,unlocked=!withoutRoot;
   const serviceReady=(async()=>{if(withoutRoot)return;if(saved[KEYRING_KEY])await keyring.unlock(master);else await keyring.create(master,master);if(initial&&!withoutSaved&&!legacy)await keyring.migrate(wallet.owner,request?request.testPassword:initial.testPassword);})();
   const snapshot=chain.snapshot;chain.snapshot=async()=>{await serviceReady;return waitForSnapshot?new Promise(()=>{}):snapshot();};
   const keyringCall=async(action,args={})=>{await serviceReady;sent.push({action,args});
     if(action==='reviewAccount')return engine.readReviewAccount(chain,wallet.owner,async()=>{});
-    if(action==='verifyRestore')return restoreSession.verify({id:'request',owner:wallet.owner,record:args.record,password:args.password,keys:{signingPublicKey:initial.signingPublicKey,recoveryPublicKey:initial.recoveryPublicKey},expires:Date.now()+300000,guard:async()=>{}});
-    if(action==='saveRestore')return restoreSession.save('request',wallet.owner,keyring,{signingPublicKey:initial.signingPublicKey,recoveryPublicKey:initial.recoveryPublicKey},async()=>{});
+    if(action==='verifyRestore')return restoreSession.verify({id:'request',owner:wallet.owner,record:args.record,password:args.password,keys:registered?{signingPublicKey:initial.signingPublicKey,recoveryPublicKey:initial.recoveryPublicKey}:null,expires:Date.now()+300000,guard:async()=>{}});
+    if(action==='saveRestore')return restoreSession.save('request',wallet.owner,keyring,registered?{signingPublicKey:initial.signingPublicKey,recoveryPublicKey:initial.recoveryPublicKey}:null,async()=>{},args.confirmReplacement,args.name);
     if(action==='accountView')return keyring.accountView(wallet.owner);
-    if(action==='create'){await keyring.createAccount(wallet.owner);return keyring.accountView(wallet.owner);}
+    if(action==='create'){await keyring.createAccount(wallet.owner,undefined,requiredAccountName(args.name));return keyring.accountView(wallet.owner);}
     if(action==='restartDraft'){if(registered)throw Error('Account is already registered. Import its backup.');await keyring.restartDraft(wallet.owner,args.signingPublicKey,async()=>{});return keyring.accountView(wallet.owner);}
-    if(action==='export')return keyring.exportBackup(wallet.owner,args.role);
+    if(action==='export')return keyring.exportBackup(wallet.owner,args.role,args.password);
     if(action==='import'){await keyring.importBackup(wallet.owner,args.record,args.password,registered?{signingPublicKey:initial.signingPublicKey,recoveryPublicKey:initial.recoveryPublicKey}:null,undefined,args.confirmLegacyPair);return keyring.accountView(wallet.owner);}
     if(action==='migrate')return keyring.migrate(wallet.owner,args.password,args.recoveryPassword||args.password);
     if(action==='prepare'){workerPrepared=await engine.prepare(chain,context.request.args,await keyring.account(wallet.owner),null,()=>{},keyring.capture(),keyring.keys.bind(keyring));return {plan:workerPrepared.plan};}
@@ -39,7 +40,7 @@ function fixture(initial,registered=false,waitForSnapshot=false,withoutSaved=fal
     if(action==='connect')return true;
     throw Error('Unexpected action '+action);
   };
-  const ctx=vm.createContext({keyringCall,mountKeyring:(_host,cb)=>{gateCallback=cb;return {state:()=>({unlocked,exists:!!saved[KEYRING_KEY],loading:false}),refresh:async()=>{},render(){},setAccountState(value){sent.push({gateState:value});}};},accountName,nameKey,...passwordTools,...bytes,...vaultTools,...engine,renderExplorerReview,renderOperationReview,reviewMessages,formatDora,N,Uint8Array,crypto,Blob,TextDecoder,URL:FixtureURL,setTimeout,clearInterval(){},setInterval(fn){heartbeat=fn;return 1;},
+  const ctx=vm.createContext({keyringCall,mountKeyring:(_host,cb)=>{gateCallback=cb;return {state:()=>({unlocked,exists:!!saved[KEYRING_KEY],loading:false}),refresh:async()=>{},render(){},setAccountState(value){sent.push({gateState:value});}};},accountName,nameKey,requiredAccountName,...passwordTools,...portable,...bytes,...vaultTools,...engine,renderExplorerReview,renderOperationReview,reviewMessages,formatDora,N,Uint8Array,crypto,Blob,TextDecoder,URL:FixtureURL,setTimeout,clearInterval(){},setInterval(fn,ms){if(ms===20000)heartbeat=fn;return 1;},
     SignerChain:class{constructor(){return chain;}},location:{hash:'#request'},
     setupSignerLanguage(_doc,_store,_preferred,cb){languageChange=cb;},translate,uiText:(id,s)=>node(id).textContent=s,localStorage:{},
     document:{documentElement:{lang:'en'},getElementById:node,querySelectorAll:()=>[...nodes.values()],createElement:element},
@@ -49,8 +50,32 @@ function fixture(initial,registered=false,waitForSnapshot=false,withoutSaved=fal
   return {node,saved,sent,chain,keyring,chooseDownload:async()=>{node('file').files=[Object.assign(downloaded,{name:'signing.json'})];await node('file').onchange();},languageChange:language=>{ctx.document.documentElement.lang=language;languageChange();},expireRequest:async()=>{requestExpired=true;await heartbeat();},setupDevice:async()=>{await keyring.create(master,master);unlocked=true;gateCallback({unlocked:true});},run:s=>vm.runInContext(s,ctx),lock:()=>{unlocked=false;keyring.lock();gateCallback({unlocked:false});},ready:async()=>{await serviceReady;await new Promise(r=>setTimeout(r,10));}};
 }
 
+function enterName(f,value) {
+  f.node('setup-account-name').value=value;
+  f.node('setup-account-name').oninput();
+}
+async function createNamed(f) {
+  await f.node('choose-create').onclick();
+  assert.equal(f.node('account-naming').hidden,false);
+  assert.equal(f.node('create-key').disabled,true);
+  enterName(f,'  \u65e5\u5e38\u59d4\u6258  ');
+  assert.equal(f.node('create-key').disabled,false);
+  await f.node('create-key').onclick();
+  assert.equal(f.saved[nameKey(wallet.owner)],'\u65e5\u5e38\u59d4\u6258');
+}
+async function saveNamed(f) {
+  assert.equal(f.node('account-naming').hidden,false);
+  enterName(f,' ');
+  assert.equal(f.node('save-restore').disabled,true);
+  enterName(f,'a'.repeat(33));
+  assert.equal(f.node('save-restore').disabled,true);
+  enterName(f,'\u6062\u590d\u8d26\u6237');
+  assert.equal(f.node('save-restore').disabled,false);
+  await f.node('save-restore').onclick();
+  assert.equal(f.saved[nameKey(wallet.owner)],'\u6062\u590d\u8d26\u6237');
+}
 test('new account creates both managed keys without another password and verifies portable backups',async()=>{
-  const f=fixture();await f.ready();await f.node('choose-create').onclick();const key=vaultTools.vaultKey(wallet.owner),saved=f.saved[key];
+  const f=fixture();await f.ready();await createNamed(f);const key=vaultTools.vaultKey(wallet.owner),saved=f.saved[key];
   assert.equal(saved.records.signing.v,3);assert.equal(saved.records.recovery,undefined);assert.equal(f.node('password-wrap').hidden,true);
   // Recovery is available only in the creating worker, until backup verification.
   for(const role of ['signing','recovery']){await verifyNewBackup(f);assert.equal(f.saved[key].verified[role],true);}
@@ -65,7 +90,7 @@ test('import is file first, uses old password once, saves managed encryption and
   const f=fixture(created,true,false,true);await f.ready();assert.equal(f.node('import-backup').hidden,false);assert.equal(f.node('password-wrap').hidden,true);
   f.node('file').files=[{name:'signing.json',size:1000,text:async()=>JSON.stringify(created.records.signing)}];await f.node('file').onchange();assert.equal(f.node('password-wrap').hidden,false);assert.equal(f.node('import-confirm').disabled,true);
   f.node('password').value='wrong';await f.node('import-confirm').onclick();assert.equal(f.saved[vaultTools.vaultKey(wallet.owner)],undefined);assert.equal(f.node('password').value,'');
-  f.node('password').value=password;await f.node('import-confirm').onclick();await f.node('save-restore').onclick();assert.equal(f.saved[vaultTools.vaultKey(wallet.owner)].records.signing.v,3);assert.equal(f.node('password').value,'');assert.equal(f.node('continue').hidden,false);
+  f.node('password').value=password;await f.node('import-confirm').onclick();await saveNamed(f);assert.equal(f.saved[vaultTools.vaultKey(wallet.owner)].records.signing.v,3);assert.equal(f.node('password').value,'');assert.equal(f.node('continue').hidden,false);
 });
 test('legacy conversion is explicit and never offered as creating replacement keys',async()=>{
   const password='fixture-legacy-R8mQ2vK9xT4pN7zF6bW3jH5c',created=await vaultTools.generateVault(wallet.owner,password);
@@ -126,7 +151,7 @@ test('saved key is identified before slow network checks and create is refused f
     const f=fixture(created,true,false,withoutSaved,undefined,true);await f.ready();
     assert.equal(f.node('setup-choice').hidden,true);
     await f.node('choose-create').onclick();assert.equal(f.sent.some(m=>m.action==='create'),false);
-    assert.match(f.node('status').textContent,/Existing keys must be reused/);
+    assert.equal(f.node('account-naming').hidden,true);
   }
 });
 
@@ -136,7 +161,7 @@ async function chooseFile(f,record){
   await f.node('file').onchange();
 }
 test('unfinished new registration resumes recovery backup without regenerating either key',async()=>{
-  const first=fixture();await first.ready();await first.node('choose-create').onclick();
+  const first=fixture();await first.ready();await createNamed(first);
   const before=structuredClone(first.saved[vaultTools.vaultKey(wallet.owner)]);
   await verifyNewBackup(first);
   assert.equal(first.node('continue').hidden,true);assert.equal(first.node('backup-heading').textContent,'Recovery backup');
@@ -153,10 +178,10 @@ test('unfinished new registration resumes recovery backup without regenerating e
 test('unregistered backup owner imports both roles before connection, using original keys',async()=>{
   const password='fixture-import-R8mQ2vK9xT4pN7zF6bW3jH5c',original=await vaultTools.generateVault(wallet.owner,password);
   const f=fixture();await f.ready();f.node('restore').onclick();
-  await chooseFile(f,original.records.signing);f.node('password').value=password;await f.node('import-confirm').onclick();
+  await chooseFile(f,original.records.signing);f.node('password').value=password;await f.node('import-confirm').onclick();await saveNamed(f);
   assert.equal(f.node('continue').hidden,true);assert.equal(f.node('import-backup').hidden,false);
   assert.match(f.node('import-heading').textContent,/recovery/);
-  await chooseFile(f,original.records.recovery);f.node('password').value=password;await f.node('import-confirm').onclick();
+  await chooseFile(f,original.records.recovery);f.node('confirm-pair').checked=true;f.node('confirm-pair').onchange();f.node('password').value=password;await f.node('import-confirm').onclick();
   assert.equal(f.node('continue').hidden,false);assert.equal(f.node('password').value,'');
   const saved=f.saved[vaultTools.vaultKey(wallet.owner)];assert.equal(saved.signingPublicKey,original.signingPublicKey);assert.equal(saved.recoveryPublicKey,original.recoveryPublicKey);
   assert.equal(f.sent.some(m=>m.action==='create'),false);
@@ -176,7 +201,7 @@ test('account query failure offers an in-window retry without private actions or
   assert.equal(f.node('legacy-conversion').hidden,false);assert.equal(f.node('setup-choice').hidden,true);
 });
 test('registered account with a retained signing key reconnects without backup or creation prompts',async()=>{
-  const first=fixture();await first.ready();await first.node('choose-create').onclick();
+  const first=fixture();await first.ready();await createNamed(first);
   const saved=structuredClone(first.saved),v=saved[vaultTools.vaultKey(wallet.owner)];delete v.records.recovery;
   v.verified={signing:true,recovery:true};
   const f=fixture(undefined,false,false,false,undefined,false,saved);
@@ -197,7 +222,7 @@ test('registered key mismatch cannot connect, sign or silently create a replacem
 
 
 test('completed new-account backups reach verifiable registration and cannot register twice',async()=>{
-  const f=fixture();await f.ready();await f.node('choose-create').onclick();
+  const f=fixture();await f.ready();await createNamed(f);
   const intent={...wallet,kind:'register'},chain=f.chain;
   await assert.rejects(engine.prepare(chain,intent,await f.keyring.account(wallet.owner),null,()=>{},f.keyring.capture(),f.keyring.keys.bind(f.keyring)),/both backups/);
   await verifyNewBackup(f);await verifyNewBackup(f);
@@ -211,12 +236,10 @@ test('completed new-account backups reach verifiable registration and cannot reg
 
 test('registered backup imports with a pre-policy short password through the actual approval controls',async()=>{
   const password='old-password',created=await oldPasswordVault(password),f=fixture(created,true,false,true);await f.ready();
-  assert.equal(f.node('backup-password-label').textContent,'Original backup password');
-  assert.equal(f.node('backup-password-help').hidden,true);
   assert.equal(f.node('setup-choice').hidden,true);
   f.node('file').files=[{name:'old-signing.json',size:1000,text:async()=>JSON.stringify(created.records.signing)}];await f.node('file').onchange();
   f.node('password').value=password;f.node('password').oninput();assert.equal(f.node('import-confirm').disabled,false);
-  await f.node('import-confirm').onclick();await f.node('save-restore').onclick();const saved=f.saved[vaultTools.vaultKey(wallet.owner)];
+  await f.node('import-confirm').onclick();await saveNamed(f);const saved=f.saved[vaultTools.vaultKey(wallet.owner)];
   assert.equal(saved.signingPublicKey,created.signingPublicKey);assert.equal(saved.records.signing.v,3);
   assert.equal(f.node('password').value,'');assert.equal(f.node('continue').hidden,false);
   assert.equal(f.sent.some(x=>x.action==='create'),false);
@@ -230,52 +253,36 @@ test('restore starts with file and old password before any new device password o
   assert.equal(f.node('import-confirm').hidden,false);await f.node('import-confirm').onclick();
   assert.equal(f.node('password').value,'');assert.equal(f.saved[KEYRING_KEY],undefined);assert.equal(f.saved[vaultTools.vaultKey(wallet.owner)],undefined);
   assert.equal(f.node('keyring-host').hidden,false);assert.ok(f.sent.some(x=>x.gateState==='restore-verified'));
-  await f.setupDevice();await f.node('save-restore').onclick();
+  await f.setupDevice();await saveNamed(f);
   assert.equal(f.saved[vaultTools.vaultKey(wallet.owner)].signingPublicKey,created.signingPublicKey);
   assert.equal(f.node('continue').hidden,false);assert.equal(f.sent.some(x=>x.action==='create'),false);
 });
 
-async function verifyNewBackup(f,password=master){
-  assert.equal(f.node('backups').hidden,false);assert.equal(f.node('import-backup').hidden,true);
+async function verifyNewBackup(f){
+  assert.equal(f.node('backups').hidden,false);
   await f.node('download').onclick();
   assert.equal(f.node('backups').hidden,true);assert.equal(f.node('import-backup').hidden,false);
-  assert.equal(f.node('verify').hidden,false);assert.equal(f.node('password-wrap').hidden,true);
-  assert.equal(f.node('backup-password-label').textContent,'Signer password used for this backup');
-  assert.equal(f.node('backup-password-help').hidden,false);
-  assert.match(f.node('import-description').textContent,/not on-chain registration/);
   await f.chooseDownload();
-  assert.equal(f.node('password-wrap').hidden,false);assert.equal(f.node('import-confirm').hidden,false);
-  assert.equal(f.node('import-confirm').disabled,true);
-  f.node('password').value=password;f.node('password').oninput();await f.node('import-confirm').onclick();
-  assert.equal(f.node('password').value,'');
+  assert.equal(f.node('password-wrap').hidden,true);assert.equal(f.node('import-confirm').hidden,false);
+  assert.equal(f.node('import-confirm').disabled,false);
+  await f.node('import-confirm').onclick();
 }
 
-test('backup wizard stages files before verification and shows password after export salt changes',async()=>{
-  const f=fixture();await f.ready();await f.node('choose-create').onclick();
-  const key=vaultTools.vaultKey(wallet.owner),before=structuredClone(f.saved[key]);
-  assert.equal(f.node('feedback-title').textContent,'Next step');
-  const record=await f.keyring.exportBackup(wallet.owner,'signing');
-  await f.node('download').onclick();assert.match(f.node('verification-step').textContent,/2 of 4/);
-  f.node('backup-back').onclick();assert.equal(f.node('backups').hidden,false);assert.equal(f.node('import-backup').hidden,true);
-  await f.node('download').onclick();
-  const recovery=await f.keyring.exportBackup(wallet.owner,'recovery');
-  const next='Changed-signer-password-17!';await f.keyring.changePassword(master,next,next);
-  await chooseFile(f,record);assert.equal(f.node('password-wrap').hidden,true);
-  await f.chooseDownload();assert.equal(f.node('password-wrap').hidden,false);
-  assert.equal(f.sent.some(x=>x.action==='import'),false,'file selection must not attempt decryption');
-  assert.equal(f.saved[key].verified.signing,false);
-  f.node('password').value='wrong';await f.node('import-confirm').onclick();
-  assert.equal(f.saved[key].verified.signing,false);assert.equal(f.node('password').value,'');assert.equal(f.node('feedback').focused,true,'failed verification moves focus to the visible error');
-  assert.equal(f.node('password-wrap').hidden,false);assert.equal(f.node('import-backup').hidden,false);
-  f.node('password').value=master;await f.node('import-confirm').onclick();
-  assert.equal(f.saved[key].verified.signing,true);assert.equal(f.saved[key].signingPublicKey,before.signingPublicKey);
-  assert.equal(f.saved[key].recoveryPublicKey,before.recoveryPublicKey);
-  assert.match(f.node('backup-step').textContent,/3 of 4/);assert.equal(f.node('continue').hidden,true);
-  assert.equal(f.node('interrupted-recovery').hidden,false);
-  await chooseFile(f,recovery);f.node('password').value=master;await f.node('import-confirm').onclick();assert.equal(f.node('continue').hidden,false);
+test('registered plaintext signing backup restores on a fresh device without the previous password',async()=>{
+  const creator=fixture();await creator.ready();await createNamed(creator);
+  const record=await creator.keyring.exportBackup(wallet.owner,'signing');
+  const account=await creator.keyring.account(wallet.owner);
+  const f=fixture(account,true,false,true,undefined,false,undefined,true);await f.ready();
+  await chooseFile(f,record);
+  assert.equal(f.node('password-wrap').hidden,true);assert.equal(f.node('import-confirm').disabled,false);
+  await f.node('import-confirm').onclick();assert.equal(f.saved[KEYRING_KEY],undefined);
+  await f.setupDevice();await saveNamed(f);
+  assert.equal(f.saved[vaultTools.vaultKey(wallet.owner)].signingPublicKey,account.signingPublicKey);
+  assert.ok(!JSON.stringify(f.saved).includes(record.seed));
 });
+
 test('wrong role or malformed verification file cannot mark a newly created backup verified',async()=>{
-  const f=fixture();await f.ready();await f.node('choose-create').onclick();await f.node('download').onclick();
+  const f=fixture();await f.ready();await createNamed(f);await f.node('download').onclick();
   const recovery=await f.keyring.exportBackup(wallet.owner,'recovery');
   for(const content of [JSON.stringify(recovery),'{broken']){
     await f.chooseDownload();f.node('password').value=master;
@@ -311,9 +318,9 @@ test('all direct operation review branches show one fee and preserve full destin
 });
 
 test('changing language retains the selected backup and step while clearing password input',async()=>{
- const f=fixture();await f.ready();await f.node('choose-create').onclick();await f.node('download').onclick();
+ const f=fixture();await f.ready();await createNamed(f);await f.node('download').onclick();
  await f.chooseDownload();f.node('password').value='transient';f.languageChange('zh-CN');
- assert.equal(f.node('import-filename').textContent,'signing.json');assert.equal(f.node('password-wrap').hidden,false);assert.equal(f.node('password').value,'');assert.equal(f.node('import-confirm').disabled,true);assert.equal(f.node('backups').hidden,true);assert.equal(f.run('backupRole()'),'signing');
+ assert.equal(f.node('import-filename').textContent,'signing.json');assert.equal(f.node('password-wrap').hidden,true);assert.equal(f.node('password').value,'');assert.equal(f.node('import-confirm').disabled,false);assert.equal(f.node('backups').hidden,true);assert.equal(f.run('backupRole()'),'signing');
 });
 
 test('changing review language preserves prepared transaction fields, key fingerprints and approval state',async()=>{
@@ -326,7 +333,7 @@ test('changing review language preserves prepared transaction fields, key finger
 });
 
 test('interrupted recovery offers file import and explicit restart, never silent replacement',async()=>{
-  const first=fixture();await first.ready();await first.node('choose-create').onclick();const original=first.saved[vaultTools.vaultKey(wallet.owner)];first.lock();
+  const first=fixture();await first.ready();await createNamed(first);const original=first.saved[vaultTools.vaultKey(wallet.owner)];first.lock();
   const f=fixture(undefined,false,false,false,undefined,false,first.saved);await f.ready();
   assert.equal(f.node('interrupted-recovery').hidden,false);assert.equal(f.node('restart-draft').disabled,true);
   await f.node('restart-draft').onclick();assert.equal(f.saved[vaultTools.vaultKey(wallet.owner)].signingPublicKey,original.signingPublicKey);

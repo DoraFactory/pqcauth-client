@@ -1,24 +1,24 @@
-# Signer-wide password (review snapshot, 0.1.22)
+# Signer password and portable backups
 
 The extension has one password for local account access. Account PQC keys remain independent, and every website signature still requires approval for its request-bound owner. Choosing an account in the popup changes only the management view.
 
 ## User flow
 
 1. Set a signer password once. The existing strength policy and random password generator apply.
-2. Create another account without setting another password, or select an encrypted backup and enter its original password once.
+2. Create another account without setting another password, or select a backup file. Only older encrypted files require their original password.
 3. Existing per-account ciphertext requires an explicit conversion using that account's old password. A recovery draft with a different old password has a separate optional field. Failed conversion preserves the original account entry.
 4. Unlock the signer once for the active session. Management, export and transaction preparation use this session. Each signature still has a separate review and approval, followed by Keplr.
 5. Lock manually or let the session expire after five minutes of private-operation inactivity. Status polling and browsing accounts do not extend it. Browser restart or MV3 worker suspension also locks; Chrome can suspend the worker sooner than five minutes when no extension page is active.
-6. Change the signer password in account management. Existing downloaded files retain their original passwords; new exports use the current signer password.
+6. Change the signer password in account management. Previously downloaded files are unaffected. New exports are plaintext.
 
 All extension management stays in the small extension window. No website migration bridge is added. There is no password recovery service, account deletion, or automatic replacement of existing keys.
 
 ## Storage and cryptographic boundaries
 
 - `signer:keyring:v1` stores a random 256-bit root key wrapped with PBKDF2-SHA256 (600,000 iterations, fresh 128-bit salt) and AES-256-GCM. Header metadata, including a separate export salt, is authenticated.
-- `vault:<chain>:<owner>` stores independently encrypted signing/recovery seeds in v3 records. Each encryption has a fresh 96-bit GCM IV. Authenticated metadata binds version, root ID, chain, network, owner, role and public-key hash.
-- Only the service worker holds non-extractable root/export CryptoKeys. No password, root key or decrypted account key is persisted to local/session browser storage. Plain seed buffers and signing secret buffers are overwritten when their operation finishes. JavaScript garbage collection does not provide a formal memory-erasure guarantee.
-- Portable backup files remain v2 for compatibility with the current CLI. A distinct password-derived export key/salt is cached in the worker; each export has a fresh IV. A password change rewraps the same root and rotates export derivation material, without replacing account PQC keys.
+- `vault:<chain>:<owner>` stores the encrypted signing seed in a v3 record. New recovery drafts exist only in worker memory. Each encryption has a fresh 96-bit GCM IV. Authenticated metadata binds version, root ID, chain, network, owner, role and public-key hash.
+- Only the service worker holds the non-extractable root CryptoKey. No password, root key or decrypted account key is persisted to local/session browser storage. Plain seed buffers and signing secret buffers are overwritten when their operation finishes. JavaScript garbage collection does not provide a formal memory-erasure guarantee.
+- New v5 portable files contain the plaintext ML-DSA-65 seed, network, account, role and public-key fingerprints. Only extension-owned export and import screens handle these files. The signer and offline CLI also read historical v2/v4 encrypted files. Changing the device password rewraps the same root. The original authenticated header layout is retained for compatibility.
 - A legacy conversion writes staged ciphertext, reads and decrypt-verifies it, then replaces the account entry. Wrong passwords, request cancellation, corrupt staging data and failed staging writes cannot overwrite the original entry.
 - Local aliases, selection and public-key metadata remain non-secret preferences. Website grants remain scoped by origin and owner. An unlocked session does not grant websites access to additional accounts.
 

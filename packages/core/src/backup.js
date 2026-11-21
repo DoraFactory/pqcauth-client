@@ -46,3 +46,34 @@ export async function saveNewSeed({ session, storage, chain, seed, password, bin
   storage.setItem(destination, JSON.stringify(record));
   return record;
 }
+
+const FORMAT = 'ML-DSA-65-plaintext-seed';
+const fingerprint = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
+export const isPlainBackup = record => record?.v === 5;
+
+export function makePlainBackup(seed, binding, publicHash, peerHash) {
+  return { v: 5, format: FORMAT, ...binding, public_key_sha256: publicHash,
+    peer_sha256: peerHash ?? null, seed: b64(seed) };
+}
+
+export function acceptsBackup(record, binding) {
+  if (!record || !['signing','recovery'].includes(record.role) || typeof record.owner !== 'string' || !record.owner || Object.entries(binding).some(([k,v]) => record[k] !== v)) return false;
+  if (!isPlainBackup(record)) return [2,4].includes(record.v) && record.kdf === 'PBKDF2-SHA256-600000';
+  return record.format === FORMAT && fingerprint(record.public_key_sha256) &&
+    (fingerprint(record.peer_sha256) || (record.role === 'signing' && record.peer_sha256 === null)) &&
+    typeof record.seed === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(record.seed);
+}
+
+export async function readBackupSeed(record, password, binding) {
+  if (!acceptsBackup(record, binding)) throw Error('Backup format, network, account, or key role mismatch');
+  if (!isPlainBackup(record)) {
+    if (!password) throw Error('Enter the original password for this backup.');
+    return openSeed(record, password, binding);
+  }
+  const seed = unb64(record.seed);
+  if (seed.length !== 32 || b64(seed) !== record.seed) {
+    seed.fill(0);
+    throw Error('Invalid backup seed');
+  }
+  return seed;
+}

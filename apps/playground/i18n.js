@@ -38,7 +38,7 @@ export function setupLanguage(doc, store, preferred, onChange) {
     for (const node of page.querySelectorAll('[data-i18n-aria-label]')) node.setAttribute('aria-label', translate(node.dataset.i18nAriaLabel, language));
     for (const node of page.querySelectorAll('[data-language]')) {
       node.setAttribute('aria-pressed', String(node.dataset.language === language));
-      node.textContent = node.dataset.language === 'en' ? 'EN' : catalog.Chinese;
+      if (!node.lang) node.textContent = node.dataset.language === 'en' ? 'EN' : catalog.Chinese;
     }
     for (const [id, source] of dynamicText) page.getElementById(id).textContent = translate(source, language);
   };

@@ -18,7 +18,8 @@ test('pre-unlock verification accepts old password; only local encrypted key is 
   const seed=f.restore.pending.seed;
   await assert.rejects(f.restore.save('other',wallet.owner,f.keyring,f.keys,async()=>{}),/Verify/);
   await f.keyring.create(password,password);
-  const v=await f.restore.save('request',wallet.owner,f.keyring,f.keys,async()=>{});
+  await assert.rejects(f.restore.save('request',wallet.owner,f.keyring,f.keys,async()=>{}),/account name/);
+  const v=await f.restore.save('request',wallet.owner,f.keyring,f.keys,async()=>{},false,'Imported');
   assert.equal(v.signingPublicKey,f.keys.signingPublicKey);assert.equal(v.records.signing.v,3);assert.equal(v.records.recovery,undefined);
   assert.ok(seed.every(x=>x===0));assert.equal(f.restore.pending,null);
   assert.equal(JSON.stringify(f.saved).includes('old-password'),false);
@@ -39,7 +40,7 @@ test('lock, expiry, changed chain keys and interrupted save clear staged secrets
     const f=await fixture();await f.restore.verify(f.args);const seed=f.restore.pending.seed;
     await f.keyring.create(password,password);
     if(reason==='lock')f.keyring.lock();if(reason==='expiry')f.advance();
-    await assert.rejects(f.restore.save('request',wallet.owner,f.keyring,reason==='chain'?{...f.keys,recoveryPublicKey:'changed'}:f.keys,async()=>{if(reason==='cancel')throw Error('cancelled');}));
+    await assert.rejects(f.restore.save('request',wallet.owner,f.keyring,reason==='chain'?{...f.keys,recoveryPublicKey:'changed'}:f.keys,async()=>{if(reason==='cancel')throw Error('cancelled');},false,'Imported'));
     assert.ok(seed.every(x=>x===0));assert.equal(f.restore.pending,null);assert.equal(f.saved[vaultKey(wallet.owner)],undefined);
   }
 });

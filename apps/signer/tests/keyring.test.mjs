@@ -8,7 +8,7 @@ import {ml_dsa65} from '@noble/post-quantum/ml-dsa.js';
 import {prepare,approve} from '../src/engine.js';
 import {wallet,fakeChain,address,oldPasswordVault} from './fixtures.mjs';
 const password='fixture-master-R8mQ2vK9xT4pN7zF6bW3jH5c', nextPassword='fixture-new-master-A7fH3jK9pW2mV8rQ4xZ6nT5b';
-export function memoryStorage(initial={}){const saved=structuredClone(initial);return {saved,async get(k){return structuredClone(k===null?saved:Object.fromEntries((Array.isArray(k)?k:[k]).filter(k=>k in saved).map(k=>[k,saved[k]])));},async set(v){Object.assign(saved,structuredClone(v));},async remove(k){delete saved[k];}};}
+export function memoryStorage(initial={}){const saved=structuredClone(initial);return {saved,async get(k){return structuredClone(k===null?saved:Object.fromEntries((Array.isArray(k)?k:[k]).filter(k=>k in saved).map(k=>[k,saved[k]])));},async set(v){Object.assign(saved,structuredClone(v));},async remove(keys){for(const key of [].concat(keys))delete saved[key];}};}
 async function fixture(){const storage=memoryStorage();let now=100;const keyring=new Keyring(storage,()=>now);await keyring.create(password,password);return {storage,keyring,advance:ms=>now+=ms};}
 test('one signer password unlocks two independent accounts; private data is only stored encrypted',async()=>{
   const {storage,keyring}=await fixture(),a=await keyring.createAccount(wallet.owner),b=await keyring.createAccount(address(new Uint8Array(20).fill(9)));
@@ -19,7 +19,7 @@ test('one signer password unlocks two independent accounts; private data is only
   await assert.rejects(restarted.unlock('wrong'),/Wrong signer password/);
   await restarted.unlock(password);
   for(const v of [a,b]){const pair=await restarted.keys(v.records.signing,null,v.owner,'signing');assert.equal(b64(pair.publicKey),v.signingPublicKey);erase(pair);}
-  assert.equal(restarted.session.key.extractable,false);assert.equal(restarted.session.exportKey.extractable,false);
+  assert.equal(restarted.session.key.extractable,false);
   await assert.rejects(restarted.createAccount(wallet.owner),/overwrite refused/);
 });
 test('expiry, manual lock and worker restart invalidate operations; polling does not extend the session',async()=>{
@@ -33,17 +33,25 @@ test('authenticated encryption rejects cross-account, role, network, keyring and
   for(const changed of [{owner:'other'},{role:'recovery'},{network_id:'other'},{keyring:crypto.randomUUID()},{public_key_sha256:'a'.repeat(64)},{ct:b64(new Uint8Array(48))}])await assert.rejects(keyring.seed({...r,...changed},wallet.owner,'signing'));
   await assert.rejects(keyring.seed(r,'other','signing'));await assert.rejects(keyring.seed(r,wallet.owner,'recovery'));
 });
-test('portable backups use signer password; password change preserves keys and old backup passwords',async()=>{
+test('plaintext exports survive a password change and a fresh signer can import the pair',async()=>{
   const {keyring,storage}=await fixture(),v=await keyring.createAccount(wallet.owner);
-  const old=await keyring.exportBackup(wallet.owner,'signing'),again=await keyring.exportBackup(wallet.owner,'signing');assert.notEqual(old.iv,again.iv);
-  const seed=await openSeed(old,password,binding(wallet.owner,'signing'));assert.equal(b64(ml_dsa65.keygen(seed).publicKey),v.signingPublicKey);seed.fill(0);
-  const accountBefore=JSON.stringify(storage.saved[vaultKey(wallet.owner)]),headerBefore=JSON.stringify(storage.saved[KEYRING_KEY]);
-  await assert.rejects(keyring.changePassword('wrong',nextPassword,nextPassword));assert.equal(JSON.stringify(storage.saved[KEYRING_KEY]),headerBefore);
-  await keyring.changePassword(password,nextPassword,nextPassword);assert.equal(JSON.stringify(storage.saved[vaultKey(wallet.owner)]),accountBefore);
-  const fresh=await keyring.exportBackup(wallet.owner,'signing');assert.notEqual(fresh.salt,old.salt);
-  (await openSeed(fresh,nextPassword,binding(wallet.owner,'signing'))).fill(0);(await openSeed(old,password,binding(wallet.owner,'signing'))).fill(0);
-  await assert.rejects(openSeed(old,nextPassword,binding(wallet.owner,'signing')));
-  keyring.lock();await assert.rejects(keyring.unlock(password));await keyring.unlock(nextPassword);
+  const signing=await keyring.exportBackup(wallet.owner,'signing'),recovery=await keyring.exportBackup(wallet.owner,'recovery');
+  assert.equal(signing.v,5);assert.equal(recovery.v,5);assert.notEqual(signing.seed,recovery.seed);
+  assert.equal(signing.peer_sha256,recovery.public_key_sha256);assert.equal(recovery.peer_sha256,signing.public_key_sha256);
+  const accountBefore=structuredClone(await keyring.account(wallet.owner)),headerBefore=structuredClone(storage.saved[KEYRING_KEY]);
+  await assert.rejects(keyring.changePassword('wrong',nextPassword,nextPassword));assert.deepEqual(storage.saved[KEYRING_KEY],headerBefore);
+  await keyring.changePassword(password,nextPassword,nextPassword);keyring.lock();
+  await assert.rejects(keyring.exportBackup(wallet.owner,'signing'),/locked/);
+  await assert.rejects(keyring.unlock(password));await keyring.unlock(nextPassword);
+  assert.deepEqual(await keyring.account(wallet.owner),accountBefore);
+  assert.deepEqual(await keyring.exportBackup(wallet.owner,'signing'),signing);
+  const dst=new Keyring(memoryStorage());await dst.create(nextPassword,nextPassword);
+  await dst.importBackup(wallet.owner,signing,'',null);
+  await assert.rejects(dst.importBackup(wallet.owner,{...recovery,peer_sha256:'a'.repeat(64)},'',null),/different key pairs/);
+  const restored=await dst.importBackup(wallet.owner,recovery,'',null);
+  assert.equal(restored.signingPublicKey,v.signingPublicKey);assert.equal(restored.recoveryPublicKey,v.recoveryPublicKey);
+  assert.equal(restored.records.signing.v,3);assert.equal(restored.records.recovery,undefined);
+  for(const k of [signing,recovery])assert.ok(!JSON.stringify(dst.storage.saved).includes(k.seed));
 });
 test('legacy conversion is explicit, preserves keys, and wrong password or failed stage never overwrites old data',async()=>{
   const {keyring,storage}=await fixture(),legacy=await generateVault(wallet.owner,nextPassword);await storage.set({[vaultKey(wallet.owner)]:legacy});
@@ -134,7 +142,7 @@ test('new recovery ciphertext never reaches storage, and verified backups surviv
   await keyring.importBackup(wallet.owner,signing,password,null);
   await keyring.importBackup(wallet.owner,recovery,password,null);
   assert.equal(keyring.recoveryDrafts.size,0);
-  for(const write of writes)for(const value of Object.values(write)){assert.equal(value.records?.recovery,undefined);assert.ok(!JSON.stringify(value).includes(recovery.ct));}
+  for(const write of writes)for(const value of Object.values(write)){assert.equal(value.records?.recovery,undefined);assert.ok(!JSON.stringify(value).includes(recovery.seed));}
   await assert.rejects(keyring.exportBackup(wallet.owner,'recovery'),/not stored/);
   const restarted=new Keyring(storage);await restarted.unlock(password);const saved=await restarted.account(wallet.owner);
   const intent={...wallet,kind:'register'},plan=await prepare(fakeChain(saved),intent,saved,null,()=>{},restarted.capture(),restarted.keys.bind(restarted));
@@ -164,7 +172,7 @@ test('lock discards temporary recovery; saved file restores verification without
   const {keyring,storage}=await fixture(),v=await keyring.createAccount(wallet.owner),file=await keyring.exportBackup(wallet.owner,'recovery');
   keyring.lock();assert.equal(keyring.recoveryDrafts.size,0);await keyring.unlock(password);
   await assert.rejects(keyring.exportBackup(wallet.owner,'recovery'),/not stored/);
-  await assert.rejects(keyring.importBackup(wallet.owner,file,'wrong',null),/password/);
+  await assert.rejects(keyring.importBackup(wallet.owner,{...file,seed:b64(new Uint8Array(32))},'',null),/fingerprint/);
   assert.equal(storage.saved[vaultKey(wallet.owner)].verified.recovery,false);
   await keyring.importBackup(wallet.owner,file,password,null);
   const after=await keyring.account(wallet.owner);assert.equal(after.recoveryPublicKey,v.recoveryPublicKey);assert.equal(after.records.recovery,undefined);assert.equal(after.verified.recovery,true);
@@ -192,4 +200,22 @@ test('restarting a lost unfinished draft requires matching identity, no connecti
   const replaced=await keyring.restartDraft(wallet.owner,v.signingPublicKey,async()=>{});assert.notEqual(replaced.signingPublicKey,v.signingPublicKey);assert.equal(replaced.records.recovery,undefined);
   keyring.clearRecovery(wallet.owner);storage.saved[vaultKey(wallet.owner)].verified.recovery=true;
   await assert.rejects(keyring.restartDraft(wallet.owner,replaced.signingPublicKey,async()=>{}));
+});
+
+test('v4 encrypted export from an older signer needs its original password and keeps its pair binding',async()=>{
+  const {keyring}=await fixture(),v=await keyring.createAccount(wallet.owner);
+  const file=await keyring.exportBackup(wallet.owner,'signing');
+  const {backupAAD}=await import('@dorafactory/pqcauth-core/backup');
+  const {unb64}=await import('@dorafactory/pqcauth-core/bytes');
+  const iv=crypto.getRandomValues(new Uint8Array(12)),salt=crypto.getRandomValues(new Uint8Array(16));
+  const legacy={v:4,...binding(wallet.owner,'signing'),kdf:'PBKDF2-SHA256-600000',public_key_sha256:file.public_key_sha256,
+    peer_sha256:file.peer_sha256,salt:b64(salt),iv:b64(iv)};
+  const raw=await crypto.subtle.importKey('raw',new TextEncoder().encode('old'), 'PBKDF2',false,['deriveKey']);
+  const k=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',iterations:600000,salt},raw,{name:'AES-GCM',length:256},false,['encrypt']);
+  legacy.ct=b64(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:backupAAD(legacy)},k,unb64(file.seed))));
+  const target=new Keyring(memoryStorage());await target.create(nextPassword,nextPassword);
+  await assert.rejects(target.importBackup(wallet.owner,legacy,'',null),/original password/);
+  await assert.rejects(target.importBackup(wallet.owner,legacy,'wrong',null),/Wrong backup password/);
+  const restored=await target.importBackup(wallet.owner,legacy,'old',null);
+  assert.equal(restored.signingPublicKey,v.signingPublicKey);assert.equal(restored.expectedRecoveryHash,file.peer_sha256);
 });

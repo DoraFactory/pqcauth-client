@@ -11,10 +11,12 @@ import { selectionKey, nameKey, shortAddress, accountName, savedAccounts, accoun
 export function startAccounts(manager = false) {
   const $ = id => document.getElementById(id), tr = s => translate(s, document.documentElement.lang);
   let accounts = [], entries = {}, selected = null, revision = 0, closed = false, gate, accountsLoading = true, accountsError = false, loadRevision = 0, passwordBusy = false, passwordAttempted = false;
-  let managerOwner=null,aliasDirty=false,backupCheck=null,resumeOwner=null;
+  let pickerReturn='home',editingName=false,backupCheck=null,resumeOwner=null;
+  let removeTarget = null, removing = false;
   const needsSetup=a=>!!a&&(a.vault.records.signing.v!==3||!a.vault.recoveryPublicKey||a.vault.verified?.signing===false||(a.vault.recoveryIsolation&&a.vault.verified?.recovery===false)||!!a.vault.records.recovery);
   let screen = manager ? 'details' : 'home', statusSource = '';
-  const screens = ['home','accounts','details','connections','settings','add'];
+  const accountPages = ['details', 'backup', 'connections'];
+  const screens = ['home', 'accounts', 'settings', 'add', ...accountPages];
   const el = (tag, text, className) => {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
@@ -23,8 +25,11 @@ export function startAccounts(manager = false) {
   };
   const label = a => a.name || tr('Account') + ' ' + (accounts.findIndex(item => item.key === a.key) + 1);
   const message = text => { statusSource = text; $('status').textContent = tr(text); };
-  const clearPassword = () => { for (const id of ['old-account-password','old-recovery-password','old-signer-password','new-signer-password','confirm-signer-password','export-password']) { const input=$(id); if(input){input.value='';input.type='password';} } passwordAttempted=false; };
-  function invalidate() { revision++; clearPassword(); backupCheck=null;$('export-check').hidden=true;message(''); }
+  const clearPassword = () => { for (const id of ['old-account-password','old-recovery-password','old-signer-password','new-signer-password','confirm-signer-password','legacy-export-password']) { const input=$(id); if(input){input.value='';input.type='password';} } passwordAttempted=false; };
+  function invalidate() {
+    removeTarget = null;
+    if ($('remove-dialog').open) $('remove-dialog').close();
+    revision++; editingName=false; clearPassword(); backupCheck=null;$('export-check').hidden=true;message(''); }
   function showScreen(next, focus = true) {
     invalidate(); screen = screens.includes(next) ? next : 'home';
     $('wallet-main').scrollTop = 0;
@@ -38,19 +43,21 @@ export function startAccounts(manager = false) {
     const unlocked = !!gate?.state().unlocked;
     const unavailable = accountsLoading || accountsError;
     $('wallet-footer').hidden = !unlocked;
-    $('gate-language').hidden = false;
+    const language = document.documentElement.lang;
+    $('current-language').lang = language;
+    $('current-language').textContent = language === 'zh-CN' ? tr('Simplified Chinese') : 'English';
     $('wallet-network-badge').hidden = true;
     $('accounts-loading').hidden = !accountsLoading;
     $('accounts-error').hidden = !accountsError;
     $('retry-accounts').disabled = accountsLoading;
     for (const name of screens) $('screen-' + name).hidden = unavailable || name !== screen;
-    $('wallet-context').hidden = unavailable || !selected || !['home','details','connections'].includes(screen);
-    $('back').hidden = !['details','connections','add'].includes(screen);
+    $('wallet-context').hidden = unavailable || !selected || !['home','settings',...accountPages].includes(screen);
+    $('back').hidden = ![...accountPages,'add'].includes(screen);
     // Add-account has its own back control even when the keyring is empty.
     if (screen === 'add' && !unavailable) $('wallet-context').hidden = false;
     $('choose-account').hidden = !selected || screen === 'add';
     $('choose-account').setAttribute('aria-expanded', String(screen === 'accounts'));
-    const active = ['details','connections'].includes(screen) ? 'home' : screen === 'add' ? 'accounts' : screen;
+    const active = accountPages.includes(screen) ? 'settings' : screen === 'add' ? 'accounts' : screen;
     for (const name of ['home','accounts','settings']) { $('nav-' + name).setAttribute('aria-current', name === active ? 'page' : 'false'); $('nav-' + name).disabled=unavailable; }
   }
   function picker() {
@@ -63,7 +70,7 @@ export function startAccounts(manager = false) {
       const text = el('span'); text.append(el('strong', label(a)), el('small', shortAddress(a.owner)));
       button.append(text, el('span', selected?.key === a.key ? '✓' : '›', 'account-tick'));
       button.onclick = async () => {
-        invalidate(); selected = a; screen = 'home';
+        invalidate(); selected = a; screen = pickerReturn;
         render(); $('choose-account').focus();
         try { await chrome.storage.local.set({ [selectionKey]: a.key }); } catch { message('Could not save your account selection.'); }
       };
@@ -77,10 +84,11 @@ export function startAccounts(manager = false) {
     renderPasswordChange();
     $('empty').hidden = !!selected; $('account-content').hidden = !selected;
     $('manage').disabled = !selected;
+    $('account-settings').hidden = !selected;
     $('account-total').textContent = String(accounts.length);
     $('signer-version').textContent = 'v' + (chrome.runtime?.getManifest?.().version || '0.1.25');
     picker();
-    if (!selected) { if (!accountsLoading && !accountsError && ['details','connections'].includes(screen)) { screen='home';renderNavigation(); } return; }
+    if (!selected) { if (!accountsLoading && !accountsError && accountPages.includes(screen)) { screen='home';renderNavigation(); } return; }
     $('choose-account').textContent = label(selected) + ' ▾';
     $('account-name').textContent = label(selected);
     $('account-address').textContent = selected.owner;
@@ -88,7 +96,8 @@ export function startAccounts(manager = false) {
     $('copy-address').title = selected.owner;
     $('details-account-name').textContent = $('connections-account-name').textContent = label(selected);
     $('key-readiness').textContent = tr(selected.vault.records.signing.v !== 3 ? 'Account setup needed' : needsSetup(selected) ? 'Backup verification needed' : 'Signing key saved');
-    $('backup-shortcut-label').textContent=tr(needsSetup(selected)?'Continue account setup':'Export backup');
+    $('settings-owner').textContent = shortAddress(selected.owner);
+    $('home-resume').hidden = !needsSetup(selected);
     $('resume-setup').hidden=!needsSetup(selected);
     $('resume-owner').textContent=resumeOwner||'';$('resume-owner').hidden=!resumeOwner;
     $('account-network').textContent = N.chainId;
@@ -99,9 +108,11 @@ export function startAccounts(manager = false) {
     const current = selected, token = revision;
     const legacy=current.vault.records.signing.v!==3;
     $('account-conversion').hidden=!legacy; $('old-recovery-wrap').hidden=!current.vault.records.recovery;
-    $('backup-panel').parentElement.hidden=legacy;
-    if(managerOwner!==current.owner){managerOwner=current.owner;aliasDirty=false;$('backup-panel').open=false;}
-    if(!aliasDirty)$('account-alias').value = current.name;
+    $('backup-panel').hidden = legacy;
+    $('alias-editor').hidden = !editingName;
+    $('edit-name').hidden = editingName;
+    $('edit-name').setAttribute('aria-expanded', String(editingName));
+    if (!editingName) $('account-alias').value = current.name;
     $('grants').replaceChildren();
     const grants = accountGrants(entries, current.owner);
     for (const grant of grants) {
@@ -119,32 +130,57 @@ export function startAccounts(manager = false) {
     $('backup-actions').replaceChildren();
     $('recovery-note').hidden = false;
     $('recovery-note').textContent=tr(current.vault.records.recovery?'An older recovery key is still saved here. Connect this account from Explorer to verify its backup and remove the local copy.':current.vault.verified?.recovery===false&&current.vault.recoveryIsolation?'Recovery backup is unfinished. Connect this account from Explorer to continue.':'Your recovery backup is not stored here. Keep the file you saved during setup.');
+    $('legacy-export-wrap').hidden=current.vault.records.recovery?.v!==2;
     for (const role of ['signing', 'recovery']) if (current.vault.records[role]) {
-      const button = el('button', tr(role === 'signing' ? 'Download signing backup' : 'Download recovery backup'));
+      const button = el('button', tr(role === 'signing' ? 'Download signing backup' : 'Download recovery backup'), role === 'signing' ? 'primary' : '');
       button.onclick = async () => {
         button.disabled = true;
         try {
           const guard = () => { if (closed || token !== revision || selected?.key !== current.key) throw Error('Account changed. Start again.'); };
-          const record = await keyringCall('export',{owner:current.owner,role}); guard();
+          const record = await keyringCall('export',{owner:current.owner,role,password:role==='recovery'?$('legacy-export-password').value:undefined}); guard();
           const file=new Blob([JSON.stringify(record)],{type:'application/json'});
           const digest=await sha256(await file.arrayBuffer());guard();
           const url=URL.createObjectURL(file);
           const a = el('a'); a.href = url; a.download = `pqcauth-${role}-${current.owner}.json`; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 5000);
-          backupCheck={owner:current.owner,role,digest,record:null};$('export-file').value='';$('export-password').value='';$('export-check').hidden=false;$('export-password-wrap').hidden=true;$('export-filename').textContent='';
-          message('Backup download requested. Select the saved file below and verify that it opens with its password.');
+          backupCheck={owner:current.owner,role,digest,record:null};$('export-file').value='';$('export-check').hidden=false;$('export-verify').hidden=true;$('export-filename').textContent='';
+          message('Select the downloaded file to verify its key.');
         } catch (e) { if (token === revision && !closed) message(e.message); await gate.refresh(); }
-        finally { button.disabled = false; }
+        finally { $('legacy-export-password').value='';button.disabled = false; }
       };
       $('backup-actions').append(button);
     }
+    if (screen === 'details') renderFingerprints(current, token);
+  }
+  function renderFingerprints(current, token) {
     $('fingerprints').replaceChildren();
     for (const role of ['signing', 'recovery']) {
-      const pub = current.vault[role + 'PublicKey']; if (!pub) continue;
-      const row = el('div', undefined, 'fingerprint-row'), value = el('code', '…');
-      row.append(el('small', tr(role === 'signing' ? 'Signing key fingerprint' : 'Recovery key fingerprint')), value);
+      const pub = current.vault[role + 'PublicKey'];
+      const row = el('div', undefined, 'fingerprint-row');
+      const header = el('div', undefined, 'profile-line');
+      const value = el('code', pub ? '…' : tr('Fingerprint unavailable'));
+      const copy = el('button', tr('Copy'));
+      copy.type = 'button';
+      copy.hidden = true;
+      const title = tr(role === 'signing' ? 'Signing key fingerprint' : 'Recovery key fingerprint');
+      copy.setAttribute('aria-label', tr('Copy') + ' · ' + title);
+      header.append(el('strong', title), copy);
+      row.append(header, value);
       $('fingerprints').append(row);
-      sha256(unb64(pub)).then(hash => { if (token === revision && !closed) value.textContent = hash; }).catch(() => { if (token === revision) value.textContent = tr('Fingerprint unavailable'); });
+      if (!pub) continue;
+      Promise.resolve().then(() => sha256(unb64(pub))).then(hash => {
+        if (token !== revision || closed) return;
+        value.textContent = hash;
+        copy.hidden = false;
+        copy.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(hash);
+            if (token === revision && !closed) message('Fingerprint copied.');
+          } catch {
+            if (token === revision && !closed) message('Select the fingerprint to copy it manually.');
+          }
+        };
+      }).catch(() => { value.textContent = tr('Fingerprint unavailable'); });
     }
   }
   async function refresh(background=false) {
@@ -169,41 +205,101 @@ export function startAccounts(manager = false) {
     $('reveal-signer-password').textContent=tr(password.type==='text'?'Hide password':'Show password');
     for(const id of ['old-signer-password','new-signer-password','confirm-signer-password','generate-signer-password','reveal-signer-password','change-signer-password'])$(id).disabled=passwordBusy;
     const pending=!!gate?.state().pendingRequest;
+    $('pending-approval').hidden = !pending;
+    if (!pending) $('show-approval-error').textContent = '';
     $('change-signer-password').disabled=passwordBusy||pending;
     $('password-request-note').hidden=!pending;
-    $('password-backups').disabled=!accounts.length;
     $('change-signer-password').textContent=tr(passwordBusy?'Changing password…':'Change signer password');
   }
   gate=mountKeyring($('keyring-host'),state=>{invalidate();if(!state.unlocked)screen='home';render();refresh();},{wallet:true,onStatus:()=>renderPasswordChange()});
   setupSignerLanguage(document, localStorage, navigator.language, () => {
-    const alias = $('account-alias').value, backupOpen = $('backup-panel').open;
     clearPassword(); gate.languageChanged?.(); gate.render(); render();
-    $('account-alias').value = alias; $('backup-panel').open = backupOpen; message(statusSource);
+    message(statusSource);
   });
-  $('choose-account').onclick = () => showScreen('accounts');
+  function openLanguageSettings() {
+    const dialog = $('language-dialog');
+    dialog.showModal();
+    dialog.querySelector('[aria-pressed="true"]')?.focus();
+  }
+  $('open-language-settings').onclick = openLanguageSettings;
+  $('close-language-settings').onclick = () => $('language-dialog').close();
+  $('choose-account').onclick = () => { pickerReturn = screen; showScreen('accounts'); };
   $('retry-accounts').onclick = () => {if(!accountsLoading)return refresh();};
   $('account-search').oninput = picker;
-  $('account-picker').onkeydown = event => { if (event.key === 'Escape') { showScreen('home'); $('choose-account').focus(); } };
-  for (const name of ['home','accounts','settings']) $('nav-' + name).onclick = () => showScreen(name);
-  $('back').onclick = () => showScreen(screen === 'add' ? 'accounts' : 'home');
+  $('account-picker').onkeydown = event => { if (event.key === 'Escape') { showScreen(pickerReturn); $('choose-account').focus(); } };
+  for (const name of ['home','accounts','settings']) $('nav-' + name).onclick = () => { pickerReturn = 'home'; showScreen(name); };
+  $('back').onclick = () => showScreen(screen === 'add' ? 'accounts' : 'settings');
   $('manage').onclick = () => showScreen('details');
   async function resumeSetup(){
     try{if(await keyringCall('focusRequest',{owner:selected?.owner}))return;resumeOwner=selected?.owner;showScreen('add');message('Select this account in Keplr, then choose Connect PQC Signer in Explorer to resume.');}
     catch(e){message(e.message);}
   }
-  $('backup-shortcut').onclick=()=>{if(needsSetup(selected))return resumeSetup();showScreen('details');$('backup-panel').open=true;$('backup-panel').scrollIntoView?.({block:'start'});};
-  $('resume-setup').onclick=resumeSetup;
-  $('password-backups').onclick=()=>{showScreen('accounts');message('Select each account to export and check a new signing backup. Existing recovery backups still need their original passwords.');};
-  $('focus-request').onclick=()=>keyringCall('focusRequest').catch(e=>message(e.message));
-  $('account-alias').oninput=()=>{aliasDirty=true;};
+  $('backup-shortcut').onclick = () => showScreen('backup');
+  $('home-resume').onclick = $('resume-setup').onclick = resumeSetup;
+  $('focus-request').onclick = $('show-approval').onclick = async () => {
+    try {
+      await keyringCall('focusRequest');
+      await gate.refresh();
+    } catch (error) {
+      $('show-approval-error').textContent = tr(error.message);
+    }
+  };
+  $('edit-name').onclick = () => {
+    editingName = true;
+    renderManager();
+    $('account-alias').focus();
+    $('account-alias').select?.();
+  };
+  $('cancel-name').onclick = () => {
+    editingName = false;
+    renderManager();
+    $('edit-name').focus();
+  };
+  $('account-alias').onkeydown = event => {
+    if (event.key === 'Escape') $('cancel-name').click();
+    if (event.key === 'Enter' && !event.isComposing) $('save-name').click();
+  };
+  $('remove-shortcut').onclick = () => {
+    if (!selected || removing || !gate.state().unlocked) return;
+    removeTarget = selected;
+    $('remove-name').textContent = label(selected);
+    $('remove-address').textContent = selected.owner;
+    $('remove-error').textContent = '';
+    $('remove-dialog').showModal();
+  };
+  $('cancel-remove').onclick = () => $('remove-dialog').close();
+  $('remove-dialog').oncancel = event => { if (removing) event.preventDefault(); };
+  $('remove-dialog').onclose = () => { removeTarget = null; };
+  $('confirm-remove').onclick = async () => {
+    const target = removeTarget;
+    if (!target || target.key !== selected?.key || removing || !gate.state().unlocked) return;
+    removing = true;
+    $('cancel-remove').disabled = $('confirm-remove').disabled = true;
+    try {
+      await keyringCall('removeAccount', {owner:target.owner, signingPublicKey:target.vault.signingPublicKey, confirm:true});
+      if (!closed) {
+        await refresh(true);
+        if (!closed && gate.state().unlocked) {
+          showScreen(accounts.length ? 'settings' : 'home');
+          message('Account removed from this device.');
+        }
+      }
+    } catch (e) {
+      if (target === removeTarget) $('remove-error').textContent = tr(e.message);
+    } finally {
+      removing = false;
+      $('cancel-remove').disabled = $('confirm-remove').disabled = false;
+    }
+  };
   $('connections-shortcut').onclick = () => showScreen('connections');
   $('empty-add').onclick = $('add-account').onclick = () => {resumeOwner=null;$('resume-owner').hidden=true;showScreen('add');};
-  $('open-explorer').onclick = async () => {
-    $('open-explorer').disabled = true;
+  $('home-open-explorer').onclick = $('open-explorer').onclick = async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
     try {
       await openExplorer();
     } catch { message('Could not open Explorer. Open the configured Explorer and connect PQC Signer.'); }
-    finally { $('open-explorer').disabled = false; }
+    finally { button.disabled = false; }
   };
   $('copy-address').onclick = async () => {
     const token = revision;
@@ -230,8 +326,8 @@ export function startAccounts(manager = false) {
       try{await keyringCall('changePassword',{oldPassword:$('old-signer-password').value,password:$('new-signer-password').value,confirm:$('confirm-signer-password').value});clearPassword();
         await gate.refresh();
         if(!closed){
-          if(!gate.state().unlocked)gate.setFeedback('Password changed. Unlock with your new password. Old backups use their original passwords.');
-          else if(screen==='settings')message('Signer password changed. Existing backup files still need their original passwords.');
+          if(!gate.state().unlocked)gate.setFeedback('Password changed. Unlock with your new password.');
+          else if(screen==='settings')message('Signer password changed.');
         }}
       catch(e){if(token===revision&&!closed){$('old-signer-password').value='';message(e.message);$('old-signer-password').focus();}}finally{passwordBusy=false;renderPasswordChange();}
     };
@@ -241,15 +337,15 @@ export function startAccounts(manager = false) {
       try {
         const draft=$('account-alias').value,name = accountName(draft);
         await chrome.storage.local.set({ [nameKey(current.owner)]: name });
-        if(selected?.key===current.key&&$('account-alias').value===draft)aliasDirty=false;
-        if (selected?.key === current.key && !closed) { await refresh(); if (selected?.key === current.key && !closed) message('Account name saved on this device.'); }
+        if(token === revision && $('account-alias').value === draft) editingName = false;
+        if (token === revision && !closed) { await refresh(true); if (token === revision && !closed) { message('Account name saved on this device.'); if (!editingName) $('edit-name').focus(); } }
       } catch (e) { if (token === revision) message(e.message); }
     };
   }
   $('export-select').onclick=()=>{$('export-file').value='';$('export-file').click();};
   $('export-file').onchange=async()=>{
     const file=$('export-file').files[0],check=backupCheck;if(!file||!check)return;
-    const selection=Symbol();check.selection=selection;check.record=null;$('export-filename').textContent='';$('export-password').value='';$('export-password-wrap').hidden=true;
+    const selection=Symbol();check.selection=selection;check.record=null;$('export-verify').hidden=true;$('export-filename').textContent='';
     try{
       if(file.size>10000)throw Error('Backup file is too large');
       const bytes=await file.arrayBuffer();
@@ -257,18 +353,18 @@ export function startAccounts(manager = false) {
       const record=JSON.parse(new TextDecoder().decode(bytes));
       if(backupCheck!==check||check.selection!==selection)return;
       if(record.role!==check.role||record.owner!==check.owner||record.chain_id!==N.chainId||record.network_id!==N.networkId)throw Error('Backup format, network, account, or key role mismatch');
-      check.record=record;$('export-filename').textContent=file.name;$('export-password-wrap').hidden=false;$('export-password').focus();
+      check.record=record;$('export-filename').textContent=file.name;$('export-verify').hidden=false;$('export-verify').focus();
     }catch(e){if(backupCheck===check&&check.selection===selection)message(e instanceof SyntaxError?'This is not a valid backup file. Choose the JSON file you downloaded.':e.message);}
   };
   $('export-verify').onclick=async()=>{
-    const check=backupCheck;if(!check?.record||!$('export-password').value){message('Select a backup and enter the password used for it.');return;}
+    const check=backupCheck;if(!check?.record){message('Choose backup file');return;}
     const selection=check.selection;
     $('export-verify').disabled=true;
     try{
-      await keyringCall('verifyExport',{owner:check.owner,record:check.record,password:$('export-password').value});
-      if(backupCheck===check&&check.selection===selection){$('export-check').hidden=true;backupCheck=null;message('Backup verified. Keep this file and its password separately.');}
+      await keyringCall('verifyExport',{owner:check.owner,record:check.record});
+      if(backupCheck===check&&check.selection===selection){$('export-check').hidden=true;backupCheck=null;message('Backup verified.');}
     }catch(e){if(backupCheck===check&&check.selection===selection)message(e.message);}
-    finally{$('export-password').value='';$('export-verify').disabled=false;}
+    finally{$('export-verify').disabled=false;}
   };
   window.addEventListener('pagehide', () => { closed = true; invalidate(); });
   // Reread account metadata when setup or a different popup changes storage.

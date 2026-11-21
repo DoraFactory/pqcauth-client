@@ -10,11 +10,10 @@ export function mountKeyring(host,onChange=()=>{},options={}){
   const bar=node('div');bar.className='keyring-bar';
   const badge=node('span'),lock=node('button','Lock signer');lock.type='button';bar.append(badge,lock);
   const panel=node('section');panel.className='keyring-gate';
-  const symbol=node('div',options.wallet?'':'◇');symbol.className='keyring-symbol';symbol.setAttribute('aria-hidden','true');
   const title=node('h2'),help=node('p'),requirements=node('p'),match=node('p'),password=node('input'),confirm=node('input'),feedback=node('p'),strength=node('p');
   const restoreSteps=node('ol');restoreSteps.className='restore-steps';
-  const deviceStep=node('li','Set a new password for this device'),backupStep=node('li','Import your backup with its original password');restoreSteps.append(deviceStep,backupStep);
-  const oldPasswordHelp=node('p','Your original backup password is used in the next step. It can be shorter than 15 characters and does not need to meet the new-password rules.');oldPasswordHelp.className='restore-password-note';
+  const deviceStep=node('li','Set a new password for this device'),backupStep=node('li','Import your backup file');restoreSteps.append(deviceStep,backupStep);
+  const oldPasswordHelp=node('p','Only older encrypted backups ask for their original password. It can be shorter than 15 characters.');oldPasswordHelp.className='restore-password-note';
   password.type=confirm.type='password';password.autocomplete='current-password';confirm.autocomplete='new-password';
   password.id='signer-password';confirm.id='signer-password-confirm';
   const label=node('label','Signer password');label.htmlFor=password.id;
@@ -29,9 +28,11 @@ export function mountKeyring(host,onChange=()=>{},options={}){
   strength.setAttribute('aria-live','polite');match.setAttribute('aria-live','polite');
   password.setAttribute('aria-describedby',requirements.id+' '+strength.id);confirm.setAttribute('aria-describedby',match.id);
   feedback.className='keyring-feedback';feedback.setAttribute('role','status');strength.className='keyring-strength';
-  panel.append(symbol,title,help,restoreSteps,oldPasswordHelp,label,password,requirements,strength,tools,confirmLabel,confirm,match,feedback,submit,retry);host.append(bar,panel);
-  const recoveryHelp=node('details'),recoverySummary=node('summary','Forgot your password?'),recoveryText=node('p');
-  recoveryHelp.className='recovery-help';recoveryHelp.append(recoverySummary,recoveryText);panel.append(recoveryHelp);
+  panel.append(title,help,restoreSteps,oldPasswordHelp,label,password,requirements,strength,tools,confirmLabel,confirm,match,feedback,submit,retry);host.append(bar,panel);
+  const recoveryHelp=node('details'),recoverySummary=node('summary','Forgot your password?'),backupPasswordNote=node('p');
+  const recoverySteps=node('ol'),openProfile=node('li'),importSigning=node('li'),finishSetup=node('li');
+  recoverySteps.append(openProfile,importSigning,finishSetup);
+  recoveryHelp.className='recovery-help';recoveryHelp.append(recoverySummary,backupPasswordNote,recoverySteps);panel.append(recoveryHelp);
   const lockWarning=node('div'),lockText=node('p'),lockConfirm=node('button','Lock and stop this step'),lockBack=node('button','Keep working');
   lockWarning.className='request-feedback keyring-lock-warning';lockWarning.hidden=true;lockWarning.append(lockText,lockConfirm,lockBack);host.append(lockWarning);
   lockBack.onclick=()=>{lockWarning.hidden=true;};
@@ -46,20 +47,23 @@ export function mountKeyring(host,onChange=()=>{},options={}){
     bar.hidden=state.loading||!state.exists;panel.hidden=!!state.unlocked;
     badge.textContent=tr(state.unlocked?'Signer unlocked':state.exists?'Signer locked':'First-time setup');lock.hidden=!state.unlocked;
     title.textContent=tr(waiting?'Checking existing keys…':failed?'Unable to check saved keys':restore?'Existing keys need recovery':state.exists?'Unlock your signer':existing?'Keep your existing PQC keys':accountState==='registered'?'Restore your registered key':'Create signer password');
-    help.textContent=tr(waiting?'Checking this account before offering any setup options.':failed?'Saved-key status is unavailable. No new keys will be created.':restore?'The local keyring is missing. Keep this profile unchanged. Use your original working profile, or import your encrypted backup in a separate browser profile. No replacement keys will be created here.':state.exists?'One password unlocks all accounts in this signer.':existing?'Your PQC keys are already saved. Set one signer unlock password, then enter the old key password once to update their encryption. The keys and registered account stay the same.':accountState==='registered'?'This account already has registered PQC keys. Set a local unlock password, then import the matching signing backup. No new PQC key will be created.':'One password protects all PQC keys on this device.');
+    help.textContent=tr(waiting?'Checking this account before offering any setup options.':failed?'Saved-key status is unavailable. No new keys will be created.':restore?'The local keyring is missing. Use your original working profile or import your backup in a separate browser profile.':state.exists?'One password unlocks all accounts in this signer.':existing?'Your PQC keys are already saved. Set one signer unlock password, then enter the old key password once to update their encryption. The keys and registered account stay the same.':accountState==='registered'?'This account already has registered PQC keys. Set a local unlock password, then import the matching signing backup. No new PQC key will be created.':'One password protects the keys stored in this signer.');
     if(restoring){title.textContent=tr('Set up this device');help.textContent=tr('Your account is already registered, but its signing key is not saved in this extension. First create a password to protect imported keys on this device. No new PQC key will be created.');}
     restoreSteps.hidden=oldPasswordHelp.hidden=!restoring;
-    deviceStep.textContent=tr('Set a new password for this device');backupStep.textContent=tr('Import your backup with its original password');
-    oldPasswordHelp.textContent=tr('Your original backup password is used in the next step. It can be shorter than 15 characters and does not need to meet the new-password rules.');
+    deviceStep.textContent=tr('Set a new password for this device');backupStep.textContent=tr('Import your backup file');
+    oldPasswordHelp.textContent=tr('Only older encrypted backups ask for their original password. It can be shorter than 15 characters.');
     if(restoring&&accountState==='restore-verified'){
       title.textContent=tr('Backup verified. Protect this device.');
-      help.textContent=tr('Your backup password was accepted. Set a device password to save this existing signing key locally. No new key is created.');
+      help.textContent=tr('Your signing key was verified. Set a device password to save it here.');
       restoreSteps.hidden=oldPasswordHelp.hidden=true;
     }
     label.textContent=tr(state.exists?'Signer password':restoring?'New device unlock password':'New signer password');confirmLabel.textContent=tr(restoring?'Confirm new device password':'Confirm signer password');generate.textContent=tr('Generate strong password');lock.textContent=tr('Lock signer');
     recoveryHelp.hidden=state.unlocked||waiting||failed||(!state.exists&&!restore);
     recoverySummary.textContent=tr(restore?'How to restore access':'Forgot your password?');
-    recoveryText.textContent=tr('Keep this browser profile unchanged. In a separate browser profile, install the signer, connect the same Keplr account in Explorer, and import your signing backup with its original password. An unregistered account also needs its recovery backup. Without the password or a usable backup, this extension cannot restore the key.');
+    backupPasswordNote.textContent=tr('New key files open without a password. Older encrypted backups need the password used when they were saved.');
+    openProfile.textContent=tr('Open a new Chrome profile and install PQC Signer there. Keep your current profile intact.');
+    importSigning.textContent=tr('In Explorer, connect the same Keplr account. Open PQCAuth, connect PQC Signer and select your signing key file.');
+    finishSetup.textContent=tr('Set a new device password when prompted. If the account has not completed PQC registration, also import its recovery key file.');
     lockText.textContent=tr('Locking clears temporary recovery and restore data. Save your recovery backup first. You may need to verify your backup again.');
     lockConfirm.textContent=tr('Lock and stop this step');lockBack.textContent=tr('Keep working');
     if(!state.unlocked)lockWarning.hidden=true;

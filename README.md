@@ -18,7 +18,7 @@ Source code is ESM JavaScript with a typed intent-provider and verification inte
 | `apps/portal` | Key-free webpage using the signer and Keplr directly, with public pending metadata | Local integration harness for the future Explorer route |
 | `apps/playground` | PQC key generation and backup, registration, on-chain checks, hybrid self-transfers, classical-only rejection tests, enabling/disabling self-protection, bounded pending-transaction reconciliation | **Holds keys in the web page and broadcasts testnet transactions**; transfers only to the connected account |
 | `apps/extension` | Encrypted signing-backup import, account matching, locking, Keplr direct-connect probes and web bridge, signing and verification | **No broadcasting**; still queries the testnet and is not an offline extension; no general dApp provider |
-| `tools/backup-cli` | Offline export of a v2 encrypted backup to the expanded private key required by the CLI | Produces a plaintext file with `0600` permissions and refuses to overwrite files; emergency use only |
+| `tools/backup-cli` | Offline conversion of a plaintext signer backup or an older encrypted backup to the expanded private key required by the CLI | Produces a plaintext file with `0600` permissions and refuses to overwrite files; emergency use only |
 
 User-provided screenshots from local Keplr 0.13.53 testing show a failed direct cross-extension probe and a classical signature obtained through the web bridge and verified locally. This is not acceptance evidence for an included PQC hybrid transaction. See [verification records](docs/verification.md).
 
