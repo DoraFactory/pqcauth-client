@@ -110,6 +110,11 @@ export function msgSetProtection(owner, enabled) {
   return any('/doravota.pqcauth.v1.MsgSetProtection', concat(ld(1, owner), vi(2, enabled ? 1 : 0)));
 }
 
+export function msgRotateKey(owner, newKeyId, newPublicKey, proof) {
+  return any('/doravota.pqcauth.v1.MsgRotateKey', concat(ld(1, owner), vi(2, newKeyId),
+    vi(3, ALGORITHM_ML_DSA_65), ld(4, newPublicKey), ld(5, proof)));
+}
+
 export function msgRegisterKey(m) {
   return any("/doravota.pqcauth.v1.MsgRegisterKey", concat(
     ld(1, m.owner), vi(2, m.expectedSigningKeyId), vi(3, ALGORITHM_ML_DSA_65), ld(4, m.signingPublicKey),

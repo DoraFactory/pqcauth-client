@@ -8,6 +8,7 @@ export interface TransactionParts { message: Uint8Array; auth: Uint8Array; body:
 export function unsignedParts(plan: PqcPlan,proofs?: Record<string,string>): TransactionParts;
 export function buildSignedParts(plan: PqcPlan,proofs: PqcResult['proofs']): TransactionParts;
 export function proofDocument(plan: PqcPlan,role: 'signing'|'recovery'): Uint8Array;
-export function transactionDocument(plan: PqcPlan): Uint8Array;
+export function rotationProofDocument(plan: Extract<PqcPlan,{kind:'rotate'}>): Uint8Array;
+export function transactionDocument(plan: PqcPlan, proofs?: Record<string,string>): Uint8Array;
 export function verifySignerResult(intent: PqcIntent,account: PqcAccount,result: PqcResult,algorithm: {verify(signature: Uint8Array,message: Uint8Array,publicKey: Uint8Array): boolean}): TransactionParts;
 export function canonical(value: unknown): string;

@@ -89,7 +89,7 @@ export class ExplorerCoordinator {
     });
   }
   async manage(kind,owner){
-    if(!['register','enable','disable'].includes(kind))throw Error('Unsupported management operation');
+    if(!['register','enable','disable','rotate'].includes(kind))throw Error('Unsupported management operation');
     return this.withAccount(owner,async guard=>this.hybrid({...await this.identity(owner,guard),kind},guard));
   }
   async execute({transaction:input,wallet,manualFeesEdited=false,assertActive=()=>{},onBroadcast=()=>{}},classic){
@@ -144,7 +144,7 @@ export class ExplorerCoordinator {
     this.progress('checkingSigner');
     const capabilities=await this.signer.request('ping');guard();
     // Earlier builds report only protocol version 1 and reject delegation fields.
-    if(['delegate','explorer'].includes(intent.kind)&&(capabilities?.version!==1||!Array.isArray(capabilities.actions)||!capabilities.actions.includes(intent.kind))){
+    if(['delegate','explorer','rotate'].includes(intent.kind)&&(capabilities?.version!==1||!Array.isArray(capabilities.actions)||!capabilities.actions.includes(intent.kind))){
       const e=Error('Reload Dora PQC Signer in Chrome Extensions, then refresh Explorer. The running signer does not support this transaction type yet.');
       e.code='SIGNER_UPDATE_REQUIRED';throw e;
     }
@@ -159,6 +159,11 @@ export class ExplorerCoordinator {
     }
     guard();this.progress('pqc');
     const result=await this.signer.sign(intent);guard();
+    // A verified local replacement may have become active since getAccount.
+    // The approval worker independently reconciles it; also require pinned chain state below.
+    if(account.replacementPublicKey && account.replacementPublicKey===result.plan.signingPublicKey){
+      account={...account,signingPublicKey:account.replacementPublicKey};
+    }
     const built=verifySignerResult(intent,account,result,ml_dsa65),d=result.plan;
     this.progress('verifying');assertPlanState(d,await this.chain.snapshot(intent.owner));guard();
     const expected={bodyBytes:new Uint8Array(built.body),authInfoBytes:new Uint8Array(built.auth),chainId:N.chainId,accountNumber:Long.fromString(d.accountNumber,true)};
