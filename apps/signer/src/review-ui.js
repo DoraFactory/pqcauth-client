@@ -27,7 +27,7 @@ export function renderExplorerReview(doc,root,plan,tr=s=>s){
 
 export function renderOperationReview(doc,root,plan,tr=s=>s){
   if(plan.kind==='explorer')return renderExplorerReview(doc,root,plan,tr);
-  const titles={send:'Send DORA',delegate:'Stake DORA',register:'Enable PQC protection',enable:'Re-enable PQC protection',disable:'Turn off PQC protection',transfer:'Test transfer'};
+  const titles={rotate:'Rotate signing key',send:'Send DORA',delegate:'Stake DORA',register:'Enable PQC protection',enable:'Re-enable PQC protection',disable:'Turn off PQC protection',transfer:'Test transfer'};
   if(!titles[plan.kind])throw Error('Unsupported operation');
   const el=(tag,cls,text)=>{const n=doc.createElement(tag);n.className=cls;if(text!==undefined)n.textContent=text;return n;};
   const row=(label,value)=>{const r=el('div','transaction-row');r.append(el('dt','',tr(label)),el('dd','',value));return r;};
@@ -36,10 +36,11 @@ export function renderOperationReview(doc,root,plan,tr=s=>s){
   if(['send','delegate'].includes(plan.kind)){
     const fields=el('dl','transaction-fields');fields.append(row('Amount',formatDora(plan.amount)+' DORA'),row(plan.kind==='delegate'?'Validator address':'Recipient',plan.kind==='delegate'?plan.validator:plan.recipient));article.append(fields);
   }else{
-    const notes={register:'After activation, transactions require PQC and Keplr approval. This transaction only pays a network fee.',enable:'After activation, transactions require PQC and Keplr approval. This transaction only pays a network fee.',disable:'PQC protection will be turned off. This transaction only pays a network fee.',transfer:'Transfer 0.001 test DORA to your own account.'};
+    const notes={rotate:'Your current signing key authorizes the replacement. Your recovery key stays the same.',register:'After activation, transactions require PQC and Keplr approval. This transaction only pays a network fee.',enable:'After activation, transactions require PQC and Keplr approval. This transaction only pays a network fee.',disable:'PQC protection will be turned off. This transaction only pays a network fee.',transfer:'Transfer 0.001 test DORA to your own account.'};
     article.append(el('p','transaction-note',tr(notes[plan.kind])));
   }
-  if(['register','enable','disable'].includes(plan.kind))article.append(el('p','transaction-timing',tr('The change takes effect in the block after this transaction is confirmed.')));
+  if(['register','enable','disable','rotate'].includes(plan.kind))article.append(el('p','transaction-timing',tr('The change takes effect in the block after this transaction is confirmed.')));
+  if(plan.kind==='rotate')article.append(row('Current signing key ID',plan.keyId),row('Replacement signing key ID',plan.newKeyId));
   const meta=el('dl','transaction-meta');meta.append(row('Network fee',formatDora(plan.feeAmount)+' DORA'));
   if(plan.memo){const memo=row('Memo',plan.memo);memo.className+=' transaction-memo';meta.append(memo);}meta.append(row('Valid through block',String(plan.timeoutHeight)));
   root.replaceChildren(article,meta,el('p','transaction-next',tr('After this approval, confirm the same operation in Keplr.')));

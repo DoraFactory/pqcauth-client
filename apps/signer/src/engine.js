@@ -3,7 +3,7 @@ import * as p from '@dorafactory/pqcauth-core/protocol';
 import { b64, unb64 } from '@dorafactory/pqcauth-core/bytes';
 import { SIGNER_NETWORK as N, MEMOS } from '@dorafactory/pqcauth-sdk/signer-config';
 import { assertPlanState } from '@dorafactory/pqcauth-sdk/signer-chain';
-import { intentRequest, unsignedParts, buildSignedParts, proofDocument, transactionDocument, verifySignerResult } from '@dorafactory/pqcauth-sdk/signer-protocol';
+import { intentRequest, unsignedParts, buildSignedParts, rotationProofDocument, proofDocument, transactionDocument, verifySignerResult } from '@dorafactory/pqcauth-sdk/signer-protocol';
 import { unlock, erase, publicAccount } from './vault.js';
 export async function registeredKeys(chain,owner,policy,height){
   if(!policy)return null;
@@ -28,6 +28,17 @@ export async function prepare(chain,intent,vault,password,progress=()=>{},guard=
     await guard();
     if(keys&&(keys.signingPublicKey!==vault.signingPublicKey||keys.recoveryPublicKey!==vault.recoveryPublicKey))throw Error('Stored keys do not match the chain');
     const d={v:1,...structuredClone(intent),chainId:N.chainId,networkId:N.networkId,accountNumber:p.uint64(state.info.account_number).toString(),sequence:p.uint64(state.info.sequence??'0').toString(),keyId:state.policy?p.uint64(state.policy.active_signing_key.key_id).toString():'1',policyVersion:state.policy?p.uint64(state.policy.policy.policy_version).toString():'0',timeoutHeight:(BigInt(state.height)+120n).toString(),gasLimit:'2000000',feeAmount:(2000000n*BigInt(N.gasPrice)).toString(),memo:['send','delegate','explorer'].includes(intent.kind)?intent.memo:MEMOS[intent.kind],signingPublicKey:vault.signingPublicKey,recoveryPublicKey:vault.recoveryPublicKey};
+    if(intent.kind==='rotate'){
+      if(!keys||!vault.rotation?.verified)throw Error('Verify the replacement signing backup before rotation.');
+      const latest=await chain.query(`/doravota/pqcauth/v1/accounts/${intent.owner}/keys?pagination.reverse=true&pagination.limit=1`,undefined,false,state.height);
+      await guard();
+      if(latest.keys?.length!==1||latest.keys[0].owner!==intent.owner)throw Error('Unable to determine the next key ID.');
+      const ids=[latest.keys[0].key_id,state.policy.policy.recovery_key_id,d.keyId,
+        ...(state.policy.key_histories??[]).map(h=>h.last_compacted_key_id??'0')];
+      const highest=ids.map(id=>p.uint64(id)).reduce((a,b)=>a>b?a:b);
+      d.newKeyId=p.uint64(highest+1n).toString();
+      d.newSigningPublicKey=vault.rotation.publicKey;
+    }
     assertPlanState(d,state);
     progress('Unlocking your PQC key');signing=await open(vault.records.signing,password,intent.owner,'signing');await guard();
     if(b64(signing.publicKey)!==d.signingPublicKey)throw Error('Signing key mismatch');
@@ -47,8 +58,16 @@ export async function prepare(chain,intent,vault,password,progress=()=>{},guard=
         erase(recovery);recovery=null;
       }
     }
+    if(intent.kind==='rotate'){
+      const replacement=await open(vault.rotation.record,password,intent.owner,'signing');
+      try{
+        await guard();
+        if(b64(replacement.publicKey)!==d.newSigningPublicKey)throw Error('Replacement signing key mismatch');
+        proofs.replacement=b64(ml_dsa65.sign(rotationProofDocument(d),replacement.secretKey,{extraEntropy:false}));
+      }finally{erase(replacement);}
+    }
     const simulate=async()=>{
-      const x=buildSignedParts(d,d.kind==='register'?proofs:{transaction:b64(new Uint8Array(3309))});
+      const x=buildSignedParts(d,d.kind==='register'?proofs:{...proofs,transaction:b64(new Uint8Array(3309))});
       await guard();
       const result=await chain.query('/cosmos/tx/v1beta1/simulate',{tx_bytes:b64(p.txRaw(x.body,x.auth,new Uint8Array(64)))});await guard();
       const gas=p.uint64(result.gas_info?.gas_used);if(gas<1n||gas>2000000n)throw Error('Invalid gas estimate');return gas;
@@ -65,7 +84,7 @@ export async function approve(chain,prepared,guard=async()=>{}){
   try{
     await guard();assertPlanState(prepared.plan,await chain.snapshot(prepared.plan.owner));await guard();
     const {plan,proofs,signing}=prepared;
-    if(plan.kind!=='register')proofs.transaction=b64(ml_dsa65.sign(transactionDocument(plan),signing.secretKey,{extraEntropy:false}));
+    if(plan.kind!=='register')proofs.transaction=b64(ml_dsa65.sign(transactionDocument(plan,proofs),signing.secretKey,{extraEntropy:false}));
     const x=buildSignedParts(plan,proofs),result={plan,proofs,bodyBytes:b64(x.body),authInfoBytes:b64(x.auth)};
     verifySignerResult(prepared.intent,prepared.account,result,ml_dsa65);await guard();return result;
   }finally{erase(prepared.signing);}

@@ -11,7 +11,7 @@ The extension has one password for local account access. Account PQC keys remain
 5. Lock manually or let the session expire after five minutes of private-operation inactivity. Status polling and browsing accounts do not extend it. Browser restart or MV3 worker suspension also locks; Chrome can suspend the worker sooner than five minutes when no extension page is active.
 6. Change the signer password in account management. Previously downloaded files are unaffected. New exports are plaintext.
 
-All extension management stays in the small extension window. No website migration bridge is added. There is no password recovery service, account deletion, or automatic replacement of existing keys.
+All extension management stays in the small extension window. No website migration bridge is added. Local account removal and password changes are available in Settings. Signing-key rotation retains the encrypted old key and replacement until the registered public key matches the verified replacement. Emergency recovery uses the [offline CLI](offline-signing-key-recovery.md).
 
 ## Storage and cryptographic boundaries
 

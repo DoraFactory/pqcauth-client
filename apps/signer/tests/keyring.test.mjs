@@ -5,6 +5,7 @@ import {generateVault,vaultKey,binding,erase} from '../src/vault.js';
 import {openSeed} from '@dorafactory/pqcauth-core/backup';
 import {b64} from '@dorafactory/pqcauth-core/bytes';
 import {ml_dsa65} from '@noble/post-quantum/ml-dsa.js';
+import {verifySignerResult} from '@dorafactory/pqcauth-sdk/signer-protocol';
 import {prepare,approve} from '../src/engine.js';
 import {wallet,fakeChain,address,oldPasswordVault} from './fixtures.mjs';
 const password='fixture-master-R8mQ2vK9xT4pN7zF6bW3jH5c', nextPassword='fixture-new-master-A7fH3jK9pW2mV8rQ4xZ6nT5b';
@@ -218,4 +219,41 @@ test('v4 encrypted export from an older signer needs its original password and k
   await assert.rejects(target.importBackup(wallet.owner,legacy,'wrong',null),/Wrong backup password/);
   const restored=await target.importBackup(wallet.owner,legacy,'old',null);
   assert.equal(restored.signingPublicKey,v.signingPublicKey);assert.equal(restored.expectedRecoveryHash,file.peer_sha256);
+});
+
+test('rotation survives restart and switches only after the active signing and recovery keys match',async()=>{
+  const {keyring,storage}=await fixture(),owner=wallet.owner,guard=async()=>{};
+  const old=await keyring.createAccount(owner);
+  const backup=await keyring.rotationBackup(owner,old,guard);
+  assert.equal(JSON.stringify(storage.saved).includes(backup.seed),false);
+  const candidate=(await keyring.account(owner)).rotation.publicKey;
+  const chain=fakeChain(old,true),intent={...wallet,kind:'rotate'};
+  chain.state.policy.policy.self_enforced=false;
+  const build=async()=>prepare(chain,intent,await keyring.account(owner),null,undefined,guard,keyring.keys.bind(keyring));
+  await assert.rejects(build(),/Verify the replacement/);
+  await assert.rejects(keyring.verifyRotationBackup(owner,{...backup,seed:backup.seed.replace(/^./,backup.seed[0]==='A'?'B':'A')},guard));
+  keyring.lock();
+  await keyring.unlock(password);
+  assert.deepEqual(await keyring.rotationBackup(owner,old,guard),backup);
+  await keyring.verifyRotationBackup(owner,backup,guard);
+  chain.state.policy.key_histories=[{last_compacted_key_id:'9'}];
+  const result=await approve(chain,await build());
+  assert.equal(result.plan.newKeyId,'10');
+  assert.equal(result.plan.newSigningPublicKey,candidate);
+  verifySignerResult(intent,old,result,ml_dsa65);
+  for(const field of ['transaction','replacement']){
+    const other=structuredClone(result);
+    other.proofs[field]=result.proofs[field==='replacement'?'transaction':'replacement'];
+    assert.throws(()=>verifySignerResult(intent,old,other,ml_dsa65));
+  }
+  const restarted=new Keyring(storage);
+  for(const keys of [old,null,{signingPublicKey:candidate,recoveryPublicKey:candidate}]){
+    assert.equal((await restarted.activateRotation(owner,keys)).signingPublicKey,old.signingPublicKey);
+  }
+  const next=await restarted.activateRotation(owner,{signingPublicKey:candidate,recoveryPublicKey:old.recoveryPublicKey});
+  assert.equal(next.rotation,undefined);
+  assert.equal(next.signingPublicKey,candidate);
+  assert.equal(next.recoveryPublicKey,old.recoveryPublicKey);
+  await restarted.unlock(password);
+  assert.deepEqual(await restarted.exportBackup(owner,'signing'),backup);
 });

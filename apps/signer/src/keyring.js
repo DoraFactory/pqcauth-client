@@ -187,6 +187,57 @@ export class Keyring {
     if(next.records.recovery)staged.records.recovery=next.records.recovery;else staged.recoveryIsolation=1;
     const result=await this.save(owner,staged,guard,beforeSave);await this.storage.remove(stage);return result;
   });}
+  rotationBackup(owner, registered, beforeSave) {
+    return this.serial(async () => {
+      const guard=this.capture(), vault=await this.account(owner);
+      if(!vault || vault.records.signing?.v!==3 || vault.records.recovery || !registered ||
+         vault.signingPublicKey!==registered.signingPublicKey || vault.recoveryPublicKey!==registered.recoveryPublicKey)
+        throw Error('Reconnect this account and verify its registered signing key.');
+      let draft=vault.rotation, seed;
+      try {
+        if(draft) seed=await this.seed(draft.record,owner,'signing');
+        else {
+          seed=random(32);
+          const pair=ml_dsa65.keygen(seed);
+          try {
+            draft={publicKey:b64(pair.publicKey),record:await this.seal(seed,owner,'signing',pair.publicKey),verified:false};
+          } finally { erase(pair); }
+          await this.save(owner,{...vault,rotation:draft},guard,beforeSave);
+        }
+        const peer=await sha256(unb64(vault.recoveryPublicKey));
+        await beforeSave();guard();
+        return makePlainBackup(seed,binding(owner,'signing'),draft.record.public_key_sha256,peer);
+      } finally { seed?.fill(0); }
+    });
+  }
+  verifyRotationBackup(owner, record, beforeSave) {
+    return this.serial(async()=>{
+      const guard=this.capture(),vault=await this.account(owner), draft=vault?.rotation;
+      if(!draft || record?.v!==5 || record.public_key_sha256!==draft.record.public_key_sha256 ||
+         record.peer_sha256!==await sha256(unb64(vault.recoveryPublicKey)))
+        throw Error('Choose the backup for the replacement signing key.');
+      const seed=await readBackupSeed(record,undefined,binding(owner,'signing'));
+      try {
+        const pair=ml_dsa65.keygen(seed);
+        try {
+          if(b64(pair.publicKey)!==draft.publicKey)throw Error('Choose the backup for the replacement signing key.');
+        } finally { erase(pair); }
+        await this.save(owner,{...vault,rotation:{...draft,verified:true}},guard,beforeSave);
+      } finally { seed.fill(0); }
+    });
+  }
+  activateRotation(owner, keys) {
+    return this.serial(async()=>{
+      const vault=await this.account(owner), draft=vault?.rotation;
+      if(!draft?.verified || draft.publicKey!==keys?.signingPublicKey || keys.recoveryPublicKey!==vault.recoveryPublicKey)return vault;
+      const next={...vault,signingPublicKey:draft.publicKey,records:{signing:draft.record},verified:{...vault.verified,signing:true}};
+      delete next.rotation;
+      delete next.recoveryProof;
+      delete next.expectedRecoveryHash;
+      await this.storage.set({[vaultKey(owner)]:next});
+      return next;
+    });
+  }
   exportBackup(owner,role,password){return this.serial(async()=>{
     const guard=this.capture(),v=await this.account(owner);
     if(!['signing','recovery'].includes(role))throw Error('Invalid backup role');

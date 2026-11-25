@@ -96,6 +96,8 @@ export function startAccounts(manager = false) {
     $('copy-address').title = selected.owner;
     $('details-account-name').textContent = $('connections-account-name').textContent = label(selected);
     $('key-readiness').textContent = tr(selected.vault.records.signing.v !== 3 ? 'Account setup needed' : needsSetup(selected) ? 'Backup verification needed' : 'Signing key saved');
+    $('sync-rotation').hidden=!selected.vault.rotation?.verified;
+    $('rotate-shortcut').disabled=selected.vault.records.signing.v!==3 || needsSetup(selected);
     $('settings-owner').textContent = shortAddress(selected.owner);
     $('home-resume').hidden = !needsSetup(selected);
     $('resume-setup').hidden=!needsSetup(selected);
@@ -293,6 +295,16 @@ export function startAccounts(manager = false) {
   };
   $('connections-shortcut').onclick = () => showScreen('connections');
   $('empty-add').onclick = $('add-account').onclick = () => {resumeOwner=null;$('resume-owner').hidden=true;showScreen('add');};
+  $('rotate-shortcut').onclick=async()=>{
+    try{if(selected)await openExplorer(selected.owner);}catch(e){message(e.message);}
+  };
+  $('sync-rotation').onclick=async()=>{
+    const owner=selected?.owner;if(!owner)return;
+    try{
+      const active=await keyringCall('syncRotation',{owner});
+      if(selected?.owner===owner){await refresh(true);if(selected?.owner===owner)message(active?'Replacement signing key is active.':'The current signing key is still active.');}
+    }catch(e){if(selected?.owner===owner)message(e.message);}
+  };
   $('home-open-explorer').onclick = $('open-explorer').onclick = async event => {
     const button = event.currentTarget;
     button.disabled = true;

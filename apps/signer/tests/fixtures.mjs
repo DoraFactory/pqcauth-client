@@ -12,7 +12,7 @@ export function address(bytes){
 export const owner=address(ripemd160(sha256(pub))),wallet={owner,walletPublicKey:b64(pub)};
 export function fakeChain(vault,registered=false){
   let state={height:'100',info:{account_number:'12',sequence:'0',pub_key:{'@type':'/cosmos.crypto.secp256k1.PubKey',key:wallet.walletPublicKey}},params:{effective_enforcement_mode:'ENFORCEMENT_MODE_OPTIONAL'},policy:registered?{active_signing_key:{key_id:'1',public_key:vault.signingPublicKey},policy:{policy_version:'1',recovery_key_id:'2',self_enforced:true,pending_effective_height:'0'}}:null};
-  return {get state(){return state;},set state(s){state=s;},snapshot:async()=>structuredClone(state),query:async path=>path.includes('/keys/')?{key:{public_key:vault.recoveryPublicKey}}:{gas_info:{gas_used:'300000'}}};
+  return {get state(){return state;},set state(s){state=s;},snapshot:async()=>structuredClone(state),query:async path=>path.endsWith('/keys?pagination.reverse=true&pagination.limit=1')?{keys:[{owner,key_id:'2'}]}:path.includes('/keys/')?{key:{public_key:vault.recoveryPublicKey}}:{gas_info:{gas_used:'300000'}}};
 }
 
 // Historical-format synthetic fixture. New production encryption must retain its strong-password policy.

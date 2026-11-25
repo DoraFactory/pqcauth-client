@@ -27,6 +27,8 @@ function fixture(initial,registered=false,waitForSnapshot=false,withoutSaved=fal
   const snapshot=chain.snapshot;chain.snapshot=async()=>{await serviceReady;return waitForSnapshot?new Promise(()=>{}):snapshot();};
   const keyringCall=async(action,args={})=>{await serviceReady;sent.push({action,args});
     if(action==='reviewAccount')return engine.readReviewAccount(chain,wallet.owner,async()=>{});
+    if(action==='rotationBackup')return keyring.rotationBackup(wallet.owner,initial,async()=>{});
+    if(action==='verifyRotationBackup')return keyring.verifyRotationBackup(wallet.owner,args.record,async()=>{});
     if(action==='verifyRestore')return restoreSession.verify({id:'request',owner:wallet.owner,record:args.record,password:args.password,keys:registered?{signingPublicKey:initial.signingPublicKey,recoveryPublicKey:initial.recoveryPublicKey}:null,expires:Date.now()+300000,guard:async()=>{}});
     if(action==='saveRestore')return restoreSession.save('request',wallet.owner,keyring,registered?{signingPublicKey:initial.signingPublicKey,recoveryPublicKey:initial.recoveryPublicKey}:null,async()=>{},args.confirmReplacement,args.name);
     if(action==='accountView')return keyring.accountView(wallet.owner);
@@ -47,7 +49,7 @@ function fixture(initial,registered=false,waitForSnapshot=false,withoutSaved=fal
     window:{addEventListener(){},close(){sent.push('closed');}},navigator:{language:'en',locks:{request:async(n,fn)=>fn()}},
     chrome:{runtime:{sendMessage:(m,cb)=>{sent.push(m);cb(requestExpired?{ok:false,error:'Signer request expired'}:{ok:true,result:m.op==='context'?context:true});}},storage:{local:{get:async k=>({[k]:saved[k]}),set:async v=>Object.assign(saved,structuredClone(v))}}},
   });vm.runInContext(source,ctx);
-  return {node,saved,sent,chain,keyring,chooseDownload:async()=>{node('file').files=[Object.assign(downloaded,{name:'signing.json'})];await node('file').onchange();},languageChange:language=>{ctx.document.documentElement.lang=language;languageChange();},expireRequest:async()=>{requestExpired=true;await heartbeat();},setupDevice:async()=>{await keyring.create(master,master);unlocked=true;gateCallback({unlocked:true});},run:s=>vm.runInContext(s,ctx),lock:()=>{unlocked=false;keyring.lock();gateCallback({unlocked:false});},ready:async()=>{await serviceReady;await new Promise(r=>setTimeout(r,10));}};
+  return {node,saved,sent,chain,keyring,chooseDownload:async(fileId='file')=>{node(fileId).files=[Object.assign(downloaded,{name:'signing.json'})];await node(fileId).onchange();},languageChange:language=>{ctx.document.documentElement.lang=language;languageChange();},expireRequest:async()=>{requestExpired=true;await heartbeat();},setupDevice:async()=>{await keyring.create(master,master);unlocked=true;gateCallback({unlocked:true});},run:s=>vm.runInContext(s,ctx),lock:()=>{unlocked=false;keyring.lock();gateCallback({unlocked:false});},ready:async()=>{await serviceReady;await new Promise(r=>setTimeout(r,10));}};
 }
 
 function enterName(f,value) {
@@ -339,4 +341,21 @@ test('interrupted recovery offers file import and explicit restart, never silent
   await f.node('restart-draft').onclick();assert.equal(f.saved[vaultTools.vaultKey(wallet.owner)].signingPublicKey,original.signingPublicKey);
   f.node('restart-confirm').checked=true;f.node('restart-confirm').onchange();await f.node('restart-draft').onclick();
   assert.notEqual(f.saved[vaultTools.vaultKey(wallet.owner)].signingPublicKey,original.signingPublicKey);assert.equal(f.node('interrupted-recovery').hidden,true);assert.equal(f.node('backups').hidden,false);
+});
+
+test('rotation approval requires a verified replacement backup before fee simulation',async()=>{
+  const initial=await oldPasswordVault();
+  const f=fixture(initial,true,false,false,{method:'sign',args:{...wallet,kind:'rotate'},testPassword:'old-password'});
+  await f.ready();
+  assert.equal(f.node('rotation-backup').hidden,false);
+  assert.equal(f.node('prepare').hidden,true);
+  await f.node('rotation-download').onclick();
+  assert.equal(f.node('rotation-select').hidden,false);
+  await f.chooseDownload('rotation-file');
+  assert.equal(f.node('rotation-backup').hidden,true);
+  assert.equal(f.node('prepare').hidden,false);
+  await f.node('prepare').onclick();
+  assert.equal(f.node('review-card').hidden,false);
+  assert.match(f.node('fingerprints').textContent,/Replacement signing key fingerprint/);
+  assert.equal((await f.keyring.account(wallet.owner)).signingPublicKey,initial.signingPublicKey);
 });

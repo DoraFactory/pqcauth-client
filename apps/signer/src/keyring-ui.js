@@ -32,7 +32,8 @@ export function mountKeyring(host,onChange=()=>{},options={}){
   const recoveryHelp=node('details'),recoverySummary=node('summary','Forgot your password?'),backupPasswordNote=node('p');
   const recoverySteps=node('ol'),openProfile=node('li'),importSigning=node('li'),finishSetup=node('li');
   recoverySteps.append(openProfile,importSigning,finishSetup);
-  recoveryHelp.className='recovery-help';recoveryHelp.append(recoverySummary,backupPasswordNote,recoverySteps);panel.append(recoveryHelp);
+  const recoveryGuide=node('a');recoveryGuide.target='_blank';recoveryGuide.rel='noopener noreferrer';
+  recoveryHelp.className='recovery-help';recoveryHelp.append(recoverySummary,backupPasswordNote,recoverySteps,recoveryGuide);panel.append(recoveryHelp);
   const lockWarning=node('div'),lockText=node('p'),lockConfirm=node('button','Lock and stop this step'),lockBack=node('button','Keep working');
   lockWarning.className='request-feedback keyring-lock-warning';lockWarning.hidden=true;lockWarning.append(lockText,lockConfirm,lockBack);host.append(lockWarning);
   lockBack.onclick=()=>{lockWarning.hidden=true;};
@@ -59,6 +60,8 @@ export function mountKeyring(host,onChange=()=>{},options={}){
     }
     label.textContent=tr(state.exists?'Signer password':restoring?'New device unlock password':'New signer password');confirmLabel.textContent=tr(restoring?'Confirm new device password':'Confirm signer password');generate.textContent=tr('Generate strong password');lock.textContent=tr('Lock signer');
     recoveryHelp.hidden=state.unlocked||waiting||failed||(!state.exists&&!restore);
+    recoveryGuide.href=document.documentElement.lang==='zh-CN'?'offline-signing-key-recovery-zh.txt':'offline-signing-key-recovery.txt';
+    recoveryGuide.textContent=tr('Only have the recovery key? View the offline CLI recovery guide.');
     recoverySummary.textContent=tr(restore?'How to restore access':'Forgot your password?');
     backupPasswordNote.textContent=tr('New key files open without a password. Older encrypted backups need the password used when they were saved.');
     openProfile.textContent=tr('Open a new Chrome profile and install PQC Signer there. Keep your current profile intact.');

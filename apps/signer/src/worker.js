@@ -104,6 +104,7 @@ async function handleKeyring(message,sender){
     delete p.preview;
     const started=performance.now(),epoch=keyring.epoch;
     const result=await readReviewAccount(chain,owner,()=>approvalContext(message,sender));
+    if((await keyring.account(owner))?.rotation)await keyring.activateRotation(owner,result.keys);
     // Registration releases proofs during simulation and always rechecks after consent.
     if(p.request.method==='sign'&&p.request.args.kind!=='register'&&epoch===keyring.epoch)
       p.preview={result,epoch,started};
@@ -128,6 +129,24 @@ async function handleKeyring(message,sender){
   const sessionGuard=keyring.capture();
   const guard=async()=>{sessionGuard();if(p){await approvalContext(message,sender);sessionGuard();}};
   await guard();
+  if(action==='rotationBackup'||action==='verifyRotationBackup'){
+    if(p?.request.method!=='sign'||p.request.args.kind!=='rotate')throw Error('Signing key rotation request required.');
+    if(action==='verifyRotationBackup'){
+      await keyring.verifyRotationBackup(owner,args.record,guard);
+      return true;
+    }
+    const {state,keys}=await readReviewAccount(chain,owner,guard);
+    if(!keys || BigInt(state.policy.policy.pending_effective_height??0)!==0n)throw Error('A registered account with no pending change is required.');
+    return keyring.rotationBackup(owner,keys,guard);
+  }
+  if(!p && action==='syncRotation'){
+    const vault=await keyring.account(owner);
+    if(!vault?.rotation)return !!vault;
+    const {keys}=await readReviewAccount(chain,owner,guard);
+    const current=await keyring.activateRotation(owner,keys);
+    if(!current || keys?.signingPublicKey!==current.signingPublicKey)throw Error('Saved keys differ from the chain. Reconnect this account and restore its registered signing backup.');
+    return !current.rotation;
+  }
   if(action==='migrate')return keyring.migrate(owner,args.password,args.recoveryPassword||args.password,guard);
   if(action==='export'){const record=await keyring.exportBackup(owner,args.role,args.password);await guard();return record;}
   if(action==='verifyExport'){const result=await keyring.verifyExport(owner,args.record,args.password);await guard();return result;}
@@ -180,6 +199,7 @@ async function handleKeyring(message,sender){
   };
   if(action==='prepare'){
     if(p.request.method!=='sign')throw Error('Signature request required');
+    if(p.request.args.kind==='rotate'&&args.allowRotationProof!==true)throw Error('Approve sharing the replacement key proof to estimate the fee.');
     if(p.request.args.kind==='register'&&args.allowRegistrationProofs!==true)throw Error('Approve sharing the registration proofs to estimate the fee.');
     if(prepared||preparing.has(p.id))throw Error('An operation is already prepared');
     preparing.add(p.id);
@@ -207,7 +227,13 @@ chrome.runtime.onMessageExternal.addListener((message,sender,reply)=>{
     const grant=grantKey(sender.origin,message.args.owner),saved=await chrome.storage.local.get([grant,vaultKey(message.args.owner)]);
     if(removingAccounts.has(message.args.owner))throw Error('Account removal is in progress.');
     if(message.method!=='connect'&&saved[grant]!==message.args.walletPublicKey)throw Error('Connect and approve this account in PQC Signer first');
-    if(message.method==='getAccount'){const v=saved[vaultKey(message.args.owner)];if(!v)throw Error('Account key is not saved');reply({ok:true,result:publicAccount(v)});return;}
+    if(message.method==='getAccount'){
+      const vault=saved[vaultKey(message.args.owner)];
+      if(!vault)throw Error('Account key is not saved');
+      const account=publicAccount(vault);
+      if(vault.rotation?.verified)account.replacementPublicKey=vault.rotation.publicKey;
+      reply({ok:true,result:account});return;
+    }
     if(passwordChanging)throw Error('Password change is in progress. Try connecting again when it finishes.');
     if(approvals.current&&Date.now()>=approvals.current.expires)fail('Signer request expired');
     const p=approvals.begin(message,sender,reply);scheduleExpiry(p);

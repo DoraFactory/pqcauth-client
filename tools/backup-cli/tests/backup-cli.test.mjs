@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { sealSeed } from '@dorafactory/pqcauth-core/backup';
 import { sha256 } from '@dorafactory/pqcauth-core/bytes';
-import { exportLegacyKey } from '../backup-cli.mjs';
+import { owner } from '../../../apps/signer/tests/fixtures.mjs';
+import { createReplacementBackup, exportLegacyKey } from '../backup-cli.mjs';
 
 test('offline encrypted backup exports exact expanded key with 0600 permissions and refuses overwrite', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'pqc-synthetic-backup-'));
@@ -33,4 +34,19 @@ test('offline export reads a v5 recovery file without a password', async () => {
     await exportLegacyKey(record, undefined, destination);
     assert.deepEqual(new Uint8Array(await readFile(destination)), keys.secretKey);
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('offline replacement JSON imports as the same signing key used for the CLI proof',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'pqc-replacement-'));
+  try{
+    const json=join(dir,'signing.json'),binary=join(dir,'signing.key');
+    const pub=await createReplacementBackup(owner,json);
+    const record=JSON.parse(await readFile(json,'utf8'));
+    assert.equal(record.owner,owner);assert.equal(record.role,'signing');assert.equal(record.v,5);
+    assert.equal((await stat(json)).mode & 0o777,0o600);
+    await assert.rejects(createReplacementBackup(owner,json),{code:'EEXIST'});
+    await exportLegacyKey(record,undefined,binary);
+    const msg=Uint8Array.of(1,2,3);
+    assert.ok(ml_dsa65.verify(ml_dsa65.sign(msg,await readFile(binary)),msg,Buffer.from(pub,'base64')));
+  }finally{await rm(dir,{recursive:true,force:true});}
 });

@@ -1,9 +1,13 @@
 import {build} from 'esbuild';
-import {rm,mkdir,copyFile,cp} from 'node:fs/promises';
+import {rm,mkdir,copyFile,cp,readFile,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('../',import.meta.url));process.chdir(root);
 await rm('dist',{recursive:true,force:true});await mkdir('dist',{recursive:true});
 for(const f of ['manifest.json','approve.html','manager.html','popup.html','style.css','extension-ui.css','typography.css','wallet-ui.css','product-ui.css'])await copyFile(f,'dist/'+f);
+const guide=await readFile('../../docs/offline-signing-key-recovery.md','utf8');
+const translations=JSON.parse(await readFile('../playground/locales/zh-CN.json','utf8'));
+await writeFile('dist/offline-signing-key-recovery.txt',guide);
+await writeFile('dist/offline-signing-key-recovery-zh.txt',guide.split('\n').map(line=>translations[line]??line).join('\n'));
 await cp('../playground/assets','dist/assets',{recursive:true});
 await cp('assets','dist/assets',{recursive:true});
 await build({entryPoints:{worker:'src/worker.js',approve:'src/approve.js',manager:'src/manager.js',popup:'src/popup.js'},outdir:'dist',bundle:true,format:'esm',target:'chrome120',legalComments:'eof'});
