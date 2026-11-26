@@ -7,8 +7,8 @@ import { SIGNER_NETWORK } from '@dorafactory/pqcauth-sdk/signer-config';
 const root = fileURLToPath(new URL('../', import.meta.url));
 process.chdir(root);
 const publicTestnet = new URL(SIGNER_EXPLORER_URL).protocol === 'https:';
-const outdir = publicTestnet ? 'dist-testnet' : 'dist';
-const conditions = publicTestnet ? ['public-testnet'] : [];
+const outdir = publicTestnet ? 'dist' : 'dist-local';
+const conditions = publicTestnet ? [] : ['local-development'];
 await rm(outdir, { recursive: true, force: true });
 await mkdir(outdir, { recursive: true });
 
@@ -35,4 +35,9 @@ await build({
   entryPoints: { worker: 'src/worker.js', approve: 'src/approve.js', manager: 'src/manager.js', popup: 'src/popup.js' },
   outdir, conditions, bundle: true, format: 'esm', target: 'chrome120', legalComments: 'eof',
 });
+// Keep installations loaded from the original public build directory up to date.
+if (publicTestnet) {
+  await rm('dist-testnet', { recursive: true, force: true });
+  await cp(outdir, 'dist-testnet', { recursive: true });
+}
 console.log('Signer built: ' + root + outdir + ' (' + SIGNER_EXPLORER_URL + ')');

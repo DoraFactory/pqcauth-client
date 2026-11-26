@@ -4,7 +4,7 @@ Experimental Chrome MV3 second-factor signer for the pinned Dora Vota long-term 
 
 ## Public testnet Explorer
 
-From the repository root run `npm run build:testnet -w @dorafactory/pqcauth-signer`. In Chrome, load `apps/signer/dist-testnet` as an unpacked extension. Open <https://vota-testnet-explorer.dorafactory.org/doravotatestnet/pqcauth>. The public build accepts requests only from this HTTPS origin. Explorer must serve its PQCAuth integration with the matching signer ID. Both unpacked builds use the same ID; use separate Chrome profiles when comparing them.
+From the repository root run `npm run build:testnet -w @dorafactory/pqcauth-signer`. In Chrome, load `apps/signer/dist` (also built at `apps/signer/dist-testnet` for existing installations) as an unpacked extension. Open <https://vota-testnet-explorer.dorafactory.org/doravotatestnet/pqcauth>. The public build accepts requests only from this HTTPS origin. Explorer must serve its PQCAuth integration with the matching signer ID. Both unpacked builds use the same ID; use separate Chrome profiles when comparing them.
 
 ## Local development
 
@@ -16,7 +16,7 @@ npm run check
 npm start
 ```
 
-In Chrome, open `chrome://extensions`, enable Developer mode, select **Load unpacked**, and select `apps/signer/dist`. The name is **Dora PQC Signer** and the unpacked ID is `nfnodjgmomnidinilhldbdfpkiobcoid`. The manifest contains only a public key to keep this developer ID stable; it is not a release-signing credential.
+In Chrome, open `chrome://extensions`, enable Developer mode, select **Load unpacked**, and select `apps/signer/dist-local`. The name is **Dora PQC Signer** and the unpacked ID is `nfnodjgmomnidinilhldbdfpkiobcoid`. The manifest contains only a public key to keep this developer ID stable; it is not a release-signing credential.
 
 Open http://127.0.0.1:8787/signer/ . Connect Keplr, then select Connect PQC Signer. Key setup and backups take place in the extension's separate window. Approve the connection there before using registration or lifecycle actions. Each transaction opens a new extension review and then a Keplr confirmation. The toolbar opens a manager for private key file export and revoking website access.
 

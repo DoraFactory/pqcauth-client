@@ -1,6 +1,7 @@
 node_modules/
 dist/
 /apps/signer/dist-testnet/
+/apps/signer/dist-local/
 artifacts/
 coverage/
 .DS_Store

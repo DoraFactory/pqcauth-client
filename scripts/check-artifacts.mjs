@@ -10,7 +10,8 @@ const root = new URL('../', import.meta.url);
 const read = p => readFile(new URL(p, root), 'utf8');
 const signerManifest = JSON.parse(await read('apps/signer/dist/manifest.json'));
 assert.equal(signerManifest.manifest_version, 3);
-assert.deepEqual(signerManifest.externally_connectable.matches, ['http://127.0.0.1/*']);
+const localManifest = JSON.parse(await read('apps/signer/dist-local/manifest.json'));
+assert.deepEqual(localManifest.externally_connectable.matches, ['http://127.0.0.1/*']);
 assert.equal(signerManifest.content_scripts, undefined);
 assert.equal(signerManifest.web_accessible_resources, undefined);
 for (const name of ['worker.js', 'approve.js', 'manager.js']) {
@@ -24,12 +25,20 @@ assert.deepEqual(publicManifest.externally_connectable, { matches: [explorer + '
 assert.deepEqual(publicManifest.host_permissions.toSorted(), [
   explorer + '/*', 'https://vota-testnet-rest.dorafactory.org/*', 'https://vota-testnet-rpc.dorafactory.org/*',
 ].toSorted());
-assert.equal(publicManifest.version, signerManifest.version);
+assert.deepEqual(signerManifest, publicManifest);
 const signerId = createHash('sha256').update(Buffer.from(publicManifest.key, 'base64')).digest('hex')
   .slice(0, 32).replace(/[0-9a-f]/g, digit => String.fromCharCode(97 + parseInt(digit, 16)));
 assert.equal(signerId, SIGNER_EXTENSION_ID, 'Public testnet build must match the Explorer SDK extension ID');
 for (const entry of ['popup', 'manager', 'worker']) {
-  assert((await read('apps/signer/dist-testnet/' + entry + '.js')).includes(explorer), entry + ' missing public Explorer origin');
+  const bundled = await read('apps/signer/dist/' + entry + '.js');
+  assert.equal(bundled, await read('apps/signer/dist-testnet/' + entry + '.js'));
+  assert(bundled.includes(explorer), entry + ' missing public Explorer origin');
+  if (entry !== 'worker') {
+    const route = '/doravotatestnet/pqcauth';
+    const local = await read('apps/signer/dist-local/' + entry + '.js');
+    assert(!bundled.includes('http://127.0.0.1:5173' + route), entry + ' contains local navigation in public build');
+    assert(local.includes('http://127.0.0.1:5173' + route), entry + ' missing local navigation in development build');
+  }
 }
 // Every signer surface must ship the shared design and offline font assets.
 for (const entry of ['popup', 'manager', 'approve']) {

@@ -418,7 +418,7 @@
   "Disconnect": "断开连接",
   "Connect PQC Signer": "连接 PQC 插件",
   "Install Dora PQC Signer, then reload this page. The existing web test page remains available.": "请安装 Dora PQC Signer 插件后刷新页面。原有网页测试版仍然可用。",
-  "In Chrome extensions, enable Developer mode and choose Load unpacked. Select apps/signer/dist from the pqcauth-client folder.": "在 Chrome 扩展程序页面打开“开发者模式”，点击“加载已解压的扩展程序”，选择 pqcauth-client 文件夹中的 apps/signer/dist。",
+  "In Chrome extensions, enable Developer mode and choose Load unpacked. Select apps/signer/dist-local from the pqcauth-client folder.": "在 Chrome 扩展程序页面打开“开发者模式”，点击“加载已解压的扩展程序”，选择 pqcauth-client 文件夹中的 apps/signer/dist-local。",
   "Open the previous web test page": "打开原网页测试版",
   "Account protection": "账户保护",
   "Test a dual-signature transfer": "测试双签转账",
