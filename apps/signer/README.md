@@ -2,7 +2,11 @@
 
 Experimental Chrome MV3 second-factor signer for the pinned Dora Vota long-term testnet. This is separate from `apps/extension` (Dora PQC Auth Lab).
 
-## Load and test
+## Public testnet Explorer
+
+From the repository root run `npm run build:testnet -w @dorafactory/pqcauth-signer`. In Chrome, load `apps/signer/dist-testnet` as an unpacked extension. Open <https://vota-testnet-explorer.dorafactory.org/doravotatestnet/pqcauth>. The public build accepts requests only from this HTTPS origin. Explorer must serve its PQCAuth integration with the matching signer ID. Both unpacked builds use the same ID; use separate Chrome profiles when comparing them.
+
+## Local development
 
 From the repository root:
 
@@ -16,7 +20,7 @@ In Chrome, open `chrome://extensions`, enable Developer mode, select **Load unpa
 
 Open http://127.0.0.1:8787/signer/ . Connect Keplr, then select Connect PQC Signer. Key setup and backups take place in the extension's separate window. Approve the connection there before using registration or lifecycle actions. Each transaction opens a new extension review and then a Keplr confirmation. The toolbar opens a manager for private key file export and revoking website access.
 
-The extension accepts only the top-level `http://127.0.0.1:8787` origin. No bridge server on 8790 is needed. Other ports, localhost aliases and the deployed Explorer are not enabled yet. The public product direction is an Explorer PQCAuth tab; this local page is a development harness.
+The local build accepts the portal at `http://127.0.0.1:8787` and the development Explorer at `http://127.0.0.1:5173`.
 
 ## Existing web-test users
 

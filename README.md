@@ -38,7 +38,7 @@ npm run check
 ### New signer integration
 
 1. Start the local service with `npm start`.
-2. In Chrome extensions, choose **Load unpacked** and load **`apps/signer/dist/`** (Dora PQC Signer).
+2. In Chrome extensions, choose **Load unpacked**. For local development load **`apps/signer/dist/`**. For the public [testnet Explorer](https://vota-testnet-explorer.dorafactory.org/doravotatestnet/pqcauth), load **`apps/signer/dist-testnet/`**.
 3. Open **http://127.0.0.1:8787/signer/**. Connect Keplr, then connect PQC Signer.
 4. Complete key setup/import in the extension window. Review an operation in the extension, then confirm it in Keplr.
 

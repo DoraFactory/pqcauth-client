@@ -1,4 +1,4 @@
-import { SIGNER_EXPLORER_URL, SIGNER_ORIGINS } from '@dorafactory/pqcauth-sdk/signer-config';
+import { SIGNER_EXPLORER_URL, SIGNER_ORIGINS } from '#signer-sites';
 
 // Release configuration owns the target. Never navigate to an arbitrary stored URL.
 export async function openExplorer(rotationOwner){

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import net from 'node:net';
+import { createHash } from 'node:crypto';
+import { SIGNER_EXTENSION_ID } from '../packages/sdk/src/signer-id.js';
 import { once } from 'node:events';
 const root = new URL('../', import.meta.url);
 const read = p => readFile(new URL(p, root), 'utf8');
@@ -15,6 +17,19 @@ for (const name of ['worker.js', 'approve.js', 'manager.js']) {
   const js = await read('apps/signer/dist/' + name);
   assert(!/from\s*['"]@dorafactory\//.test(js));
   assert(!js.includes('8790'), 'New signer must not depend on the Keplr bridge');
+}
+const publicManifest = JSON.parse(await read('apps/signer/dist-testnet/manifest.json'));
+const explorer = 'https://vota-testnet-explorer.dorafactory.org';
+assert.deepEqual(publicManifest.externally_connectable, { matches: [explorer + '/*'] });
+assert.deepEqual(publicManifest.host_permissions.toSorted(), [
+  explorer + '/*', 'https://vota-testnet-rest.dorafactory.org/*', 'https://vota-testnet-rpc.dorafactory.org/*',
+].toSorted());
+assert.equal(publicManifest.version, signerManifest.version);
+const signerId = createHash('sha256').update(Buffer.from(publicManifest.key, 'base64')).digest('hex')
+  .slice(0, 32).replace(/[0-9a-f]/g, digit => String.fromCharCode(97 + parseInt(digit, 16)));
+assert.equal(signerId, SIGNER_EXTENSION_ID, 'Public testnet build must match the Explorer SDK extension ID');
+for (const entry of ['popup', 'manager', 'worker']) {
+  assert((await read('apps/signer/dist-testnet/' + entry + '.js')).includes(explorer), entry + ' missing public Explorer origin');
 }
 // Every signer surface must ship the shared design and offline font assets.
 for (const entry of ['popup', 'manager', 'approve']) {

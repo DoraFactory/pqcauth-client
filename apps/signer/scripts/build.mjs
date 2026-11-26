@@ -1,14 +1,38 @@
-import {build} from 'esbuild';
-import {rm,mkdir,copyFile,cp,readFile,writeFile} from 'node:fs/promises';
-import {fileURLToPath} from 'node:url';
-const root=fileURLToPath(new URL('../',import.meta.url));process.chdir(root);
-await rm('dist',{recursive:true,force:true});await mkdir('dist',{recursive:true});
-for(const f of ['manifest.json','approve.html','manager.html','popup.html','style.css','extension-ui.css','typography.css','wallet-ui.css','product-ui.css'])await copyFile(f,'dist/'+f);
-const guide=await readFile('../../docs/offline-signing-key-recovery.md','utf8');
-const translations=JSON.parse(await readFile('../playground/locales/zh-CN.json','utf8'));
-await writeFile('dist/offline-signing-key-recovery.txt',guide);
-await writeFile('dist/offline-signing-key-recovery-zh.txt',guide.split('\n').map(line=>translations[line]??line).join('\n'));
-await cp('../playground/assets','dist/assets',{recursive:true});
-await cp('assets','dist/assets',{recursive:true});
-await build({entryPoints:{worker:'src/worker.js',approve:'src/approve.js',manager:'src/manager.js',popup:'src/popup.js'},outdir:'dist',bundle:true,format:'esm',target:'chrome120',legalComments:'eof'});
-console.log('Signer built: '+root+'dist');
+import { build } from 'esbuild';
+import { copyFile, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { SIGNER_EXPLORER_URL, SIGNER_ORIGINS } from '#signer-sites';
+import { SIGNER_NETWORK } from '@dorafactory/pqcauth-sdk/signer-config';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+process.chdir(root);
+const publicTestnet = new URL(SIGNER_EXPLORER_URL).protocol === 'https:';
+const outdir = publicTestnet ? 'dist-testnet' : 'dist';
+const conditions = publicTestnet ? ['public-testnet'] : [];
+await rm(outdir, { recursive: true, force: true });
+await mkdir(outdir, { recursive: true });
+
+const manifest = JSON.parse(await readFile('manifest.json', 'utf8'));
+// Chrome host patterns cover the host; the worker also checks the exact origin and port.
+const matches = [...new Set(SIGNER_ORIGINS.map(origin => {
+  const { protocol, hostname } = new URL(origin);
+  return protocol + '//' + hostname + '/*';
+}))];
+manifest.externally_connectable.matches = matches;
+manifest.host_permissions = [SIGNER_NETWORK.rest + '/*', ...matches, SIGNER_NETWORK.rpc + '/*'];
+await writeFile(outdir + '/manifest.json', JSON.stringify(manifest, null, 2) + '\n');
+
+for (const file of ['approve.html', 'manager.html', 'popup.html', 'style.css', 'extension-ui.css', 'typography.css', 'wallet-ui.css', 'product-ui.css']) {
+  await copyFile(file, outdir + '/' + file);
+}
+const guide = await readFile('../../docs/offline-signing-key-recovery.md', 'utf8');
+const translations = JSON.parse(await readFile('../playground/locales/zh-CN.json', 'utf8'));
+await writeFile(outdir + '/offline-signing-key-recovery.txt', guide);
+await writeFile(outdir + '/offline-signing-key-recovery-zh.txt', guide.split('\n').map(line => translations[line] ?? line).join('\n'));
+await cp('../playground/assets', outdir + '/assets', { recursive: true });
+await cp('assets', outdir + '/assets', { recursive: true });
+await build({
+  entryPoints: { worker: 'src/worker.js', approve: 'src/approve.js', manager: 'src/manager.js', popup: 'src/popup.js' },
+  outdir, conditions, bundle: true, format: 'esm', target: 'chrome120', legalComments: 'eof',
+});
+console.log('Signer built: ' + root + outdir + ' (' + SIGNER_EXPLORER_URL + ')');
