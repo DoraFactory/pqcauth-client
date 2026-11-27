@@ -1,4 +1,4 @@
-/* Offline Keplr-aligned UI families; all four weights have their own font asset. */
+/* Offline geometric UI font families (Inter + Noto Sans SC). */
 @font-face{font-family:"Inter";src:url("assets/fonts/Inter-Regular.ttf") format("truetype");font-style:normal;font-weight:400;font-display:swap}
 @font-face{font-family:"Inter";src:url("assets/fonts/Inter-Medium.ttf") format("truetype");font-style:normal;font-weight:500;font-display:swap}
 @font-face{font-family:"Inter";src:url("assets/fonts/Inter-SemiBold.ttf") format("truetype");font-style:normal;font-weight:600;font-display:swap}
@@ -7,12 +7,3 @@
 @font-face{font-family:"NotoSansSC";src:url("assets/fonts/NotoSansSC-Medium.woff2") format("woff2");font-style:normal;font-weight:500;font-display:swap}
 @font-face{font-family:"NotoSansSC";src:url("assets/fonts/NotoSansSC-SemiBold.woff2") format("woff2");font-style:normal;font-weight:600;font-display:swap}
 @font-face{font-family:"NotoSansSC";src:url("assets/fonts/NotoSansSC-Bold.woff2") format("woff2");font-style:normal;font-weight:700;font-display:swap}
-@font-face{font-family:"Nunito Sans";src:url("assets/fonts/NunitoSans.ttf") format("truetype");font-weight:200 1000;font-style:normal;font-display:swap}
-@font-face {
-  font-family:"Signer Rounded";src:url("assets/fonts/Nunito-Latin.woff2") format("woff2");
-  font-style:normal;font-weight:200 1000;font-display:swap;
-}
-@font-face {
-  font-family:"Signer Rounded SC";src:url("assets/fonts/SignerRoundedSC-Bold.woff2") format("woff2");
-  font-style:normal;font-weight:700;font-display:swap;
-}

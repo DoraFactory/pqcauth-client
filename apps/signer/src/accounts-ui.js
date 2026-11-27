@@ -62,11 +62,11 @@ export function startAccounts(manager = false) {
     $('accounts-error').hidden = !accountsError;
     $('retry-accounts').disabled = accountsLoading;
     for (const name of screens) $('screen-' + name).hidden = unavailable || name !== screen;
-    $('wallet-context').hidden = unavailable || !selected || !['home','settings',...accountPages].includes(screen);
+    $('wallet-context').hidden = unavailable || !selected || !['settings',...accountPages].includes(screen);
     $('back').hidden = ![...accountPages,'add'].includes(screen);
     // Add-account has its own back control even when the keyring is empty.
     if (screen === 'add' && !unavailable) $('wallet-context').hidden = false;
-    $('choose-account').hidden = !selected || screen === 'add';
+    $('choose-account').hidden = !selected || screen === 'add' || screen === 'home';
     $('choose-account').setAttribute('aria-expanded', String(screen === 'accounts'));
     const active = accountPages.includes(screen) ? 'settings' : screen === 'add' ? 'accounts' : screen;
     for (const name of ['home','accounts','settings']) { $('nav-' + name).setAttribute('aria-current', name === active ? 'page' : 'false'); $('nav-' + name).disabled=unavailable; }
@@ -108,13 +108,15 @@ export function startAccounts(manager = false) {
     $('details-account-name').textContent = $('connections-account-name').textContent = label(selected);
     $('key-readiness').textContent = tr(selected.vault.records.signing.v !== 3 ? 'Account setup needed' : needsSetup(selected) ? 'Backup verification needed' : 'Signing key saved');
     $('sync-rotation').hidden=!selected.vault.rotation?.verified;
-    $('rotate-shortcut').disabled=selected.vault.records.signing.v!==3 || needsSetup(selected);
+    $('rotate-shortcut').disabled=$('home-rotate').disabled=selected.vault.records.signing.v!==3 || needsSetup(selected);
     $('settings-owner').textContent = shortAddress(selected.owner);
     $('home-resume').hidden = !needsSetup(selected);
     $('resume-setup').hidden=!needsSetup(selected);
     $('resume-owner').textContent=resumeOwner||'';$('resume-owner').hidden=!resumeOwner;
     $('account-network').textContent = N.chainId;
-    $('connection-count').textContent = String(accountGrants(entries, selected.owner).length);
+    const grantCount = accountGrants(entries, selected.owner).length;
+    $('connection-count').textContent = String(grantCount);
+    $('home-connection-count').textContent = grantCount ? ' · ' + grantCount : '';
     renderManager();
   }
   function renderManager() {
@@ -275,7 +277,7 @@ export function startAccounts(manager = false) {
     try{if(await keyringCall('focusRequest',{owner:selected?.owner}))return;resumeOwner=selected?.owner;showScreen('add');message('Select this account in Keplr, then choose Connect PQC Signer in Explorer to resume.');}
     catch(e){message(e.message);}
   }
-  $('backup-shortcut').onclick = async () => {
+  $('home-backup').onclick = $('backup-shortcut').onclick = async () => {
     if (manager) return showScreen('backup');
     if (!selected) return;
     try {
@@ -340,9 +342,9 @@ export function startAccounts(manager = false) {
       $('cancel-remove').disabled = $('confirm-remove').disabled = false;
     }
   };
-  $('connections-shortcut').onclick = () => showScreen('connections');
+  $('home-connections').onclick = $('connections-shortcut').onclick = () => showScreen('connections');
   $('empty-add').onclick = $('add-account').onclick = () => {resumeOwner=null;$('resume-owner').hidden=true;showScreen('add');};
-  $('manage-backup-rotation').onclick=$('rotate-shortcut').onclick=async()=>{
+  $('home-rotate').onclick=$('manage-backup-rotation').onclick=$('rotate-shortcut').onclick=async()=>{
     try{if(selected)await openExplorer(selected.owner);}catch(e){message(e.message);}
   };
   $('sync-rotation').onclick=async()=>{

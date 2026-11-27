@@ -40,7 +40,15 @@ export function renderOperationReview(doc,root,plan,tr=s=>s){
     article.append(el('p','transaction-note',tr(notes[plan.kind])));
   }
   if(['register','enable','disable','rotate'].includes(plan.kind))article.append(el('p','transaction-timing',tr('The change takes effect in the block after this transaction is confirmed.')));
-  if(plan.kind==='rotate')article.append(row('Current signing key ID',plan.keyId),row('Replacement signing key ID',plan.newKeyId));
+  if(plan.kind==='rotate'){
+    const bridge=el('div','rotation-bridge');
+    const oldNode=el('div','rotation-node');
+    oldNode.append(el('strong','',tr('Current signing key')),el('small','',tr('Deactivates after confirmation')));
+    const newNode=el('div','rotation-node is-new');
+    newNode.append(el('strong','',tr('Replacement signing key')),el('small','',tr('Ready to activate')));
+    bridge.append(oldNode,el('span','rotation-arrow','→'),newNode);
+    article.append(bridge);
+  }
   const meta=el('dl','transaction-meta');meta.append(row('Network fee',formatDora(plan.feeAmount)+' DORA'));
   if(plan.memo){const memo=row('Memo',plan.memo);memo.className+=' transaction-memo';meta.append(memo);}meta.append(row('Valid through block',String(plan.timeoutHeight)));
   root.replaceChildren(article,meta,el('p','transaction-next',tr('After this approval, confirm the same operation in Keplr.')));
