@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import net from 'node:net';
 import { createHash } from 'node:crypto';
-import { SIGNER_EXTENSION_ID } from '../packages/sdk/src/signer-id.js';
+import { UNPACKED_SIGNER_ID, STORE_SIGNER_ID } from '../packages/sdk/src/signer-id.js';
 import { once } from 'node:events';
 const root = new URL('../', import.meta.url);
 const read = p => readFile(new URL(p, root), 'utf8');
@@ -28,7 +28,14 @@ assert.deepEqual(publicManifest.host_permissions.toSorted(), [
 assert.deepEqual(signerManifest, publicManifest);
 const signerId = createHash('sha256').update(Buffer.from(publicManifest.key, 'base64')).digest('hex')
   .slice(0, 32).replace(/[0-9a-f]/g, digit => String.fromCharCode(97 + parseInt(digit, 16)));
-assert.equal(signerId, SIGNER_EXTENSION_ID, 'Public testnet build must match the Explorer SDK extension ID');
+assert.equal(signerId, UNPACKED_SIGNER_ID, 'Unpacked identity must match the manifest key');
+if (STORE_SIGNER_ID !== null) assert.match(STORE_SIGNER_ID, /^[a-p]{32}$/);
+const sdk = await import('../apps/portal/dist/explorer.js');
+globalThis.chrome = {runtime: {sendMessage(id, request, reply) {
+  assert.equal(id, STORE_SIGNER_ID ?? UNPACKED_SIGNER_ID);
+  assert.equal(request.method, 'ping'); reply({ok:true,result:true});
+}}};
+try { await new sdk.ExplorerCoordinator({}).signer.request('ping'); } finally { delete globalThis.chrome; }
 for (const entry of ['popup', 'manager', 'worker']) {
   const bundled = await read('apps/signer/dist/' + entry + '.js');
   assert.equal(bundled, await read('apps/signer/dist-testnet/' + entry + '.js'));

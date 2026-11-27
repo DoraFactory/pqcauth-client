@@ -29,6 +29,11 @@
   <button id="rotation-download" type="button" class="primary" data-i18n>Download replacement signing backup</button>
   <button id="rotation-select" type="button" class="primary" hidden data-i18n>Choose replacement backup to verify</button>
   <button id="rotation-discard" type="button" hidden data-i18n>Discard replacement key</button>
+  <section id="discard-confirmation" hidden>
+    <p data-i18n>Discard this replacement key and start again? Your active signing key will stay on this device.</p>
+    <button id="keep-replacement" type="button" data-i18n>Keep replacement</button>
+    <button id="confirm-discard" type="button" data-i18n>Confirm discard</button>
+  </section>
   <input id="rotation-file" type="file" accept=".json,application/json" hidden>
 </section>
 <section id="review-card" tabindex="-1" hidden><h2 data-i18n>Review your operation</h2><div id="explorer-review"></div><details><summary data-i18n>Public key fingerprints</summary><code id="fingerprints"></code></details></section>

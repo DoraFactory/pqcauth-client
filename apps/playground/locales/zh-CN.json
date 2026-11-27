@@ -1050,5 +1050,18 @@
   "Open the local playground in a secure Chrome window.": "请在 Chrome 的安全上下文中打开本地测试页面。",
   "Protection is changing. Refresh after activation.": "保护状态正在变更，请在生效后刷新。",
   "Replacement backup verified.": "候选签名密钥备份已通过验证。",
-  "A verified replacement is waiting. Finish or discard the rotation before exporting the active signing key.": "已有验证过的候选密钥。请先完成或放弃轮换，再导出当前签名密钥。"
+  "A verified replacement is waiting. Finish or discard the rotation before exporting the active signing key.": "已有验证过的候选密钥。请先完成或放弃轮换，再导出当前签名密钥。",
+  "Replacement backup verified. Open the rotation request in Explorer to finish or discard it.": "替换密钥备份已验证。请在浏览器打开轮换请求，完成轮换或放弃替换密钥。",
+  "Replacement backup not verified. You can export the signing key saved on this device.": "替换密钥备份尚未验证。你仍可导出保存在本设备上的签名密钥。",
+  "Manage replacement in Explorer": "在区块浏览器中管理轮换",
+  "Verified replacement key fingerprint": "已验证的替换密钥指纹",
+  "Unverified replacement key fingerprint": "未验证的替换密钥指纹",
+  "The rotation authorization expires at block {height}. Retry after that block.": "轮换授权将在区块 {height} 到期。请在该区块之后重试。",
+  "Allow PQC Signer to access the Explorer site in Chrome, then reopen the request.": "请在 Chrome 中允许 PQC Signer 访问区块浏览器网站，然后重新打开请求。",
+  "Keep replacement": "保留替换密钥",
+  "Confirm discard": "确认放弃",
+  "This operation exceeds the signer gas limit. Split large batches into smaller transactions.": "本次操作超过签名器的 Gas 上限。请将批量操作拆成较小的交易。",
+  "Use the height printed by the first command for both HEIGHT placeholders.": "将第一条命令返回的高度填入下面两条查询命令的 HEIGHT。",
+  "Use the keyring backend that holds OWNER_KEY. When dorad cannot check key independence locally, verify that the new PQC key was generated independently and add --acknowledge-independent-factors to recover-key. Broadcasting requires a classical signer with DIRECT support. A watch-only entry by itself cannot sign.": "请选择保存 OWNER_KEY 的密钥环后端。若 dorad 无法在本地检查密钥独立性，请先确认新 PQC 密钥是独立生成的，再为 recover-key 加上 --acknowledge-independent-factors。广播需要支持 DIRECT 模式的传统签名器，观察账户自身无法签名。",
+  "Invalid transaction text": "交易文本含有不可显示的字符，或超过长度限制。"
 }

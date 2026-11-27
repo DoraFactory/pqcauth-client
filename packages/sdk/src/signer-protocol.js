@@ -1,4 +1,4 @@
-import {validateMessages,encodeMessages} from './explorer-messages.js';
+import {validateMessages,encodeMessages,transactionText} from './explorer-messages.js';
 import * as p from '@dorafactory/pqcauth-core/protocol';
 import { b64, unb64, bytesEqual } from '@dorafactory/pqcauth-core/bytes';
 import { assertWalletBinding, decodeAddress } from './wallet.js';
@@ -23,9 +23,9 @@ export function intentRequest(r) {
   if(['send','delegate'].includes(r.kind)){
     if(r.kind==='send')decodeAddress(r.recipient);else decodeAddress(r.validator,'doravaloper');
     if(typeof r.amount!=='string'||!/^[1-9][0-9]{0,77}$/.test(r.amount)||BigInt(r.amount)>=(1n<<256n))throw Error('Invalid transfer amount');
-    if(typeof r.memo!=='string'||new TextEncoder().encode(r.memo).length>256)throw Error('Memo exceeds 256 bytes');
   }
-  if(r.kind==='explorer'){validateMessages(r.messages,r.owner);if(typeof r.memo!=='string'||new TextEncoder().encode(r.memo).length>256)throw Error('Memo exceeds 256 bytes');}
+  if(r.kind==='explorer')validateMessages(r.messages,r.owner);
+  if (['send','delegate','explorer'].includes(r.kind)) transactionText(r.memo);
   if (!ACTIONS.includes(r.kind)) throw Error('Unsupported transaction intent'); return r;
 }
 export function validatePlan(d) {
@@ -36,7 +36,7 @@ export function validatePlan(d) {
     if(typeof d[field]!=='string' || d[field].length>30 || !/^(0|[1-9][0-9]*)$/.test(d[field])) throw Error('Invalid numeric field');
     if(field!=='feeAmount') p.uint64(d[field],field);
   }
-  if(d.feeAmount.length>30 || BigInt(d.gasLimit)<1n || BigInt(d.gasLimit)>2000000n || BigInt(d.feeAmount)!==BigInt(d.gasLimit)*BigInt(N.gasPrice) || BigInt(d.timeoutHeight)<1n || BigInt(d.timeoutHeight)>0x7fffffffffffffffn) throw Error('Fee or validity exceeds limits');
+  if(d.feeAmount.length>30 || BigInt(d.gasLimit)<1n || BigInt(d.gasLimit)>BigInt(N.maxGas) || BigInt(d.feeAmount)!==BigInt(d.gasLimit)*BigInt(N.gasPrice) || BigInt(d.timeoutHeight)<1n || BigInt(d.timeoutHeight)>0x7fffffffffffffffn) throw Error('Fee or validity exceeds limits');
   publicBytes(d.signingPublicKey,1952); publicBytes(d.recoveryPublicKey,1952);
   if(d.signingPublicKey===d.recoveryPublicKey) throw Error('Signing and recovery keys must differ');
   if(d.kind==='rotate'){

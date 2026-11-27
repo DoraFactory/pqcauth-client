@@ -246,10 +246,11 @@ export class Keyring {
         throw Error('Registered keys changed. Verify the backup again.');
       const height=BigInt(state.height);
       if(draft.verified && draft.authorizedThrough===undefined){
-        await this.save(owner,{...vault,rotation:{...draft,authorizedThrough:String(height+120n)}},guard,beforeSave);
-        throw Error('A previous rotation may still be submitted. Retry after its transaction expires.');
+        const until = height + 120n;
+        await this.save(owner,{...vault,rotation:{...draft,authorizedThrough:String(until)}},guard,beforeSave);
+        throw Error(`The rotation authorization expires at block ${until}. Retry after that block.`);
       }
-      if(height<=BigInt(draft.authorizedThrough??0))throw Error('A previous rotation may still be submitted. Retry after its transaction expires.');
+      if(height<=BigInt(draft.authorizedThrough??0))throw Error(`The rotation authorization expires at block ${draft.authorizedThrough}. Retry after that block.`);
       const next={...vault};
       delete next.rotation;
       await this.save(owner,next,guard,beforeSave);
@@ -272,7 +273,7 @@ export class Keyring {
   exportBackup(owner,role,password,readActiveKeys){return this.serial(async()=>{
     const guard=this.capture();
     let v=await this.account(owner);
-    if(role==='signing' && v?.rotation){
+    if(role==='signing' && v?.rotation?.verified){
       if(!readActiveKeys)throw Error('Check signing key activation before exporting.');
       const keys=await readActiveKeys();
       guard();

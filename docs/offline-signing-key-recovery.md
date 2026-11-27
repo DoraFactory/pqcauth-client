@@ -4,8 +4,11 @@ If you have the signing backup, import it directly. For a lost signing key, you 
 
 1. Online, query the account and parameters at one height. Replace OWNER and RPC with the account address and testnet RPC. Record next_key_id (NEXT_ID), policy.recovery_key_id (RECOVERY_ID), policy.policy_version (VERSION), params.network_id (NETWORK_ID) and params.recovery_delay_blocks. Wait for any pending change to finish.
 
+       curl -fsS "RPC/status" | jq -er '.result.sync_info.latest_block_height'
        dorad query pqcauth account OWNER --node RPC --height HEIGHT -o json
        dorad query pqcauth params --node RPC --height HEIGHT -o json
+
+Use the height printed by the first command for both HEIGHT placeholders.
 
 2. Offline, from the client repository, generate a new signing backup and write down its full SHA-256 public key fingerprint. Use the original backup password only if the recovery file is encrypted. Transfer only the public proof JSON to the online machine.
 
@@ -17,6 +20,8 @@ If you have the signing backup, import it directly. For a lost signing key, you 
 3. Online, replace OWNER_KEY with the classic account key name and GAS_PRICE with the testnet gas price including the peaka denomination. Prepare the bundle and take it to the offline device.
 
        dorad tx pqcauth recover-key RECOVERY_ID NEXT_ID "$(jq -er .public_key_base64 new-key-proof.json)" "$(jq -er .proof_base64 new-key-proof.json)" --recovery-sign-bundle-output prepared.json --from OWNER_KEY --chain-id vota-testnet --node RPC --keyring-backend file --gas auto --gas-adjustment 1.5 --gas-prices GAS_PRICE
+
+Use the keyring backend that holds OWNER_KEY. When dorad cannot check key independence locally, verify that the new PQC key was generated independently and add --acknowledge-independent-factors to recover-key. Broadcasting requires a classical signer with DIRECT support. A watch-only entry by itself cannot sign.
 
 4. Offline, enter the trusted 64-character fingerprint recorded in step 2. Check the owner, replacement key and fee before signing. Return only signed.json to the online device.
 

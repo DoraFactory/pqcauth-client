@@ -20,6 +20,7 @@
     "check": "npm run check:language && npm run check:types && npm run build && npm test && npm run check:vectors && node scripts/check-artifacts.mjs",
     "start": "npm run start -w @dorafactory/pqcauth-playground",
     "bridge": "npm run bridge -w @dorafactory/pqcauth-extension",
+    "check:store-release": "node scripts/check-store-release.mjs",
     "check:types": "tsc --noEmit --strict --target es2022 --module nodenext --moduleResolution nodenext packages/sdk/tests/types.ts"
   },
   "devDependencies": {

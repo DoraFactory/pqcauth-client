@@ -230,6 +230,8 @@ test('rotation survives restart and switches only after the active signing and r
   const old=await keyring.createAccount(owner);
   const backup=await keyring.rotationBackup(owner,old,guard);
   assert.equal(JSON.stringify(storage.saved).includes(backup.seed),false);
+  const offlineBackup=await keyring.exportBackup(owner,'signing',undefined,()=>assert.fail('Unverified draft should not require a node'));
+  assert.equal(offlineBackup.public_key_sha256,old.records.signing.public_key_sha256);
   const candidate=(await keyring.account(owner)).rotation.publicKey;
   const chain=fakeChain(old,true),intent={...wallet,kind:'rotate'};
   chain.state.policy.policy.self_enforced=false;
@@ -319,7 +321,7 @@ test('discard only the selected inactive draft after all released signatures exp
   const discard=()=>keyring.discardRotation(owner,publicKey,review,guard);
   await keyring.recordRotationAuthorization(owner,{newSigningPublicKey:publicKey,timeoutHeight:'101'},guard);
   chain.state.height='101';
-  await assert.rejects(discard(),/expires/);
+  await assert.rejects(discard(),/expires at block 101/);
   chain.state.height='102';
   chain.state.policy.policy.pending_effective_height='103';
   await assert.rejects(discard(),/Registered keys changed/);

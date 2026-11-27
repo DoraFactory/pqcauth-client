@@ -27,12 +27,18 @@ export function startAccounts(manager = false) {
   const message = text => { statusSource = text; $('status').textContent = tr(text); };
   const clearPassword = () => { for (const id of ['old-account-password','old-recovery-password','old-signer-password','new-signer-password','confirm-signer-password','legacy-export-password']) { const input=$(id); if(input){input.value='';input.type='password';} } passwordAttempted=false; };
   let rotationCheck, exportRevision=0;
-  function invalidate(rotationActivated=false) {
-    if(!rotationActivated)exportRevision++;
+  function invalidate(activatedVault) {
+    if (!activatedVault) exportRevision++;
+    const keepExport = activatedVault && screen === 'backup' && (!backupCheck || (
+      backupCheck.owner === selected.owner && backupCheck.role === 'signing' &&
+      backupCheck.fingerprint && backupCheck.fingerprint === activatedVault.records.signing.public_key_sha256
+    ));
     rotationCheck = null;
     removeTarget = null;
     if ($('remove-dialog').open) $('remove-dialog').close();
-    revision++; editingName=false; clearPassword(); backupCheck=null;$('export-check').hidden=true;message(''); }
+    revision++; editingName=false; clearPassword();
+    if (!keepExport) { backupCheck=null; $('export-check').hidden=true; message(''); }
+  }
   function showScreen(next, focus = true) {
     invalidate(); screen = screens.includes(next) ? next : 'home';
     $('wallet-main').scrollTop = 0;
@@ -114,6 +120,12 @@ export function startAccounts(manager = false) {
     const legacy=current.vault.records.signing.v!==3;
     $('account-conversion').hidden=!legacy; $('old-recovery-wrap').hidden=!current.vault.records.recovery;
     $('backup-panel').hidden = legacy;
+    const draft = current.vault.rotation;
+    $('backup-rotation').hidden = !draft;
+    if (draft) $('backup-rotation-note').textContent = tr(draft.verified
+      ? 'Replacement backup verified. Open the rotation request in Explorer to finish or discard it.'
+      : 'Replacement backup not verified. You can export the signing key saved on this device.');
+
     $('alias-editor').hidden = !editingName;
     $('edit-name').hidden = editingName;
     $('edit-name').setAttribute('aria-expanded', String(editingName));
@@ -123,7 +135,6 @@ export function startAccounts(manager = false) {
     for (const grant of grants) {
       const card = el('section', undefined, 'connection-card'), origin = el('code', grant.origin), button = el('button', tr('Disconnect'));
       button.onclick = async () => {
-        const exportToken=exportRevision;
         button.disabled = true;
         try {
           await chrome.storage.local.remove(grant.key);
@@ -140,7 +151,7 @@ export function startAccounts(manager = false) {
     for (const role of ['signing', 'recovery']) if (current.vault.records[role]) {
       const button = el('button', tr(role === 'signing' ? 'Download signing backup' : 'Download recovery backup'), role === 'signing' ? 'primary' : '');
       button.onclick = async () => {
-        const exportToken=exportRevision;
+        const exportToken=++exportRevision;
         button.disabled = true;
         try {
           const guard = () => { if (closed || exportToken !== exportRevision || selected?.key !== current.key) throw Error('Account changed. Start again.'); };
@@ -150,9 +161,9 @@ export function startAccounts(manager = false) {
           const url=URL.createObjectURL(file);
           const a = el('a'); a.href = url; a.download = `pqcauth-${role}-${current.owner}.json`; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 5000);
-          backupCheck={owner:current.owner,role,digest,record:null};$('export-file').value='';$('export-check').hidden=false;$('export-verify').hidden=true;$('export-filename').textContent='';
+          backupCheck={owner:current.owner,role,digest,fingerprint:record.public_key_sha256,record:null};$('export-file').value='';$('export-check').hidden=false;$('export-verify').hidden=true;$('export-filename').textContent='';
           message('Select the downloaded file to verify its key.');
-        } catch (e) { if (token === revision && !closed) message(e.message); await gate.refresh(); }
+        } catch (e) { if (exportToken === exportRevision && !closed) message(e.message); await gate.refresh(); }
         finally { $('legacy-export-password').value='';button.disabled = false; }
       };
       $('backup-actions').append(button);
@@ -171,7 +182,8 @@ export function startAccounts(manager = false) {
       ['Signing key fingerprint',current.vault.signingPublicKey],
       ['Recovery key fingerprint',current.vault.recoveryPublicKey],
     ];
-    if(current.vault.rotation)entries.push(['Replacement signing key fingerprint',current.vault.rotation.publicKey]);
+    if(current.vault.rotation)entries.push([current.vault.rotation.verified
+      ? 'Verified replacement key fingerprint' : 'Unverified replacement key fingerprint',current.vault.rotation.publicKey]);
     for (const [label,pub] of entries) {
       const row = el('div', undefined, 'fingerprint-row');
       const header = el('div', undefined, 'profile-line');
@@ -211,7 +223,7 @@ export function startAccounts(manager = false) {
         const activated=selected?.key===next?.key && selected?.vault.rotation?.verified &&
           !next?.vault.rotation && next?.vault.signingPublicKey===selected.vault.rotation.publicKey &&
           next.vault.recoveryPublicKey===selected.vault.recoveryPublicKey;
-        invalidate(activated);
+        invalidate(activated ? next.vault : undefined);
       }
       entries=saved;accounts=nextAccounts;selected=next;accountsLoading=false;accountsError=false;render();
     } catch { if (!closed && token === loadRevision) { accountsLoading=false;accountsError=true;render(); } }
@@ -315,7 +327,7 @@ export function startAccounts(manager = false) {
   };
   $('connections-shortcut').onclick = () => showScreen('connections');
   $('empty-add').onclick = $('add-account').onclick = () => {resumeOwner=null;$('resume-owner').hidden=true;showScreen('add');};
-  $('rotate-shortcut').onclick=async()=>{
+  $('manage-backup-rotation').onclick=$('rotate-shortcut').onclick=async()=>{
     try{if(selected)await openExplorer(selected.owner);}catch(e){message(e.message);}
   };
   $('sync-rotation').onclick=async()=>{

@@ -7,7 +7,7 @@ export { SIGNER_EXPLORER_URL, SIGNER_ORIGINS } from '#signer-sites';
 export const SIGNER_NETWORK = Object.freeze({
   chainId: 'vota-testnet', networkId: '0XSwgkx4YtjVQ27PGAvvRNVehBUCpPYruAazPamiX0M=',
   rest: 'https://vota-testnet-rest.dorafactory.org', rpc: 'https://vota-testnet-rpc.dorafactory.org',
-  gasPrice: '10000000000',
+  gasPrice: '10000000000', maxGas: '2000000',
   // Reference implementation for diagnostics. Compatibility is checked against chain state.
   commit: '2b2cc79a339f82d0351fed125bcdbdbc65f75f9e',
   origin: SIGNER_ORIGINS[0],

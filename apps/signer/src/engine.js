@@ -27,7 +27,7 @@ export async function prepare(chain,intent,vault,password,progress=()=>{},guard=
     const {state,keys}=preview??await readReviewAccount(chain,intent.owner,guard);
     await guard();
     if(keys&&(keys.signingPublicKey!==vault.signingPublicKey||keys.recoveryPublicKey!==vault.recoveryPublicKey))throw Error('Stored keys do not match the chain');
-    const d={v:1,...structuredClone(intent),chainId:N.chainId,networkId:N.networkId,accountNumber:p.uint64(state.info.account_number).toString(),sequence:p.uint64(state.info.sequence??'0').toString(),keyId:state.policy?p.uint64(state.policy.active_signing_key.key_id).toString():'1',policyVersion:state.policy?p.uint64(state.policy.policy.policy_version).toString():'0',timeoutHeight:(BigInt(state.height)+120n).toString(),gasLimit:'2000000',feeAmount:(2000000n*BigInt(N.gasPrice)).toString(),memo:['send','delegate','explorer'].includes(intent.kind)?intent.memo:MEMOS[intent.kind],signingPublicKey:vault.signingPublicKey,recoveryPublicKey:vault.recoveryPublicKey};
+    const d={v:1,...structuredClone(intent),chainId:N.chainId,networkId:N.networkId,accountNumber:p.uint64(state.info.account_number).toString(),sequence:p.uint64(state.info.sequence??'0').toString(),keyId:state.policy?p.uint64(state.policy.active_signing_key.key_id).toString():'1',policyVersion:state.policy?p.uint64(state.policy.policy.policy_version).toString():'0',timeoutHeight:(BigInt(state.height)+120n).toString(),gasLimit:N.maxGas,feeAmount:(BigInt(N.maxGas)*BigInt(N.gasPrice)).toString(),memo:['send','delegate','explorer'].includes(intent.kind)?intent.memo:MEMOS[intent.kind],signingPublicKey:vault.signingPublicKey,recoveryPublicKey:vault.recoveryPublicKey};
     if(intent.kind==='rotate'){
       if(!keys||!vault.rotation?.verified)throw Error('Verify the replacement signing backup before rotation.');
       // The keeper can reserve IDs even for cancelled recoveries.
@@ -65,10 +65,10 @@ export async function prepare(chain,intent,vault,password,progress=()=>{},guard=
       const x=buildSignedParts(d,d.kind==='register'?proofs:{...proofs,transaction:b64(new Uint8Array(3309))});
       await guard();
       const result=await chain.query('/cosmos/tx/v1beta1/simulate',{tx_bytes:b64(p.txRaw(x.body,x.auth,new Uint8Array(64)))});await guard();
-      const gas=p.uint64(result.gas_info?.gas_used);if(gas<1n||gas>2000000n)throw Error('Invalid gas estimate');return gas;
+      const gas=p.uint64(result.gas_info?.gas_used);if(gas<1n||gas>BigInt(N.maxGas))throw Error('Invalid gas estimate');return gas;
     };
     progress('Estimating the network fee');const gas=(await simulate())*14n/10n+30000n;
-    if(gas>2000000n)throw Error('Fee exceeds the test limit');
+    if(gas>BigInt(N.maxGas))throw Error('This operation exceeds the signer gas limit. Split large batches into smaller transactions.');
     d.gasLimit=gas.toString();d.feeAmount=(gas*BigInt(N.gasPrice)).toString();
     if(await simulate()>gas)throw Error('Fee estimate changed; prepare again');
     await guard();

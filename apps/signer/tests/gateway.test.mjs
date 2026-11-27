@@ -29,3 +29,10 @@ test('local Explorer is allowed only at its exact port and matching browser orig
   assert.throws(()=>validateExternal(message,{...explorer,url:sender.url}));
   assert.throws(()=>validateExternal(message,{...explorer,origin:'http://localhost:5173',url:'http://localhost:5173/'}));
 });
+
+test('top-level memo must remain readable in the signature review',()=>{
+ const args={...wallet,kind:'send',recipient:wallet.owner,amount:'1',memo:'Invoice 123'};
+ const sign=memo=>validateExternal({...message,method:'sign',args:{...args,memo}},sender);
+ assert.ok(sign(args.memo));
+ for(const memo of [String.fromCharCode(0x202e),String.fromCharCode(0x2067),'line\nbreak'])assert.throws(()=>sign(memo),/Invalid transaction text/);
+});

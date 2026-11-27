@@ -8,7 +8,11 @@ From the repository root run `npm run build:testnet -w @dorafactory/pqcauth-sign
 
 ## Chrome Web Store draft package
 
-Run `npm run build:store -w @dorafactory/pqcauth-signer` and zip the contents of `apps/signer/dist-store` with manifest.json at the archive root. This build uses the public testnet origin and omits the unpacked identity key. Before distributing a store install, set the SDK signer ID to the actual store item ID, update the Explorer bundle, and verify connection using the store installation.
+Run `npm run build:store -w @dorafactory/pqcauth-signer` and zip the contents of `apps/signer/dist-store` with manifest.json at the archive root. This build uses the public testnet origin and omits the unpacked identity key. Create a store draft to obtain its ID, then set STORE_SIGNER_ID in packages/sdk/src/public-testnet-site.js. Build and run npm run check. Update the SDK in the testnet Explorer and deploy it. Run npm run check:store-release -- STORE_ITEM_ID EXPLORER_CHECKOUT before making the item public. The check compares the SDK in the live deployment with the candidate and checks its actual message target. Local development continues to use the unpacked ID. Public Explorer uses a single configured identity.
+
+When migrating from an unpacked installation, keep the original profile and extension until the signing backup restores in the store installation and its address and fingerprints match. Keep the recovery backup from setup. The Explorer host permission allows the signer to verify the requesting tab and reuse the Explorer tab without requesting access to every tab.
+
+The SDK network configuration contains the testnet gas price and maximum gas per transaction. When network fees change, update the signer and Explorer SDK together. For a batch that exceeds the cap, submit smaller batches and review each estimated fee.
 
 ## Local development
 

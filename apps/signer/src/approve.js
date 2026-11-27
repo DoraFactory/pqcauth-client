@@ -22,7 +22,7 @@ function status(message,error=false){
   $('feedback').hidden=!message;$('status-spinner').hidden=!message||!busy||finished;
 }
 
-let observedEpoch;
+let observedEpoch, discardTarget;
 const gate=mountKeyring($('keyring-host'),s=>{const changedEpoch=observedEpoch!==undefined&&observedEpoch!==s.epoch;observedEpoch=s.epoch;discard();if(changedEpoch||finished)stagedBackup=null;if(!s.unlocked&&vault)vault.recoveryAvailable=false;if((!s.unlocked||changedEpoch)&&restoreVerified){restoreVerified=false;stagedBackup=null;gate.setAccountState(vault?'saved':onChain?'registered':'new');status('Signer locked. Verify the backup again to continue.');}render();},{accountState:'loading',requestId:id,hasTemporaryData:()=>!!restoreVerified||!!vault?.recoveryAvailable});
 setupSignerLanguage(document,localStorage,navigator.language,()=>{clearInputs();gate.languageChanged?.();gate.render();render();});
 window.addEventListener('pagehide',()=>{finished=true;discard();stagedBackup=null;});
@@ -74,7 +74,10 @@ function render(){
   $('rotation-backup').hidden=!rotating||!unlocked||!accountChecked||finished||convert||!!prepared;
   uiText('rotation-help',vault?.rotation?.verified?'Replacement backup verified.':'Save the new signing file, then select it here to verify it. Anyone with this file can use the key.');
   $('rotation-select').hidden=!vault?.rotation || vault.rotation.verified;
-  $('rotation-discard').hidden=!vault?.rotation;
+  if ($('rotation-backup').hidden || vault?.rotation?.publicKey !== discardTarget) discardTarget = null;
+  $('discard-confirmation').hidden=!discardTarget;
+  $('confirm-discard').disabled=busy;
+  $('rotation-discard').hidden=!vault?.rotation || !!discardTarget;
   $('rotation-discard').disabled=busy;
   $('rotation-download').disabled=$('rotation-select').disabled=busy;
   if(rotating&&unlocked&&accountChecked&&!prepared){
@@ -260,9 +263,16 @@ $('rotation-download').onclick=()=>run(async()=>{
   vault=await call('accountView');
   status(vault.rotation?.verified?'Backup verified.':'Download requested. After saving the file, select it here to verify your backup.');
 });
-$('rotation-discard').onclick=()=>run(async()=>{
-  if(!window.confirm(tr('Discard this replacement key and start again? Your active signing key will stay on this device.')))return;
-  await call('discardRotation',{confirm:true,publicKey:vault.rotation.publicKey});
+$('rotation-discard').onclick=()=>{
+  if(busy || !vault?.rotation)return;
+  discardTarget=vault.rotation.publicKey;render();$('keep-replacement').focus();
+};
+$('keep-replacement').onclick=()=>{discardTarget=null;render();$('rotation-discard').focus();};
+$('confirm-discard').onclick=()=>run(async()=>{
+  const publicKey=discardTarget;
+  if(!publicKey || vault?.rotation?.publicKey!==publicKey)return;
+  discardTarget=null;
+  await call('discardRotation',{confirm:true,publicKey});
   vault=await call('accountView');
   status('');
 });

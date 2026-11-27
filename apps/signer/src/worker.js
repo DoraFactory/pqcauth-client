@@ -31,7 +31,8 @@ async function approvalContext(message,sender){
   const contexts=await chrome.runtime.getContexts({documentIds:[sender.documentId]});
   if(!contexts.some(c=>c.tabId===p.uiTabId&&c.windowId===p.windowId&&c.documentUrl===sender.url&&c.frameId===0))throw Error('Approval document no longer belongs to this window');
   const tab=await chrome.tabs.get(p.sender.tab.id);
-  if(new URL(tab.url||'').origin!==p.sender.origin)throw Error('Requesting page changed');
+  if(!tab.url)throw Error('Allow PQC Signer to access the Explorer site in Chrome, then reopen the request.');
+  if(new URL(tab.url).origin!==p.sender.origin)throw Error('Requesting page changed');
   if(approvals.current!==p||Date.now()>=p.expires)throw Error('Request closed or expired');
   return p;
 }
@@ -148,9 +149,11 @@ async function handleKeyring(message,sender){
   if(!p && action==='syncRotation'){
     const vault=await keyring.account(owner);
     if(!vault?.rotation)return !!vault;
-    const {keys}=await readReviewAccount(chain,owner,guard);
+    const {state,keys}=await readReviewAccount(chain,owner,guard);
+    if(BigInt(state.policy?.policy.pending_effective_height??0)!==0n)
+      throw Error('Protection is changing. Refresh after activation.');
     const current=await keyring.activateRotation(owner,keys);
-    if(!current || keys?.signingPublicKey!==current.signingPublicKey)throw Error('Saved keys differ from the chain. Reconnect this account and restore its registered signing backup.');
+    if(!current || !keys || keys.signingPublicKey!==current.signingPublicKey || keys.recoveryPublicKey!==current.recoveryPublicKey)throw Error('Saved keys differ from the chain. Reconnect this account and restore its registered signing backup.');
     return !current.rotation;
   }
   if(action==='migrate')return keyring.migrate(owner,args.password,args.recoveryPassword||args.password,guard);

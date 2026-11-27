@@ -257,3 +257,37 @@ test('a rejected popup opens the same approval in a tab and rejection closes onl
     const i=extraContexts.findIndex(c=>c.documentId==='fallback-doc');if(i>=0)extraContexts.splice(i,1);
   }
 });
+
+test('manual rotation sync checks both chain keys and pending height before activation',async()=>{
+ const owner=wallet.owner, key=vaultKey(owner), previous=saved[key];
+ const sender={id:'extension',documentId:'sync-manager',url:chrome.runtime.getURL('manager.html'),frameId:0};
+ extraContexts.push({...sender,documentUrl:sender.url});
+ const snapshot=SignerChain.prototype.snapshot,query=SignerChain.prototype.query;
+ const invoke=(action,args)=>new Promise(resolve=>listeners.internal({op:'keyring',action,args},sender,resolve));
+ try{
+  await invoke('unlock',{password:'synthetic-master-R8mQ2vK9xT4pN7zF6bW3jH5c'});
+  const draft={verified:true,publicKey:'replacement',record:{v:3}};
+  saved[key]={owner,signingPublicKey:'current',recoveryPublicKey:'recovery',records:{signing:{v:3}},rotation:draft};
+  const policy={active_signing_key:{public_key:'current'},policy:{recovery_key_id:'2',pending_effective_height:'0'}};
+  let recovery='other';
+  SignerChain.prototype.snapshot=async()=>({height:'101',policy});
+  SignerChain.prototype.query=async()=>({key:{public_key:recovery}});
+  assert.match((await invoke('syncRotation',{owner})).error,/differ from the chain/);
+  recovery='recovery';policy.active_signing_key.public_key='replacement';policy.policy.pending_effective_height='102';
+  assert.match((await invoke('syncRotation',{owner})).error,/after activation/);
+  assert.equal(saved[key].rotation,draft);
+  policy.policy.pending_effective_height='0';
+  assert.equal((await invoke('syncRotation',{owner})).result,true);assert.equal(saved[key].rotation,undefined);
+ }finally{SignerChain.prototype.snapshot=snapshot;SignerChain.prototype.query=query;extraContexts.pop();if(previous)saved[key]=previous;else delete saved[key];}
+});
+
+test('revoked site access displays a recoverable message and no approval',async()=>{
+  const q=request();await flush();
+  const win=windows.at(-1),get=chrome.tabs.get;
+  try {
+    chrome.tabs.get=async()=>({});
+    const reply=await internal('context',win);
+    assert.equal(reply.ok,false);
+    assert.match(reply.error,/Allow PQC Signer to access the Explorer site/);
+  } finally {chrome.tabs.get=get;listeners.windowRemoved(win.id);await q.done;}
+});

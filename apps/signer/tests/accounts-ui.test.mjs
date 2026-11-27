@@ -18,17 +18,17 @@ function fixture(manager=true, supplied={},failRead=false) {
   const node=id=>nodes.get(id)||null;
   const flush=()=>new Promise(r=>setTimeout(r,5));
   const set=async values=>{Object.assign(saved,structuredClone(values));writes.push(structuredClone(values));for(const cb of changes)cb(Object.fromEntries(Object.keys(values).map(k=>[k,{}])),'local');};
-  const ctx=vm.createContext({...model,assessPassword,N,console,Blob,URL:{createObjectURL:()=> 'blob:fixture',revokeObjectURL(){}},setTimeout(){},
+  const ctx=vm.createContext({...model,assessPassword,N,console,Blob,TextDecoder,URL:{createObjectURL:()=> 'blob:fixture',revokeObjectURL(){}},setTimeout(){},
     sha256:async()=> 'fingerprint',unb64:s=>s,
     mountKeyring:(_host,cb)=>{gateCallback=cb;Promise.resolve().then(()=>cb(gateState));return {state:()=>gateState,refresh:async()=>{},render(){}};},
-    keyringCall:async(action,args)=>{calls.push({action,args});if(action==='changePassword'){if(passwordError)throw Error(passwordError);return true;}await new Promise(r=>{pendingExport=r;});return {ct:'verified encrypted fixture'};},generateStrongPassword:()=> 'synthetic',
+    keyringCall:async(action,args)=>{calls.push({action,args});if(action==='syncRotation'||action==='verifyExport')return true;if(action==='changePassword'){if(passwordError)throw Error(passwordError);return true;}return new Promise((resolve,reject)=>{pendingExport=(error)=>error?reject(Error(error)):resolve({public_key_sha256:'new-fingerprint',role:'signing',owner:a,chain_id:N.chainId,network_id:N.networkId});});},generateStrongPassword:()=> 'synthetic',
     document:{documentElement:{lang:'en'},getElementById:node,createElement:element},navigator:{language:'en',clipboard:{writeText:async()=>{}}},localStorage:{},location:{assign(){}},
     setupSignerLanguage(_d,_s,_l,cb){languageChange=cb;},translate:s=>s,
     window:{addEventListener:(type,cb)=>events[type]=cb},
     chrome:{storage:{local:{get:async()=>{if(failRead)throw Error('Storage unavailable');return structuredClone(saved);},set,remove:async k=>{delete saved[k];for(const cb of changes)cb({[k]:{}},'local');}},onChanged:{addListener:cb=>changes.push(cb)}}},
   });
   vm.runInContext(source+'\nstartAccounts('+manager+');',ctx);
-  return {saved,node,writes,downloads,flush,events,set,calls,failRead:value=>{failRead=value;},passwordError:value=>{passwordError=value;},lock:()=>{gateState={unlocked:false};gateCallback(gateState);},languageChange:()=>languageChange(),finishExport:()=>pendingExport(),options:()=>node('account-list').children};
+  return {saved,node,writes,downloads,flush,events,set,calls,failRead:value=>{failRead=value;},passwordError:value=>{passwordError=value;},lock:()=>{gateState={unlocked:false};gateCallback(gateState);},languageChange:()=>languageChange(),finishExport:error=>pendingExport(error),options:()=>node('account-list').children};
 }
 test('actual account UI switches details, filters search, persists preference and clears password',async()=>{
   const f=fixture();await f.flush();assert.equal(f.node('account-address').textContent,a);
@@ -134,4 +134,23 @@ test('details keeps rename drafts across language changes and discards them on c
  f.node('edit-name').onclick();f.node('account-alias').value='Other draft';f.node('choose-account').onclick();await f.options()[1].onclick();
  assert.equal(f.node('screen-details').hidden,false);assert.equal(f.node('account-alias').value,'Staking');
  assert.equal(f.node('alias-editor').hidden,true);assert.equal(f.node('fingerprints').children.length,2);
+});
+
+test('rotation activation preserves only the current account export and its verification',async()=>{
+ const old={...record(a),signingPublicKey:'old',rotation:{publicKey:'new',verified:true}};
+ const active={...record(a),signingPublicKey:'new',records:{signing:{v:3,public_key_sha256:'new-fingerprint'}}};
+ for(const fail of [false,true]){
+  const f=fixture(false,{[vaultKey(a)]:old});await f.flush();f.node('backup-shortcut').onclick();
+  const download=f.node('backup-actions').children[0].onclick();
+  if(fail){await f.set({[vaultKey(a)]:active});await f.flush();f.finishExport('Download unavailable');await download;
+   assert.equal(f.node('status').textContent,'Download unavailable');
+  }else{
+   f.finishExport();await download;await f.set({[vaultKey(a)]:active});await f.flush();
+   assert.equal(f.node('export-check').hidden,false);
+   assert.match(f.node('status').textContent,/Select the downloaded/);
+   f.node('export-file').files=[Object.assign(new Blob([JSON.stringify({public_key_sha256:'new-fingerprint',role:'signing',owner:a,chain_id:N.chainId,network_id:N.networkId})]),{name:'key.json'})];
+   await f.node('export-file').onchange();await f.node('export-verify').onclick();
+   assert.equal(f.node('status').textContent,'Backup verified.');
+  }
+ }
 });

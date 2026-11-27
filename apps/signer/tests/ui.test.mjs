@@ -27,6 +27,7 @@ function fixture(initial,registered=false,waitForSnapshot=false,withoutSaved=fal
   const snapshot=chain.snapshot;chain.snapshot=async()=>{await serviceReady;return waitForSnapshot?new Promise(()=>{}):snapshot();};
   const keyringCall=async(action,args={})=>{await serviceReady;sent.push({action,args});
     if(action==='reviewAccount')return engine.readReviewAccount(chain,wallet.owner,async()=>{});
+    if(action==='discardRotation')return keyring.discardRotation(wallet.owner,args.publicKey,{state:await chain.snapshot(),keys:initial},async()=>{});
     if(action==='rotationBackup')return keyring.rotationBackup(wallet.owner,initial,async()=>{});
     if(action==='verifyRotationBackup')return keyring.verifyRotationBackup(wallet.owner,args.record,async()=>{});
     if(action==='verifyRestore')return restoreSession.verify({id:'request',owner:wallet.owner,record:args.record,password:args.password,keys:registered?{signingPublicKey:initial.signingPublicKey,recoveryPublicKey:initial.recoveryPublicKey}:null,expires:Date.now()+300000,guard:async()=>{}});
@@ -361,4 +362,17 @@ test('rotation approval requires a verified replacement backup before fee simula
   assert.equal(f.node('review-card').hidden,false);
   assert.match(f.node('fingerprints').textContent,/Replacement signing key fingerprint/);
   assert.equal((await f.keyring.account(wallet.owner)).signingPublicKey,initial.signingPublicKey);
+});
+
+test('rotation draft is discarded only after the inline confirmation',async()=>{
+ const initial=await oldPasswordVault();
+ const f=fixture(initial,true,false,false,{method:'sign',args:{...wallet,kind:'rotate'},testPassword:'old-password'});
+ await f.ready();await f.node('rotation-download').onclick();
+ f.node('rotation-discard').onclick();
+ assert.equal(f.node('discard-confirmation').hidden,false);
+ f.node('keep-replacement').onclick();
+ assert.ok((await f.keyring.account(wallet.owner)).rotation);
+ f.node('rotation-discard').onclick();await f.node('confirm-discard').onclick();
+ assert.equal((await f.keyring.account(wallet.owner)).rotation,undefined);
+ assert.equal(f.node('discard-confirmation').hidden,true);
 });
