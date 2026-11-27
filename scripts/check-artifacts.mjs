@@ -65,7 +65,13 @@ for (const entry of ['popup', 'manager', 'approve']) {
   const js = await read('apps/signer/dist/' + entry + '.js');
   assert(!js.includes('synthetic-no-key') && !js.includes('previewCase'), entry + ' must not ship visual fixtures');
 }
-assert(!(await read('apps/portal/dist/app.js')).includes('PBKDF2-SHA256-600000'), 'Portal must not bundle backup decryption');
+const localPortal = await read('apps/portal/dist/app.js');
+assert(!localPortal.includes('PBKDF2-SHA256-600000'), 'Portal must not bundle backup decryption');
+assert(localPortal.includes('http://127.0.0.1:8787'), 'Development portal must use the local signer configuration');
+assert(localPortal.includes(UNPACKED_SIGNER_ID), 'Development portal must target the unpacked signer');
+if (STORE_SIGNER_ID && STORE_SIGNER_ID !== UNPACKED_SIGNER_ID) {
+  assert(!localPortal.includes(STORE_SIGNER_ID), 'Store identity must stay out of the development portal');
+}
 const manifest = JSON.parse(await read('apps/extension/dist/manifest.json'));
 assert.equal(manifest.manifest_version, 3);
 for (const name of ['app.js', manifest.background.service_worker, ...manifest.content_scripts.flatMap(x => x.js)]) {
