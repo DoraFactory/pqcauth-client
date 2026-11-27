@@ -800,7 +800,7 @@ async function initializeNetwork({ background = false } = {}) {
   try {
     const response = await api('/api/config', undefined, undefined, controller.signal);
     if (!response.ok || !response.data.chain_id) throw new Error('Local testnet configuration could not be loaded.');
-    if (!window.isSecureContext || !navigator.locks) throw new Error('Open http://127.0.0.1:8787 in Chrome');
+    if (!window.isSecureContext || !navigator.locks) throw new Error('Open the local playground in a secure Chrome window.');
     config = response.data; configReady = true;
     // Wallet access needs only local chain configuration; node checks are advisory until a transaction.
     render();
