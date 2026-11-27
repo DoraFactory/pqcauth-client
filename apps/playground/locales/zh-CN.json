@@ -1049,5 +1049,6 @@
   "Cancel the transaction review before discarding this replacement.": "请先取消本次交易预览，再放弃候选密钥。",
   "Open the local playground in a secure Chrome window.": "请在 Chrome 的安全上下文中打开本地测试页面。",
   "Protection is changing. Refresh after activation.": "保护状态正在变更，请在生效后刷新。",
-  "Replacement backup verified.": "候选签名密钥备份已通过验证。"
+  "Replacement backup verified.": "候选签名密钥备份已通过验证。",
+  "A verified replacement is waiting. Finish or discard the rotation before exporting the active signing key.": "已有验证过的候选密钥。请先完成或放弃轮换，再导出当前签名密钥。"
 }

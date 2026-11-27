@@ -159,11 +159,6 @@ export class ExplorerCoordinator {
     }
     guard();this.progress('pqc');
     const result=await this.signer.sign(intent);guard();
-    // A verified local replacement may have become active since getAccount.
-    // The approval worker independently reconciles it; also require pinned chain state below.
-    if(account.replacementPublicKey && account.replacementPublicKey===result.plan.signingPublicKey){
-      account={...account,signingPublicKey:account.replacementPublicKey};
-    }
     const built=verifySignerResult(intent,account,result,ml_dsa65),d=result.plan;
     this.progress('verifying');assertPlanState(d,await this.chain.snapshot(intent.owner));guard();
     const expected={bodyBytes:new Uint8Array(built.body),authInfoBytes:new Uint8Array(built.auth),chainId:N.chainId,accountNumber:Long.fromString(d.accountNumber,true)};

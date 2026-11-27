@@ -7,7 +7,11 @@ import {b64} from '@dorafactory/pqcauth-core/bytes';
 import {ml_dsa65} from '@noble/post-quantum/ml-dsa.js';
 import {verifySignerResult} from '@dorafactory/pqcauth-sdk/signer-protocol';
 import {prepare,approve} from '../src/engine.js';
-import {wallet,fakeChain,address,oldPasswordVault} from './fixtures.mjs';
+import { ExplorerCoordinator } from '@dorafactory/pqcauth-sdk/explorer';
+import { secp256k1 } from '@noble/curves/secp256k1.js';
+import { directSignDoc } from '@dorafactory/pqcauth-core/protocol';
+import { sha256 } from '@dorafactory/pqcauth-core/bytes';
+import {wallet,fakeChain,address,oldPasswordVault,classicSeed,pub} from './fixtures.mjs';
 const password='fixture-master-R8mQ2vK9xT4pN7zF6bW3jH5c', nextPassword='fixture-new-master-A7fH3jK9pW2mV8rQ4xZ6nT5b';
 export function memoryStorage(initial={}){const saved=structuredClone(initial);return {saved,async get(k){return structuredClone(k===null?saved:Object.fromEntries((Array.isArray(k)?k:[k]).filter(k=>k in saved).map(k=>[k,saved[k]])));},async set(v){Object.assign(saved,structuredClone(v));},async remove(keys){for(const key of [].concat(keys))delete saved[key];}};}
 async function fixture(){const storage=memoryStorage();let now=100;const keyring=new Keyring(storage,()=>now);await keyring.create(password,password);return {storage,keyring,advance:ms=>now+=ms};}
@@ -254,10 +258,74 @@ test('rotation survives restart and switches only after the active signing and r
   for(const keys of [old,null,{signingPublicKey:candidate,recoveryPublicKey:candidate}]){
     assert.equal((await restarted.activateRotation(owner,keys)).signingPublicKey,old.signingPublicKey);
   }
-  const next=await restarted.activateRotation(owner,{signingPublicKey:candidate,recoveryPublicKey:old.recoveryPublicKey});
-  assert.equal(next.rotation,undefined);
-  assert.equal(next.signingPublicKey,candidate);
-  assert.equal(next.recoveryPublicKey,old.recoveryPublicKey);
+  const active={signingPublicKey:candidate,recoveryPublicKey:old.recoveryPublicKey};
+  const exportOnly=new Keyring(memoryStorage(storage.saved));
+  await exportOnly.unlock(password);
+  await assert.rejects(exportOnly.exportBackup(owner,'signing'),/Check signing key activation/);
+  await assert.rejects(exportOnly.exportBackup(owner,'signing',undefined,async()=>null),/differ from the chain/);
+  await assert.rejects(exportOnly.exportBackup(owner,'signing',undefined,async()=>old),/Finish or discard/);
+  assert.deepEqual(await exportOnly.exportBackup(owner,'signing',undefined,async()=>active),backup);
+  assert.equal((await exportOnly.account(owner)).rotation,undefined);
+
   await restarted.unlock(password);
+  chain.state.height='101';
+  chain.state.info.sequence='1';
+  chain.state.policy.active_signing_key={key_id:'14',public_key:candidate};
+  Object.assign(chain.state.policy.policy,{policy_version:'2',self_enforced:true});
+  chain.state.policy.next_key_id='15';
+  let txhash;
+  const query=chain.query;
+  chain.query=async(path,body)=>{
+    if(path==='/cosmos/tx/v1beta1/txs'){
+      txhash=(await sha256(Buffer.from(body.tx_bytes,'base64'))).toUpperCase();
+      return {tx_response:{code:0,txhash}};
+    }
+    if(path==='/cosmos/tx/v1beta1/txs/'+txhash)return {tx_response:{code:0,height:'102',txhash}};
+    return query(path,body);
+  };
+  const signer={
+    request:async()=>({version:1,actions:['send']}),
+    getAccount:async()=>({...old,replacementPublicKey:candidate}),
+    sign:async intent=>{
+      const current=await restarted.activateRotation(owner,active);
+      const result=await approve(chain,await prepare(chain,intent,current,null,undefined,guard,restarted.keys.bind(restarted)));
+      assert.equal(result.plan.keyId,'14');
+      assert.equal(result.plan.signingPublicKey,candidate);
+      return result;
+    },
+  };
+  const keplr=()=>({
+    getKey:async()=>({bech32Address:owner,algo:'secp256k1',pubKey:pub}),
+    signDirect:async(chainId,_owner,signed)=>({signed,signature:{
+      pub_key:{type:'tendermint/PubKeySecp256k1',value:b64(pub)},
+      signature:b64(secp256k1.sign(directSignDoc(signed.bodyBytes,signed.authInfoBytes,chainId,String(signed.accountNumber)),classicSeed)),
+    }}),
+  });
+  const explorer=new ExplorerCoordinator({chain,signer,keplr,storage:{setItem(){},removeItem(){},getItem(){return null;}}});
+  const receipt=await explorer.hybrid({...wallet,kind:'send',recipient:owner,amount:'1',memo:''},guard);
+  assert.equal(receipt.state,'confirmed');
+  assert.equal(receipt.txhash,txhash);
   assert.deepEqual(await restarted.exportBackup(owner,'signing'),backup);
+});
+
+test('discard only the selected inactive draft after all released signatures expire',async()=>{
+  const {keyring}=await fixture(),owner=wallet.owner,guard=async()=>{};
+  const keys=await keyring.createAccount(owner);
+  const chain=fakeChain(keys,true);
+  const backup=await keyring.rotationBackup(owner,keys,guard);
+  const publicKey=(await keyring.account(owner)).rotation.publicKey;
+  await keyring.verifyRotationBackup(owner,backup,guard);
+  const review={state:chain.state,keys};
+  const discard=()=>keyring.discardRotation(owner,publicKey,review,guard);
+  await keyring.recordRotationAuthorization(owner,{newSigningPublicKey:publicKey,timeoutHeight:'101'},guard);
+  chain.state.height='101';
+  await assert.rejects(discard(),/expires/);
+  chain.state.height='102';
+  chain.state.policy.policy.pending_effective_height='103';
+  await assert.rejects(discard(),/Registered keys changed/);
+  chain.state.policy.policy.pending_effective_height='0';
+  await assert.rejects(keyring.discardRotation(owner,'different',review,guard),/Registered keys changed/);
+  await discard();
+  assert.equal((await keyring.account(owner)).rotation,undefined);
+  assert.equal((await keyring.account(owner)).signingPublicKey,keys.signingPublicKey);
 });

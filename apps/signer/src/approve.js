@@ -21,7 +21,7 @@ function status(message,error=false){
   uiText('feedback-title',error?'Unable to continue':busy?'Working on your request':'Next step');uiText('status',message);
   $('feedback').hidden=!message;$('status-spinner').hidden=!message||!busy||finished;
 }
-let rotationDownloaded=false;
+
 let observedEpoch;
 const gate=mountKeyring($('keyring-host'),s=>{const changedEpoch=observedEpoch!==undefined&&observedEpoch!==s.epoch;observedEpoch=s.epoch;discard();if(changedEpoch||finished)stagedBackup=null;if(!s.unlocked&&vault)vault.recoveryAvailable=false;if((!s.unlocked||changedEpoch)&&restoreVerified){restoreVerified=false;stagedBackup=null;gate.setAccountState(vault?'saved':onChain?'registered':'new');status('Signer locked. Verify the backup again to continue.');}render();},{accountState:'loading',requestId:id,hasTemporaryData:()=>!!restoreVerified||!!vault?.recoveryAvailable});
 setupSignerLanguage(document,localStorage,navigator.language,()=>{clearInputs();gate.languageChanged?.();gate.render();render();});
@@ -71,10 +71,11 @@ function render(){
   const registration=!connecting&&ctx.request.args.kind==='register';
   const rotating=!connecting&&ctx.request.args.kind==='rotate';
   const needsRotationFile=rotating&&!vault?.rotation?.verified;
-  $('rotation-backup').hidden=!needsRotationFile||!unlocked||!accountChecked||finished||convert;
-  $('rotation-download').hidden=rotationDownloaded;
-  $('rotation-redownload').hidden=$('rotation-select').hidden=!rotationDownloaded;
-  $('rotation-redownload').disabled=busy;
+  $('rotation-backup').hidden=!rotating||!unlocked||!accountChecked||finished||convert||!!prepared;
+  uiText('rotation-help',vault?.rotation?.verified?'Replacement backup verified.':'Save the new signing file, then select it here to verify it. Anyone with this file can use the key.');
+  $('rotation-select').hidden=!vault?.rotation || vault.rotation.verified;
+  $('rotation-discard').hidden=!vault?.rotation;
+  $('rotation-discard').disabled=busy;
   $('rotation-download').disabled=$('rotation-select').disabled=busy;
   if(rotating&&unlocked&&accountChecked&&!prepared){
     uiText('title','Rotate signing key');
@@ -256,9 +257,15 @@ $('rotation-download').onclick=()=>run(async()=>{
   const link=document.createElement('a');
   link.href=url;link.download=`pqcauth-signing-${record.owner}-${record.public_key_sha256.slice(0,12)}.json`;
   link.click();setTimeout(()=>URL.revokeObjectURL(url),5000);
-  rotationDownloaded=true;status('Download requested. After saving the file, select it here to verify your backup.');
+  vault=await call('accountView');
+  status(vault.rotation?.verified?'Backup verified.':'Download requested. After saving the file, select it here to verify your backup.');
 });
-$('rotation-redownload').onclick=()=>{rotationDownloaded=false;status('');render();};
+$('rotation-discard').onclick=()=>run(async()=>{
+  if(!window.confirm(tr('Discard this replacement key and start again? Your active signing key will stay on this device.')))return;
+  await call('discardRotation',{confirm:true,publicKey:vault.rotation.publicKey});
+  vault=await call('accountView');
+  status('');
+});
 $('rotation-select').onclick=()=>{$('rotation-file').value='';$('rotation-file').click();};
 $('rotation-file').onchange=()=>run(async()=>{
   const file=$('rotation-file').files[0];if(!file)return;

@@ -129,7 +129,7 @@ async function handleKeyring(message,sender){
   const sessionGuard=keyring.capture();
   const guard=async()=>{sessionGuard();if(p){await approvalContext(message,sender);sessionGuard();}};
   await guard();
-  if(action==='rotationBackup'||action==='verifyRotationBackup'){
+  if(['rotationBackup','verifyRotationBackup','discardRotation'].includes(action)){
     if(p?.request.method!=='sign'||p.request.args.kind!=='rotate')throw Error('Signing key rotation request required.');
     if(action==='verifyRotationBackup'){
       await keyring.verifyRotationBackup(owner,args.record,guard);
@@ -137,6 +137,12 @@ async function handleKeyring(message,sender){
     }
     const {state,keys}=await readReviewAccount(chain,owner,guard);
     if(!keys || BigInt(state.policy.policy.pending_effective_height??0)!==0n)throw Error('A registered account with no pending change is required.');
+    if(action==='discardRotation'){
+      if(args.confirm!==true || prepared || preparing.has(p.id) || activeSigning)throw Error('Cancel the transaction review before discarding this replacement.');
+      await keyring.discardRotation(owner,args.publicKey,{state,keys},guard);
+      delete p.preview;
+      return true;
+    }
     return keyring.rotationBackup(owner,keys,guard);
   }
   if(!p && action==='syncRotation'){
@@ -148,7 +154,16 @@ async function handleKeyring(message,sender){
     return !current.rotation;
   }
   if(action==='migrate')return keyring.migrate(owner,args.password,args.recoveryPassword||args.password,guard);
-  if(action==='export'){const record=await keyring.exportBackup(owner,args.role,args.password);await guard();return record;}
+  if(action==='export'){
+    const record=await keyring.exportBackup(owner,args.role,args.password,async()=>{
+      const {keys,state}=await readReviewAccount(chain,owner,guard);
+      if(BigInt(state.policy?.policy.pending_effective_height??0)!==0n)
+        throw Error('Protection is changing. Refresh after activation.');
+      return keys;
+    });
+    await guard();
+    return record;
+  }
   if(action==='verifyExport'){const result=await keyring.verifyExport(owner,args.record,args.password);await guard();return result;}
   if(!p)throw Error('Start this operation from Explorer.');
   if(action==='create'){
@@ -216,7 +231,13 @@ async function handleKeyring(message,sender){
     if(p.request.method!=='sign'||prepared?.requestId!==p.id)throw Error('Prepare and review the operation first');
     const current=prepared;prepared=null;activeSigning=current;
     const reviewGuard=async()=>{await signingGuard();current.sessionGuard();};
-    try{const result=await approve(chain,current,reviewGuard);await reviewGuard();keyring.touch();approvals.finish(p.id,result);clearTimeout(timer);return true;}finally{erase(current.signing);if(activeSigning===current)activeSigning=null;}
+    try{
+      const result=await approve(chain,current,reviewGuard);
+      await reviewGuard();
+      if(current.plan.kind==='rotate')await keyring.recordRotationAuthorization(owner,current.plan,reviewGuard);
+      await reviewGuard();
+      keyring.touch();approvals.finish(p.id,result);clearTimeout(timer);return true;
+    }finally{erase(current.signing);if(activeSigning===current)activeSigning=null;}
   }
   throw Error('Unknown keyring operation');
 }

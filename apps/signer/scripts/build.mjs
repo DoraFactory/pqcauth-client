@@ -1,13 +1,15 @@
 import { build } from 'esbuild';
 import { copyFile, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { SIGNER_EXPLORER_URL, SIGNER_ORIGINS } from '#signer-sites';
+import { SIGNER_EXPLORER_URL, SIGNER_ORIGINS } from '@dorafactory/pqcauth-sdk/signer-config';
 import { SIGNER_NETWORK } from '@dorafactory/pqcauth-sdk/signer-config';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 process.chdir(root);
 const publicTestnet = new URL(SIGNER_EXPLORER_URL).protocol === 'https:';
-const outdir = publicTestnet ? 'dist' : 'dist-local';
+const store = process.argv.includes('--store');
+if (store && !publicTestnet) throw Error('The store package requires the public testnet configuration.');
+const outdir = store ? 'dist-store' : publicTestnet ? 'dist' : 'dist-local';
 const conditions = publicTestnet ? [] : ['local-development'];
 await rm(outdir, { recursive: true, force: true });
 await mkdir(outdir, { recursive: true });
@@ -18,6 +20,7 @@ const matches = [...new Set(SIGNER_ORIGINS.map(origin => {
   const { protocol, hostname } = new URL(origin);
   return protocol + '//' + hostname + '/*';
 }))];
+if (store) delete manifest.key;
 manifest.externally_connectable.matches = matches;
 manifest.host_permissions = [SIGNER_NETWORK.rest + '/*', ...matches, SIGNER_NETWORK.rpc + '/*'];
 await writeFile(outdir + '/manifest.json', JSON.stringify(manifest, null, 2) + '\n');
@@ -36,7 +39,7 @@ await build({
   outdir, conditions, bundle: true, format: 'esm', target: 'chrome120', legalComments: 'eof',
 });
 // Keep installations loaded from the original public build directory up to date.
-if (publicTestnet) {
+if (publicTestnet && !store) {
   await rm('dist-testnet', { recursive: true, force: true });
   await cp(outdir, 'dist-testnet', { recursive: true });
 }

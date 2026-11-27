@@ -80,6 +80,11 @@ export function transactionDocument(d,proofs={}) {
 export function verifySignerResult(request, account, result, algorithm) {
   intentRequest(request);if(account.owner!==request.owner)throw Error('Signer account mismatch');
   exact(result,['plan','proofs','bodyBytes','authInfoBytes']); const d=validatePlan(result.plan);
+    // A verified local replacement may have become active since getAccount.
+    // The approval worker independently reconciles it; also require pinned chain state below.
+    if(account.replacementPublicKey && account.replacementPublicKey===d.signingPublicKey){
+      account={...account,signingPublicKey:account.replacementPublicKey};
+    }
   if(['owner','walletPublicKey','kind',...movementFields(request.kind)].some(k=>k==='messages'?canonical(request[k])!==canonical(d[k]):request[k]!==d[k]) || account.signingPublicKey!==d.signingPublicKey || account.recoveryPublicKey!==d.recoveryPublicKey) throw Error('Signer result differs from approved account or intent');
   exact(result.proofs,d.kind==='register'?['signing','recovery']:d.kind==='rotate'?['replacement','transaction']:['transaction']);
   if(d.kind==='rotate'&&!algorithm.verify(publicBytes(result.proofs.replacement,3309),rotationProofDocument(d),publicBytes(d.newSigningPublicKey,1952)))throw Error('Invalid replacement key proof');

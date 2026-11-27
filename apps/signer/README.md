@@ -6,6 +6,10 @@ Experimental Chrome MV3 second-factor signer for the pinned Dora Vota long-term 
 
 From the repository root run `npm run build:testnet -w @dorafactory/pqcauth-signer`. In Chrome, load `apps/signer/dist` (also built at `apps/signer/dist-testnet` for existing installations) as an unpacked extension. Open <https://vota-testnet-explorer.dorafactory.org/doravotatestnet/pqcauth>. The public build accepts requests only from this HTTPS origin. Explorer must serve its PQCAuth integration with the matching signer ID. Both unpacked builds use the same ID; use separate Chrome profiles when comparing them.
 
+## Chrome Web Store draft package
+
+Run `npm run build:store -w @dorafactory/pqcauth-signer` and zip the contents of `apps/signer/dist-store` with manifest.json at the archive root. This build uses the public testnet origin and omits the unpacked identity key. Before distributing a store install, set the SDK signer ID to the actual store item ID, update the Explorer bundle, and verify connection using the store installation.
+
 ## Local development
 
 From the repository root:

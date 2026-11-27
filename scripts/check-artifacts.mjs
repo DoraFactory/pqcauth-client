@@ -40,6 +40,14 @@ for (const entry of ['popup', 'manager', 'worker']) {
     assert(local.includes('http://127.0.0.1:5173' + route), entry + ' missing local navigation in development build');
   }
 }
+const {key:unpackedKey,...expectedStoreManifest}=signerManifest;
+assert(unpackedKey);
+assert.deepEqual(JSON.parse(await read('apps/signer/dist-store/manifest.json')),expectedStoreManifest);
+for(const entry of ['worker','approve','manager','popup']){
+  const storeBundle=await read('apps/signer/dist-store/'+entry+'.js');
+  assert.equal(storeBundle,await read('apps/signer/dist/'+entry+'.js'));
+  assert(!storeBundle.includes('127.0.0.1'),entry+' contains a loopback address in the public release');
+}
 // Every signer surface must ship the shared design and offline font assets.
 for (const entry of ['popup', 'manager', 'approve']) {
   const html = await read('apps/signer/dist/' + entry + '.html');

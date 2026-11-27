@@ -30,8 +30,8 @@ function render(){
   $('operations').hidden=!wallet||!account||!snapshot||!!pending();
   const globallyRequired=['ENFORCEMENT_MODE_REQUIRED','ENFORCEMENT_MODE_REQUIRED_FOR_REGISTERED'].includes(snapshot?.params.effective_enforcement_mode);
   const policy=snapshot?.policy?.policy,changing=policy&&BigInt(policy.pending_effective_height||0)>0n;
-  for(const kind of ['register','transfer','disable','enable']){
-    const available=kind==='register'?!policy:kind==='enable'?policy?.self_enforced===false:policy?.self_enforced===true;
+  for(const kind of ['register','transfer','disable','enable','rotate']){
+    const available=kind==='rotate'?!!policy:kind==='register'?!policy:kind==='enable'?policy?.self_enforced===false:policy?.self_enforced===true;
     $(kind).hidden=!available||(kind==='disable'&&snapshot?.params.effective_enforcement_mode!=='ENFORCEMENT_MODE_OPTIONAL');$(kind).disabled=busy||!!changing;
   }
   for(const id of ['wallet','connect-signer','refresh'])$(id).disabled=busy;
@@ -70,7 +70,7 @@ $('connect-signer').onclick=()=>run(async()=>{
   try{await signer.request('ping');}catch(e){$('install').hidden=false;throw e;}
   $('install').hidden=true;const a=await signer.connect(walletArgs());s.assert();account=a;await refresh();$('progress').close();
 });
-for(const kind of ['register','transfer','disable','enable'])$(kind).onclick=()=>run(()=>navigator.locks.request('pqcauth:'+N.chainId+':'+session.owner,{ifAvailable:true},async lock=>{
+for(const kind of ['register','transfer','disable','enable','rotate'])$(kind).onclick=()=>run(()=>navigator.locks.request('pqcauth:'+N.chainId+':'+session.owner,{ifAvailable:true},async lock=>{
   if(!lock)throw Error('Another tab is preparing a transaction for this account.');
   const s=session.capture(),w={...wallet,pubKey:new Uint8Array(wallet.pubKey)};
   if(pending())throw Error('A transaction is pending. Refresh its result first.');

@@ -352,7 +352,10 @@ test('rotation approval requires a verified replacement backup before fee simula
   await f.node('rotation-download').onclick();
   assert.equal(f.node('rotation-select').hidden,false);
   await f.chooseDownload('rotation-file');
-  assert.equal(f.node('rotation-backup').hidden,true);
+  assert.equal(f.node('rotation-backup').hidden,false);
+  assert.equal(f.node('rotation-select').hidden,true);
+  assert.equal(f.node('rotation-download').hidden,false);
+  assert.equal(f.node('rotation-discard').hidden,false);
   assert.equal(f.node('prepare').hidden,false);
   await f.node('prepare').onclick();
   assert.equal(f.node('review-card').hidden,false);

@@ -25,10 +25,10 @@
 <section id="connection-review" hidden><h2 data-i18n>Connection permissions</h2><ul><li data-i18n>View this account address and public PQC keys.</li><li data-i18n>Request signatures that you review and approve.</li></ul><p data-i18n>The website receives no private keys or passwords. Your recovery backup stays with you.</p></section>
 <section id="rotation-backup" class="account-backup wallet-panel" hidden>
   <h2 data-i18n>Back up your replacement signing key</h2>
-  <p data-i18n>Save the new signing file, then select it here to verify it. Anyone with this file can use the key.</p>
+  <p id="rotation-help" data-i18n>Save the new signing file, then select it here to verify it. Anyone with this file can use the key.</p>
   <button id="rotation-download" type="button" class="primary" data-i18n>Download replacement signing backup</button>
   <button id="rotation-select" type="button" class="primary" hidden data-i18n>Choose replacement backup to verify</button>
-  <button id="rotation-redownload" type="button" hidden data-i18n>Back to download</button>
+  <button id="rotation-discard" type="button" hidden data-i18n>Discard replacement key</button>
   <input id="rotation-file" type="file" accept=".json,application/json" hidden>
 </section>
 <section id="review-card" tabindex="-1" hidden><h2 data-i18n>Review your operation</h2><div id="explorer-review"></div><details><summary data-i18n>Public key fingerprints</summary><code id="fingerprints"></code></details></section>

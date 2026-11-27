@@ -200,7 +200,7 @@ export class Keyring {
           seed=random(32);
           const pair=ml_dsa65.keygen(seed);
           try {
-            draft={publicKey:b64(pair.publicKey),record:await this.seal(seed,owner,'signing',pair.publicKey),verified:false};
+            draft={authorizedThrough:'0',publicKey:b64(pair.publicKey),record:await this.seal(seed,owner,'signing',pair.publicKey),verified:false};
           } finally { erase(pair); }
           await this.save(owner,{...vault,rotation:draft},guard,beforeSave);
         }
@@ -226,20 +226,62 @@ export class Keyring {
       } finally { seed.fill(0); }
     });
   }
-  activateRotation(owner, keys) {
+  recordRotationAuthorization(owner,plan,beforeSave){
     return this.serial(async()=>{
-      const vault=await this.account(owner), draft=vault?.rotation;
-      if(!draft?.verified || draft.publicKey!==keys?.signingPublicKey || keys.recoveryPublicKey!==vault.recoveryPublicKey)return vault;
-      const next={...vault,signingPublicKey:draft.publicKey,records:{signing:draft.record},verified:{...vault.verified,signing:true}};
-      delete next.rotation;
-      delete next.recoveryProof;
-      delete next.expectedRecoveryHash;
-      await this.storage.set({[vaultKey(owner)]:next});
-      return next;
+      const guard=this.capture(),vault=await this.account(owner),draft=vault?.rotation;
+      if(!draft?.verified || draft.publicKey!==plan.newSigningPublicKey)throw Error('Choose the backup for the replacement signing key.');
+      const until=BigInt(plan.timeoutHeight);
+      // Legacy drafts may have an outstanding authorization, but every such signature
+      // expires within 120 blocks of its preparation, as does this new plan.
+      const previous=BigInt(draft.authorizedThrough??0);
+      await this.save(owner,{...vault,rotation:{...draft,authorizedThrough:String(previous>until?previous:until)}},guard,beforeSave);
     });
   }
-  exportBackup(owner,role,password){return this.serial(async()=>{
-    const guard=this.capture(),v=await this.account(owner);
+  discardRotation(owner,publicKey,review,beforeSave){
+    return this.serial(async()=>{
+      const guard=this.capture(),vault=await this.account(owner),draft=vault?.rotation;
+      const {state,keys}=review;
+      if(!draft || draft.publicKey!==publicKey || !keys || keys.signingPublicKey!==vault.signingPublicKey ||
+         keys.recoveryPublicKey!==vault.recoveryPublicKey || BigInt(state.policy.policy.pending_effective_height??0)!==0n)
+        throw Error('Registered keys changed. Verify the backup again.');
+      const height=BigInt(state.height);
+      if(draft.verified && draft.authorizedThrough===undefined){
+        await this.save(owner,{...vault,rotation:{...draft,authorizedThrough:String(height+120n)}},guard,beforeSave);
+        throw Error('A previous rotation may still be submitted. Retry after its transaction expires.');
+      }
+      if(height<=BigInt(draft.authorizedThrough??0))throw Error('A previous rotation may still be submitted. Retry after its transaction expires.');
+      const next={...vault};
+      delete next.rotation;
+      await this.save(owner,next,guard,beforeSave);
+    });
+  }
+  activateRotation(owner, keys) {
+    return this.serial(async()=>this.applyActiveRotation(owner,await this.account(owner),keys));
+  }
+  // Caller holds the keyring serialization lock.
+  async applyActiveRotation(owner,vault,keys){
+    const draft=vault?.rotation;
+    if(!draft?.verified || draft.publicKey!==keys?.signingPublicKey || keys.recoveryPublicKey!==vault.recoveryPublicKey)return vault;
+    const next={...vault,signingPublicKey:draft.publicKey,records:{signing:draft.record},verified:{...vault.verified,signing:true}};
+    delete next.rotation;
+    delete next.recoveryProof;
+    delete next.expectedRecoveryHash;
+    await this.storage.set({[vaultKey(owner)]:next});
+    return next;
+  }
+  exportBackup(owner,role,password,readActiveKeys){return this.serial(async()=>{
+    const guard=this.capture();
+    let v=await this.account(owner);
+    if(role==='signing' && v?.rotation){
+      if(!readActiveKeys)throw Error('Check signing key activation before exporting.');
+      const keys=await readActiveKeys();
+      guard();
+      v=await this.applyActiveRotation(owner,v,keys);
+      if(v.rotation?.verified && keys?.signingPublicKey===v.signingPublicKey)
+        throw Error('A verified replacement is waiting. Finish or discard the rotation before exporting the active signing key.');
+      if(!keys || v.signingPublicKey!==keys.signingPublicKey || v.recoveryPublicKey!==keys.recoveryPublicKey)
+        throw Error('Saved keys differ from the chain. Reconnect this account and restore its registered signing backup.');
+    }
     if(!['signing','recovery'].includes(role))throw Error('Invalid backup role');
     const record=v?.records[role]||(role==='recovery'?this.recoveryDrafts.get(owner):null);
     if(!record)throw Error('Recovery key is not stored here. Select your saved recovery backup.');

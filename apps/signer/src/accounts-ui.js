@@ -26,7 +26,10 @@ export function startAccounts(manager = false) {
   const label = a => a.name || tr('Account') + ' ' + (accounts.findIndex(item => item.key === a.key) + 1);
   const message = text => { statusSource = text; $('status').textContent = tr(text); };
   const clearPassword = () => { for (const id of ['old-account-password','old-recovery-password','old-signer-password','new-signer-password','confirm-signer-password','legacy-export-password']) { const input=$(id); if(input){input.value='';input.type='password';} } passwordAttempted=false; };
-  function invalidate() {
+  let rotationCheck, exportRevision=0;
+  function invalidate(rotationActivated=false) {
+    if(!rotationActivated)exportRevision++;
+    rotationCheck = null;
     removeTarget = null;
     if ($('remove-dialog').open) $('remove-dialog').close();
     revision++; editingName=false; clearPassword(); backupCheck=null;$('export-check').hidden=true;message(''); }
@@ -120,6 +123,7 @@ export function startAccounts(manager = false) {
     for (const grant of grants) {
       const card = el('section', undefined, 'connection-card'), origin = el('code', grant.origin), button = el('button', tr('Disconnect'));
       button.onclick = async () => {
+        const exportToken=exportRevision;
         button.disabled = true;
         try {
           await chrome.storage.local.remove(grant.key);
@@ -136,9 +140,10 @@ export function startAccounts(manager = false) {
     for (const role of ['signing', 'recovery']) if (current.vault.records[role]) {
       const button = el('button', tr(role === 'signing' ? 'Download signing backup' : 'Download recovery backup'), role === 'signing' ? 'primary' : '');
       button.onclick = async () => {
+        const exportToken=exportRevision;
         button.disabled = true;
         try {
-          const guard = () => { if (closed || token !== revision || selected?.key !== current.key) throw Error('Account changed. Start again.'); };
+          const guard = () => { if (closed || exportToken !== exportRevision || selected?.key !== current.key) throw Error('Account changed. Start again.'); };
           const record = await keyringCall('export',{owner:current.owner,role,password:role==='recovery'?$('legacy-export-password').value:undefined}); guard();
           const file=new Blob([JSON.stringify(record)],{type:'application/json'});
           const digest=await sha256(await file.arrayBuffer());guard();
@@ -153,18 +158,28 @@ export function startAccounts(manager = false) {
       $('backup-actions').append(button);
     }
     if (screen === 'details') renderFingerprints(current, token);
+    if (['details','backup'].includes(screen) && current.vault.rotation?.verified && rotationCheck!==current.vault.rotation.publicKey){
+      rotationCheck=current.vault.rotation.publicKey;
+      keyringCall('syncRotation',{owner:current.owner}).catch(error=>{
+        if(!closed && revision===token)message(error.message);
+      });
+    }
   }
   function renderFingerprints(current, token) {
     $('fingerprints').replaceChildren();
-    for (const role of ['signing', 'recovery']) {
-      const pub = current.vault[role + 'PublicKey'];
+    const entries=[
+      ['Signing key fingerprint',current.vault.signingPublicKey],
+      ['Recovery key fingerprint',current.vault.recoveryPublicKey],
+    ];
+    if(current.vault.rotation)entries.push(['Replacement signing key fingerprint',current.vault.rotation.publicKey]);
+    for (const [label,pub] of entries) {
       const row = el('div', undefined, 'fingerprint-row');
       const header = el('div', undefined, 'profile-line');
       const value = el('code', pub ? '…' : tr('Fingerprint unavailable'));
       const copy = el('button', tr('Copy'));
       copy.type = 'button';
       copy.hidden = true;
-      const title = tr(role === 'signing' ? 'Signing key fingerprint' : 'Recovery key fingerprint');
+      const title = tr(label);
       copy.setAttribute('aria-label', tr('Copy') + ' · ' + title);
       header.append(el('strong', title), copy);
       row.append(header, value);
@@ -192,7 +207,12 @@ export function startAccounts(manager = false) {
       const saved = await chrome.storage.local.get(null);
       if (closed || token !== loadRevision) return;
       const nextAccounts=savedAccounts(saved),next=selectedAccount(nextAccounts,selected?.key||saved[selectionKey]);
-      if(selected?.key!==next?.key||JSON.stringify(selected?.vault)!==JSON.stringify(next?.vault))invalidate();
+      if(selected?.key!==next?.key||JSON.stringify(selected?.vault)!==JSON.stringify(next?.vault)){
+        const activated=selected?.key===next?.key && selected?.vault.rotation?.verified &&
+          !next?.vault.rotation && next?.vault.signingPublicKey===selected.vault.rotation.publicKey &&
+          next.vault.recoveryPublicKey===selected.vault.recoveryPublicKey;
+        invalidate(activated);
+      }
       entries=saved;accounts=nextAccounts;selected=next;accountsLoading=false;accountsError=false;render();
     } catch { if (!closed && token === loadRevision) { accountsLoading=false;accountsError=true;render(); } }
   }

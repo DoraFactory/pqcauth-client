@@ -1,5 +1,5 @@
 import { SIGNER_CHANNEL, SIGNER_IDLE_MS, SIGNER_SETUP_MAX_MS } from '@dorafactory/pqcauth-sdk/signer-config';
-import { SIGNER_ORIGINS } from '#signer-sites';
+import { SIGNER_ORIGINS } from '@dorafactory/pqcauth-sdk/signer-config';
 import { exact, walletRequest, intentRequest } from '@dorafactory/pqcauth-sdk/signer-protocol';
 export function validateExternal(message,sender){
   if(sender.id||!SIGNER_ORIGINS.includes(sender.origin)||!Number.isInteger(sender.tab?.id)||sender.frameId!==0||typeof sender.documentId!=='string'||!sender.documentId)throw Error('Only the approved top-level test page can connect');
