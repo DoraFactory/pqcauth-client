@@ -6,7 +6,7 @@ export const SIGNER_EXPLORER_URL = 'http://127.0.0.1:5173/doravotatestnet/pqcaut
 export const SIGNER_NETWORK = Object.freeze({
   chainId: 'vota-testnet', networkId: '0XSwgkx4YtjVQ27PGAvvRNVehBUCpPYruAazPamiX0M=',
   rest: 'https://vota-testnet-rest.dorafactory.org', rpc: 'https://vota-testnet-rpc.dorafactory.org',
-  commit: '7cd976b85de27f43fc06cc434299567f30ef23ca', gasPrice: '10000000000',
+  gasPrice: '10000000000',
   origin: 'http://127.0.0.1:8787',
 });
 export const ACTIONS = ['register', 'rotate', 'transfer', 'send', 'delegate', 'explorer', 'disable', 'enable'];

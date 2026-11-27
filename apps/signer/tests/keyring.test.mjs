@@ -237,8 +237,12 @@ test('rotation survives restart and switches only after the active signing and r
   assert.deepEqual(await keyring.rotationBackup(owner,old,guard),backup);
   await keyring.verifyRotationBackup(owner,backup,guard);
   chain.state.policy.key_histories=[{last_compacted_key_id:'9'}];
+  chain.state.policy.next_key_id='13';
+  const outdated=await build();
+  chain.state.policy.next_key_id='14';
+  await assert.rejects(approve(chain,outdated),/Replacement key ID changed/);
   const result=await approve(chain,await build());
-  assert.equal(result.plan.newKeyId,'10');
+  assert.equal(result.plan.newKeyId,'14');
   assert.equal(result.plan.newSigningPublicKey,candidate);
   verifySignerResult(intent,old,result,ml_dsa65);
   for(const field of ['transaction','replacement']){

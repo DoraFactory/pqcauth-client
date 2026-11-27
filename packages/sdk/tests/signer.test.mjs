@@ -23,7 +23,7 @@ test('snapshot pins account and policy to the observed block; mismatched height 
   const requests=[];
   const factory=wrong=>new SignerChain(async(url,options)=>{
     requests.push(options.headers||{});
-    let d={};if(url.endsWith('node_info'))d={default_node_info:{network:N.chainId},application_version:{git_commit:N.commit}};
+    let d={};if(url.endsWith('node_info'))d={default_node_info:{network:N.chainId},application_version:{app_name:'dorad',version:'v1.1.1',git_commit:'compatible-maintenance-build'}};
     else if(url.endsWith('/status'))d={result:{node_info:{network:N.chainId},sync_info:{latest_block_height:'100',latest_block_time:new Date().toISOString(),catching_up:false}}};
     else if(url.endsWith('params'))d={params:{network_id:N.networkId},effective_emergency_mode:'EMERGENCY_MODE_NORMAL',effective_enforcement_mode:'ENFORCEMENT_MODE_OPTIONAL'};
     else if(url.endsWith('/keys?pagination.limit=1'))d={keys:[],pagination:{next_key:null}};

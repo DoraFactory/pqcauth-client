@@ -30,13 +30,8 @@ export async function prepare(chain,intent,vault,password,progress=()=>{},guard=
     const d={v:1,...structuredClone(intent),chainId:N.chainId,networkId:N.networkId,accountNumber:p.uint64(state.info.account_number).toString(),sequence:p.uint64(state.info.sequence??'0').toString(),keyId:state.policy?p.uint64(state.policy.active_signing_key.key_id).toString():'1',policyVersion:state.policy?p.uint64(state.policy.policy.policy_version).toString():'0',timeoutHeight:(BigInt(state.height)+120n).toString(),gasLimit:'2000000',feeAmount:(2000000n*BigInt(N.gasPrice)).toString(),memo:['send','delegate','explorer'].includes(intent.kind)?intent.memo:MEMOS[intent.kind],signingPublicKey:vault.signingPublicKey,recoveryPublicKey:vault.recoveryPublicKey};
     if(intent.kind==='rotate'){
       if(!keys||!vault.rotation?.verified)throw Error('Verify the replacement signing backup before rotation.');
-      const latest=await chain.query(`/doravota/pqcauth/v1/accounts/${intent.owner}/keys?pagination.reverse=true&pagination.limit=1`,undefined,false,state.height);
-      await guard();
-      if(latest.keys?.length!==1||latest.keys[0].owner!==intent.owner)throw Error('Unable to determine the next key ID.');
-      const ids=[latest.keys[0].key_id,state.policy.policy.recovery_key_id,d.keyId,
-        ...(state.policy.key_histories??[]).map(h=>h.last_compacted_key_id??'0')];
-      const highest=ids.map(id=>p.uint64(id)).reduce((a,b)=>a>b?a:b);
-      d.newKeyId=p.uint64(highest+1n).toString();
+      // The keeper can reserve IDs even for cancelled recoveries.
+      d.newKeyId=p.uint64(state.policy.next_key_id,'next_key_id').toString();
       d.newSigningPublicKey=vault.rotation.publicKey;
     }
     assertPlanState(d,state);

@@ -32,7 +32,7 @@ export class SignerChain {
   }
   async snapshot(owner){
     const nodeIdentity=this.query('/cosmos/base/tendermint/v1beta1/node_info').then(node=>{
-      if(node.default_node_info?.network!==N.chainId||node.application_version?.git_commit!==N.commit)
+      if(node.default_node_info?.network!==N.chainId||node.application_version?.app_name!=='dorad')
         throw Error('Testnet identity, version or freshness mismatch');
     });
     const pinnedState=this.status().then(async h=>{
@@ -63,7 +63,12 @@ export function assertPlanState(d,s){
   if(d.kind==='register'){if(s.policy)throw Error('Account is already registered');return;}
   const p=s.policy;
   if(!p?.active_signing_key||p.active_signing_key.public_key!==d.signingPublicKey||uint64(p.active_signing_key.key_id).toString()!==d.keyId||uint64(p.policy.policy_version).toString()!==d.policyVersion||uint64(p.policy.pending_effective_height??'0')!==0n)throw Error('PQC policy or signing key changed');
-  if(d.kind==='rotate')return; // Lifecycle authorization uses the current signing key even with self-protection off.
+  if(d.kind==='rotate'){
+    const next=uint64(p.next_key_id,'next_key_id');
+    if(next<=uint64(p.active_signing_key.key_id)||next<=uint64(p.policy.recovery_key_id)||next.toString()!==d.newKeyId)
+      throw Error('Replacement key ID changed. Prepare the rotation again.');
+    return;
+  }
   if(['send','delegate','explorer'].includes(d.kind)? !requiresPqc(s) : d.kind==='enable'?p.policy.self_enforced!==false:p.policy.self_enforced!==true)throw Error('Protection state does not permit this operation');
   if(d.kind==='disable'&&s.params.effective_enforcement_mode!=='ENFORCEMENT_MODE_OPTIONAL')throw Error('Network does not allow disabling protection');
 }
