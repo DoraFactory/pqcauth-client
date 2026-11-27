@@ -593,3 +593,12 @@ body:is(.signer-wallet,.signer-approval){
 #pending-approval {margin:4px 0 12px}
 #show-approval {width:100%}
 #show-approval-error:empty {display:none}
+
+#backup-rotation, #rotation-backup, #discard-confirmation {
+  display: grid;
+  gap: 12px;
+}
+#backup-rotation[hidden], #rotation-backup[hidden], #discard-confirmation[hidden] { display: none; }
+#backup-rotation p, #rotation-backup p { margin: 0; }
+#discard-confirmation { padding: 14px; border: 1px solid #f5c093; border-radius: 14px; background: #fff4e6; }
+#confirm-discard { color: #8c2a0f; border-color: #e3a38d; font-weight: 700; }

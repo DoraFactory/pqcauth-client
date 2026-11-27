@@ -20,7 +20,10 @@ function request(method='connect'){let response;const done=new Promise(resolve=>
 function ui(win){return {id:'extension',documentId:'approval-doc-'+win.id,url:win.url,frameId:0,tab:{id:win.id+100,windowId:win.id}};}
 const internal=(op,win,extra={})=>new Promise(resolve=>listeners.internal({op,id:win.url.split('#')[1],...extra},ui(win),resolve));
 test('actual worker grants only after popup completion; getAccount returns public metadata only',async()=>{
-  const q=request();await flush();const win=windows.at(-1);const c=await internal('context',win);assert.equal(c.result.origin,N.origin);
+  const ticket=await request('startConnect').done;
+  const poll=()=>new Promise(resolve=>listeners.external({channel:SIGNER_CHANNEL,method:'connectionStatus',args:{requestId:ticket.result.requestId}},from,resolve));
+  assert.deepEqual((await poll()).result,{pending:true});
+  await flush();const win=windows.at(-1);const c=await internal('context',win);assert.equal(c.result.origin,N.origin);
   assert.equal(saved[grantKey(N.origin,wallet.owner)],undefined);
   const invoke=(action,args={})=>internal('keyring',win,{action,args});
   const password='synthetic-master-R8mQ2vK9xT4pN7zF6bW3jH5c';
@@ -31,7 +34,18 @@ test('actual worker grants only after popup completion; getAccount returns publi
   assert.equal(saved[nameKey(wallet.owner)],'Daily');
   for(const role of ['signing','recovery']){const record=(await invoke('export',{role})).result;assert.equal((await invoke('import',{record})).ok,true);}
   assert.equal((await internal('finish',win)).ok,false,'old bypass completion is disabled');
-  assert.equal((await invoke('connect')).ok,true);assert.equal((await q.done).ok,true);
+  const now=Date.now;
+  try {
+    const start=now();
+    Date.now=()=>start+240000;
+    assert.equal((await invoke('activity')).ok,true);
+    Date.now=()=>start+310000;
+    assert.deepEqual((await poll()).result,{pending:true});
+    assert.equal((await invoke('connect')).ok,true);
+    const approved=await poll();
+    assert.equal(approved.result.account.owner,wallet.owner);
+    assert.equal(JSON.stringify(approved).includes('records'),false);
+  } finally { Date.now=now; }
   const r=await request('getAccount').done;assert.equal(JSON.stringify(r).includes('records'),false);assert.equal(saved[grantKey(N.origin,wallet.owner)],wallet.walletPublicKey);
 });
 test('actual worker cancels on requester navigation and rejects old popup response',async()=>{
@@ -290,4 +304,17 @@ test('revoked site access displays a recoverable message and no approval',async(
     assert.equal(reply.ok,false);
     assert.match(reply.error,/Allow PQC Signer to access the Explorer site/);
   } finally {chrome.tabs.get=get;listeners.windowRemoved(win.id);await q.done;}
+});
+test('connection ticket is bound to the requesting document and returns its cancellation',async()=>{
+  const call=(method,args,sender=from)=>new Promise(resolve=>listeners.external({channel:SIGNER_CHANNEL,method,args},sender,resolve));
+  const ticket=await call('startConnect',wallet);
+  assert.equal(ticket.ok,true);
+  const args={requestId:ticket.result.requestId};
+  assert.deepEqual((await call('connectionStatus',args)).result,{pending:true});
+  assert.equal((await call('connectionStatus',args,{...from,documentId:'other'})).ok,false);
+  assert.match((await call('startConnect',wallet)).error,/Another approval/);
+  await flush();
+  listeners.windowRemoved(windows.at(-1).id);
+  assert.match((await call('connectionStatus',args)).error,/closed/);
+  assert.match((await call('connectionStatus',{requestId:crypto.randomUUID()})).error,/Reconnect/);
 });

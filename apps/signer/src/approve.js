@@ -1,3 +1,4 @@
+import { downloadBackup } from './download.js';
 import { acceptsBackup,isPlainBackup } from '@dorafactory/pqcauth-core/backup';
 import { setupSignerLanguage } from './language.js';
 import { accountName, nameKey, requiredAccountName } from './accounts.js';
@@ -208,8 +209,7 @@ $('download').onclick=()=>run(async()=>{
   const file=new Blob([JSON.stringify(record,null,2)],{type:'application/json'});
   const digest=await sha256(await file.arrayBuffer());await guard();
   if(!gate.state().unlocked||gate.state().epoch!==epoch)throw Error('Signer was locked. Start again.');
-  const url=URL.createObjectURL(file);
-  const a=document.createElement('a');a.href=url;a.download=`pqcauth-${role}-${vault.owner}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);
+  downloadBackup(file, `pqcauth-${role}-${vault.owner}.json`);
   downloadDigest=digest;downloadedRole=role;stagedBackup=null;clearInputs();
   status('Download requested. After saving the file, select it here to verify your backup.');
 });
@@ -256,10 +256,7 @@ $('save-restore').onclick=()=>run(async()=>{
 $('continue').onclick=()=>run(async()=>{status('Checking account status…');await call('connect');finished=true;discard();stagedBackup=null;clearInterval(pulse);window.close();});
 $('rotation-download').onclick=()=>run(async()=>{
   const record=await call('rotationBackup');await guard();
-  const url=URL.createObjectURL(new Blob([JSON.stringify(record)],{type:'application/json'}));
-  const link=document.createElement('a');
-  link.href=url;link.download=`pqcauth-signing-${record.owner}-${record.public_key_sha256.slice(0,12)}.json`;
-  link.click();setTimeout(()=>URL.revokeObjectURL(url),5000);
+  downloadBackup(new Blob([JSON.stringify(record)],{type:'application/json'}), `pqcauth-signing-${record.owner}-${record.public_key_sha256.slice(0,12)}.json`);
   vault=await call('accountView');
   status(vault.rotation?.verified?'Backup verified.':'Download requested. After saving the file, select it here to verify your backup.');
 });

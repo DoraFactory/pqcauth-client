@@ -9,9 +9,9 @@ import { SIGNER_NETWORK as N } from '@dorafactory/pqcauth-sdk/signer-config';
 const source=readFileSync(new URL('../src/accounts-ui.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace('export function startAccounts','function startAccounts');
 const a='dora1synthetic-account-a',b='dora1synthetic-account-b';
 const record=owner=>({owner,recoveryPublicKey:'synthetic-recovery',verified:{signing:true,recovery:true},records:{signing:{v:3,ct:'fixture-'+owner}}});
-function fixture(manager=true, supplied={},failRead=false) {
+function fixture(manager=true, supplied={},failRead=false,hash='') {
   const saved={[vaultKey(a)]:record(a),[vaultKey(b)]:record(b),[model.nameKey(a)]:'Personal',[model.nameKey(b)]:'Staking',['grant:http://127.0.0.1:5173:'+a]:'A',['grant:http://127.0.0.1:5173:'+b]:'B',...supplied};
-  const nodes=new Map(),events={},changes=[],downloads=[],writes=[];let languageChange, pendingExport, gateCallback, passwordError; const calls=[]; let gateState={unlocked:true};
+  const opened=[];const nodes=new Map(),events={},changes=[],downloads=[],writes=[];let languageChange, pendingExport, gateCallback, passwordError; const calls=[]; let gateState={unlocked:true};
   function element(tag='div') {return {parentElement:{},tagName:tag,children:[],attributes:{},value:'',textContent:'',hidden:false,disabled:false,open:false,append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;},setAttribute(k,v){this.attributes[k]=v;},focus(){},click(){if(this.tagName==='a')downloads.push(this.download);return this.onclick?.();}};}
   const html=readFileSync(new URL(manager?'../manager.html':'../popup.html',import.meta.url),'utf8');
   for(const [,id] of html.matchAll(/id="([^"]+)"/g))nodes.set(id,element());
@@ -22,13 +22,13 @@ function fixture(manager=true, supplied={},failRead=false) {
     sha256:async()=> 'fingerprint',unb64:s=>s,
     mountKeyring:(_host,cb)=>{gateCallback=cb;Promise.resolve().then(()=>cb(gateState));return {state:()=>gateState,refresh:async()=>{},render(){}};},
     keyringCall:async(action,args)=>{calls.push({action,args});if(action==='syncRotation'||action==='verifyExport')return true;if(action==='changePassword'){if(passwordError)throw Error(passwordError);return true;}return new Promise((resolve,reject)=>{pendingExport=(error)=>error?reject(Error(error)):resolve({public_key_sha256:'new-fingerprint',role:'signing',owner:a,chain_id:N.chainId,network_id:N.networkId});});},generateStrongPassword:()=> 'synthetic',
-    document:{documentElement:{lang:'en'},getElementById:node,createElement:element},navigator:{language:'en',clipboard:{writeText:async()=>{}}},localStorage:{},location:{assign(){}},
+    document:{documentElement:{lang:'en'},getElementById:node,createElement:element},navigator:{language:'en',clipboard:{writeText:async()=>{}}},localStorage:{},location:{hash,assign(){}},downloadBackup:(_file,name)=>downloads.push(name),
     setupSignerLanguage(_d,_s,_l,cb){languageChange=cb;},translate:s=>s,
     window:{addEventListener:(type,cb)=>events[type]=cb},
-    chrome:{storage:{local:{get:async()=>{if(failRead)throw Error('Storage unavailable');return structuredClone(saved);},set,remove:async k=>{delete saved[k];for(const cb of changes)cb({[k]:{}},'local');}},onChanged:{addListener:cb=>changes.push(cb)}}},
+    chrome:{runtime:{getURL:p=>'chrome-extension://fixture/'+p},tabs:{create:async tab=>opened.push(tab)},storage:{local:{get:async()=>{if(failRead)throw Error('Storage unavailable');return structuredClone(saved);},set,remove:async k=>{delete saved[k];for(const cb of changes)cb({[k]:{}},'local');}},onChanged:{addListener:cb=>changes.push(cb)}}},
   });
   vm.runInContext(source+'\nstartAccounts('+manager+');',ctx);
-  return {saved,node,writes,downloads,flush,events,set,calls,failRead:value=>{failRead=value;},passwordError:value=>{passwordError=value;},lock:()=>{gateState={unlocked:false};gateCallback(gateState);},languageChange:()=>languageChange(),finishExport:error=>pendingExport(error),options:()=>node('account-list').children};
+  return {saved,node,opened,writes,downloads,flush,events,set,calls,failRead:value=>{failRead=value;},passwordError:value=>{passwordError=value;},lock:()=>{gateState={unlocked:false};gateCallback(gateState);},languageChange:()=>languageChange(),finishExport:error=>pendingExport(error),options:()=>node('account-list').children};
 }
 test('actual account UI switches details, filters search, persists preference and clears password',async()=>{
   const f=fixture();await f.flush();assert.equal(f.node('account-address').textContent,a);
@@ -71,18 +71,20 @@ test('empty and stale preferences recover safely; storage updates refresh names 
 test('wallet navigation stays in the popup; backup shortcut opens the selected account without losing its guard',async()=>{
  const f=fixture(false);await f.flush();
  assert.equal(f.node('screen-home').hidden,false);assert.equal(f.node('screen-settings').hidden,true);
- f.node('nav-settings').onclick();f.node('backup-shortcut').onclick();assert.equal(f.node('screen-backup').hidden,false);assert.equal(f.node('screen-details').hidden,true);
- assert.equal(f.node('nav-settings').attributes['aria-current'],'page');
- const pending=f.node('backup-actions').children[0].onclick();f.finishExport();await pending;
- assert.deepEqual(f.downloads,[`pqcauth-signing-${a}.json`]);
- f.node('back').onclick();assert.equal(f.node('screen-settings').hidden,false);assert.equal(f.node('nav-settings').attributes['aria-current'],'page');
+ f.node('nav-settings').onclick();await f.node('backup-shortcut').onclick();
+ assert.deepEqual(f.opened.map(t=>t.url),['chrome-extension://fixture/manager.html#backup:'+a]);
+ assert.equal(f.node('screen-backup').hidden,true);
+ const tab=fixture(true,{[model.selectionKey]:vaultKey(b)},false,'#backup:'+a);await tab.flush();
+ assert.equal(tab.node('screen-backup').hidden,false);assert.equal(tab.node('account-address').textContent,a);
+ const pending=tab.node('backup-actions').children[0].onclick();tab.finishExport();await pending;
+ assert.deepEqual(tab.downloads,[`pqcauth-signing-${a}.json`]);
  f.node('old-signer-password').value='synthetic transient';f.node('nav-accounts').onclick();assert.equal(f.node('old-signer-password').value,'');
  assert.equal(f.node('screen-accounts').hidden,false);await f.options()[1].onclick();
  assert.equal(f.node('screen-home').hidden,false);assert.equal(f.node('account-name').textContent,'Staking');
 });
 test('navigation away or session locking discards a pending export and hides all account management',async()=>{
  for(const action of ['navigate','lock']){
-  const f=fixture(false);await f.flush();f.node('backup-shortcut').onclick();
+  const f=fixture(true);await f.flush();f.node('backup-shortcut').onclick();
   const pending=f.node('backup-actions').children[0].onclick();
   if(action==='navigate')f.node('nav-home').onclick();else f.lock();
   f.finishExport();await pending;assert.deepEqual(f.downloads,[]);
@@ -140,7 +142,7 @@ test('rotation activation preserves only the current account export and its veri
  const old={...record(a),signingPublicKey:'old',rotation:{publicKey:'new',verified:true}};
  const active={...record(a),signingPublicKey:'new',records:{signing:{v:3,public_key_sha256:'new-fingerprint'}}};
  for(const fail of [false,true]){
-  const f=fixture(false,{[vaultKey(a)]:old});await f.flush();f.node('backup-shortcut').onclick();
+  const f=fixture(true,{[vaultKey(a)]:old});await f.flush();f.node('backup-shortcut').onclick();
   const download=f.node('backup-actions').children[0].onclick();
   if(fail){await f.set({[vaultKey(a)]:active});await f.flush();f.finishExport('Download unavailable');await download;
    assert.equal(f.node('status').textContent,'Download unavailable');

@@ -1,5 +1,9 @@
 import { SIGNER_NETWORK as N } from './signer-config.js';
 import { uint64 } from '@dorafactory/pqcauth-core/protocol';
+function checkBlockTime(time) {
+  if (!Number.isFinite(time) || Math.abs(Date.now()-time)>120000)
+    throw Error('Block time is outside the allowed range. Check your system clock and whether the testnet node is up to date.');
+}
 export class SignerChain {
   constructor(fetcher=globalThis.fetch.bind(globalThis),base=N.rest,rpc=N.rpc){this.fetcher=fetcher;this.base=base;this.rpc=rpc;}
   async query(path,body,optional=false,height){
@@ -37,8 +41,9 @@ export class SignerChain {
     });
     const pinnedState=this.status().then(async h=>{
       const time=Date.parse(h?.time);
-      if(h?.chain_id!==N.chainId||!Number.isFinite(time)||Math.abs(Date.now()-time)>120000)
+      if(h?.chain_id!==N.chainId)
         throw Error('Testnet identity, version or freshness mismatch');
+      checkBlockTime(time);
       const height=uint64(h.height),pinned=height.toString();
       if(height===0n||height>0x7fffffffffffffffn)throw Error('Invalid chain account or block height');
       const [params,policy,account]=await Promise.all([
@@ -49,7 +54,8 @@ export class SignerChain {
       return {height,time,params,policy,account};
     });
     const [,{height,time,params,policy,account}]=await Promise.all([nodeIdentity,pinnedState]);
-    if(params.params?.network_id!==N.networkId||Math.abs(Date.now()-time)>120000||params.effective_emergency_mode!=='EMERGENCY_MODE_NORMAL')throw Error('Testnet identity, version, freshness or emergency state mismatch');
+    checkBlockTime(time);
+    if(params.params?.network_id!==N.networkId||params.effective_emergency_mode!=='EMERGENCY_MODE_NORMAL')throw Error('Testnet identity, version, freshness or emergency state mismatch');
     if(!['ENFORCEMENT_MODE_OPTIONAL','ENFORCEMENT_MODE_REQUIRED_FOR_REGISTERED','ENFORCEMENT_MODE_REQUIRED'].includes(params.effective_enforcement_mode))throw Error('PQC enforcement is disabled or unknown');
     if(!account.info)throw Error('Invalid chain account or block height');
     return {height:height.toString(),params,policy,info:account.info};

@@ -43,7 +43,7 @@ function fixture(initial,registered=false,waitForSnapshot=false,withoutSaved=fal
     if(action==='connect')return true;
     throw Error('Unexpected action '+action);
   };
-  const ctx=vm.createContext({keyringCall,mountKeyring:(_host,cb)=>{gateCallback=cb;return {state:()=>({unlocked,exists:!!saved[KEYRING_KEY],loading:false}),refresh:async()=>{},render(){},setAccountState(value){sent.push({gateState:value});}};},accountName,nameKey,requiredAccountName,...passwordTools,...portable,...bytes,...vaultTools,...engine,renderExplorerReview,renderOperationReview,reviewMessages,formatDora,N,Uint8Array,crypto,Blob,TextDecoder,URL:FixtureURL,setTimeout,clearInterval(){},setInterval(fn,ms){if(ms===20000)heartbeat=fn;return 1;},
+  const ctx=vm.createContext({downloadBackup:file=>{downloaded=file;},keyringCall,mountKeyring:(_host,cb)=>{gateCallback=cb;return {state:()=>({unlocked,exists:!!saved[KEYRING_KEY],loading:false}),refresh:async()=>{},render(){},setAccountState(value){sent.push({gateState:value});}};},accountName,nameKey,requiredAccountName,...passwordTools,...portable,...bytes,...vaultTools,...engine,renderExplorerReview,renderOperationReview,reviewMessages,formatDora,N,Uint8Array,crypto,Blob,TextDecoder,URL:FixtureURL,setTimeout,clearInterval(){},setInterval(fn,ms){if(ms===20000)heartbeat=fn;return 1;},
     SignerChain:class{constructor(){return chain;}},location:{hash:'#request'},
     setupSignerLanguage(_doc,_store,_preferred,cb){languageChange=cb;},translate,uiText:(id,s)=>node(id).textContent=s,localStorage:{},
     document:{documentElement:{lang:'en'},getElementById:node,querySelectorAll:()=>[...nodes.values()],createElement:element},

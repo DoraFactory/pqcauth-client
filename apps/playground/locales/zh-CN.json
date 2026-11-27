@@ -1063,5 +1063,9 @@
   "This operation exceeds the signer gas limit. Split large batches into smaller transactions.": "本次操作超过签名器的 Gas 上限。请将批量操作拆成较小的交易。",
   "Use the height printed by the first command for both HEIGHT placeholders.": "将第一条命令返回的高度填入下面两条查询命令的 HEIGHT。",
   "Use the keyring backend that holds OWNER_KEY. When dorad cannot check key independence locally, verify that the new PQC key was generated independently and add --acknowledge-independent-factors to recover-key. Broadcasting requires a classical signer with DIRECT support. A watch-only entry by itself cannot sign.": "请选择保存 OWNER_KEY 的密钥环后端。若 dorad 无法在本地检查密钥独立性，请先确认新 PQC 密钥是独立生成的，再为 recover-key 加上 --acknowledge-independent-factors。广播需要支持 DIRECT 模式的传统签名器，观察账户自身无法签名。",
-  "Invalid transaction text": "交易文本含有不可显示的字符，或超过长度限制。"
+  "Invalid transaction text": "交易文本含有不可显示的字符，或超过长度限制。",
+  "Could not open backup management. Try again.": "无法打开备份管理页，请重试。",
+  "Block time is outside the allowed range. Check your system clock and whether the testnet node is up to date.": "区块时间超出允许范围。请检查电脑的系统时间，并确认测试网节点已同步。",
+  "Connection interrupted. Reconnect in Explorer.": "连接已中断，请回到区块浏览器重新连接。",
+  "Signer request interrupted. Reopen the request in Explorer.": "签名器请求已中断，请回到区块浏览器重新发起请求。"
 }

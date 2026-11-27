@@ -1,6 +1,6 @@
 // Offline migration checks: packaged assets, shared-code boundaries and local HTTP allowlist.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import net from 'node:net';
 import { createHash } from 'node:crypto';
@@ -49,6 +49,7 @@ for (const entry of ['popup', 'manager', 'worker']) {
 }
 const {key:unpackedKey,...expectedStoreManifest}=signerManifest;
 assert(unpackedKey);
+assert.deepEqual((await readdir(new URL('apps/signer/dist-store/assets/', root))).sort(), ['fonts', 'icons']);
 assert.deepEqual(JSON.parse(await read('apps/signer/dist-store/manifest.json')),expectedStoreManifest);
 for(const entry of ['worker','approve','manager','popup']){
   const storeBundle=await read('apps/signer/dist-store/'+entry+'.js');

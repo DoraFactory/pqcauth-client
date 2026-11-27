@@ -1,4 +1,4 @@
-import { ACTIONS, SIGNER_IDLE_MS } from '@dorafactory/pqcauth-sdk/signer-config';
+import { ACTIONS, SIGNER_IDLE_MS, SIGNER_SETUP_MAX_MS } from '@dorafactory/pqcauth-sdk/signer-config';
 import { SignerChain } from '@dorafactory/pqcauth-sdk/signer-chain';
 import { validateExternal,isApprovalSender,PendingApproval,grantKey } from './gateway.js';
 import { publicAccount,vaultKey,erase } from './vault.js';
@@ -244,10 +244,28 @@ async function handleKeyring(message,sender){
   }
   throw Error('Unknown keyring operation');
 }
+// Connection tickets carry only public approval results. Worker restart invalidates them.
+const completedConnections = new Map();
+function sameRequester(a,b) {
+  return a.documentId === b.documentId && a.tab.id === b.tab.id && a.origin === b.origin;
+}
+function connectionStatus(id,sender) {
+  const pending = approvals.current;
+  if (pending?.id === id && pending.polled && sameRequester(pending.sender,sender)) {
+    if (Date.now() < pending.expires) return {ok:true,result:{pending:true}};
+    fail('Signer request expired');
+  }
+  const completed = completedConnections.get(id);
+  if (!completed || !sameRequester(completed.sender,sender)) throw Error('Connection interrupted. Reconnect in Explorer.');
+  return completed.response;
+}
 chrome.runtime.onMessageExternal.addListener((message,sender,reply)=>{
   (async()=>{
     await ready;validateExternal(message,sender);
     if(message.method==='ping'){reply({ok:true,result:{version:1,extensionVersion:chrome.runtime.getManifest().version,actions:[...ACTIONS]}});return;}
+    if(message.method==='connectionStatus'){reply(connectionStatus(message.args.requestId,sender));return;}
+    const polled = message.method === 'startConnect';
+    if (polled) message = {...message, method:'connect'};
     const grant=grantKey(sender.origin,message.args.owner),saved=await chrome.storage.local.get([grant,vaultKey(message.args.owner)]);
     if(removingAccounts.has(message.args.owner))throw Error('Account removal is in progress.');
     if(message.method!=='connect'&&saved[grant]!==message.args.walletPublicKey)throw Error('Connect and approve this account in PQC Signer first');
@@ -260,7 +278,13 @@ chrome.runtime.onMessageExternal.addListener((message,sender,reply)=>{
     }
     if(passwordChanging)throw Error('Password change is in progress. Try connecting again when it finishes.');
     if(approvals.current&&Date.now()>=approvals.current.expires)fail('Signer request expired');
-    const p=approvals.begin(message,sender,reply);scheduleExpiry(p);
+    const p = approvals.begin(message, sender, polled ? response => {
+      completedConnections.set(p.id, {sender, response: response.ok ? {ok:true,result:{account:response.result}} : response});
+      setTimeout(() => completedConnections.delete(p.id), SIGNER_SETUP_MAX_MS).unref?.();
+    } : reply);
+    p.polled = polled;
+    scheduleExpiry(p);
+    if (polled) reply({ok:true,result:{requestId:p.id}});
     const url = chrome.runtime.getURL('approve.html#'+p.id);
     try {
       let win;

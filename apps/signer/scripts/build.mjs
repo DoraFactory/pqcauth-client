@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { copyFile, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, chmod, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { SIGNER_EXPLORER_URL, SIGNER_ORIGINS } from '@dorafactory/pqcauth-sdk/signer-config';
 import { SIGNER_NETWORK } from '@dorafactory/pqcauth-sdk/signer-config';
@@ -32,12 +32,21 @@ const guide = await readFile('../../docs/offline-signing-key-recovery.md', 'utf8
 const translations = JSON.parse(await readFile('../playground/locales/zh-CN.json', 'utf8'));
 await writeFile(outdir + '/offline-signing-key-recovery.txt', guide);
 await writeFile(outdir + '/offline-signing-key-recovery-zh.txt', guide.split('\n').map(line => translations[line] ?? line).join('\n'));
-await cp('../playground/assets', outdir + '/assets', { recursive: true });
-await cp('assets', outdir + '/assets', { recursive: true });
+for (const dir of ['fonts', 'icons']) {
+  await cp('assets/' + dir, outdir + '/assets/' + dir, {
+    recursive: true,
+    filter: path => !path.endsWith('/README.md') && !path.endsWith('/provenance.json'),
+  });
+}
 await build({
   entryPoints: { worker: 'src/worker.js', approve: 'src/approve.js', manager: 'src/manager.js', popup: 'src/popup.js' },
   outdir, conditions, bundle: true, format: 'esm', target: 'chrome120', legalComments: 'eof',
 });
+if (store) {
+  for (const file of await readdir(outdir, {recursive:true, withFileTypes:true})) {
+    if (file.isFile()) await chmod(file.parentPath + '/' + file.name, 0o644);
+  }
+}
 // Keep installations loaded from the original public build directory up to date.
 if (publicTestnet && !store) {
   await rm('dist-testnet', { recursive: true, force: true });

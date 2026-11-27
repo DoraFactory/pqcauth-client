@@ -1,3 +1,4 @@
+import { downloadBackup } from './download.js';
 import { setupSignerLanguage } from './language.js';
 import { keyringCall } from './keyring-client.js';
 import { openExplorer } from './explorer-link.js';
@@ -14,6 +15,7 @@ export function startAccounts(manager = false) {
   let pickerReturn='home',editingName=false,backupCheck=null,resumeOwner=null;
   let removeTarget = null, removing = false;
   const needsSetup=a=>!!a&&(a.vault.records.signing.v!==3||!a.vault.recoveryPublicKey||a.vault.verified?.signing===false||(a.vault.recoveryIsolation&&a.vault.verified?.recovery===false)||!!a.vault.records.recovery);
+  let backupOwner = manager && location.hash?.startsWith('#backup:') ? location.hash.slice(8) : '';
   let screen = manager ? 'details' : 'home', statusSource = '';
   const accountPages = ['details', 'backup', 'connections'];
   const screens = ['home', 'accounts', 'settings', 'add', ...accountPages];
@@ -158,9 +160,7 @@ export function startAccounts(manager = false) {
           const record = await keyringCall('export',{owner:current.owner,role,password:role==='recovery'?$('legacy-export-password').value:undefined}); guard();
           const file=new Blob([JSON.stringify(record)],{type:'application/json'});
           const digest=await sha256(await file.arrayBuffer());guard();
-          const url=URL.createObjectURL(file);
-          const a = el('a'); a.href = url; a.download = `pqcauth-${role}-${current.owner}.json`; a.click();
-          setTimeout(() => URL.revokeObjectURL(url), 5000);
+          downloadBackup(file, `pqcauth-${role}-${current.owner}.json`);
           backupCheck={owner:current.owner,role,digest,fingerprint:record.public_key_sha256,record:null};$('export-file').value='';$('export-check').hidden=false;$('export-verify').hidden=true;$('export-filename').textContent='';
           message('Select the downloaded file to verify its key.');
         } catch (e) { if (exportToken === exportRevision && !closed) message(e.message); await gate.refresh(); }
@@ -218,7 +218,14 @@ export function startAccounts(manager = false) {
     try {
       const saved = await chrome.storage.local.get(null);
       if (closed || token !== loadRevision) return;
-      const nextAccounts=savedAccounts(saved),next=selectedAccount(nextAccounts,selected?.key||saved[selectionKey]);
+      const nextAccounts=savedAccounts(saved);
+      let next=selectedAccount(nextAccounts,selected?.key||saved[selectionKey]);
+      if (backupOwner && gate?.state().unlocked) {
+        const requested = nextAccounts.find(account => account.owner === backupOwner);
+        if (requested) next = requested;
+        screen = requested ? 'backup' : 'accounts';
+        backupOwner = '';
+      }
       if(selected?.key!==next?.key||JSON.stringify(selected?.vault)!==JSON.stringify(next?.vault)){
         const activated=selected?.key===next?.key && selected?.vault.rotation?.verified &&
           !next?.vault.rotation && next?.vault.signingPublicKey===selected.vault.rotation.publicKey &&
@@ -268,7 +275,15 @@ export function startAccounts(manager = false) {
     try{if(await keyringCall('focusRequest',{owner:selected?.owner}))return;resumeOwner=selected?.owner;showScreen('add');message('Select this account in Keplr, then choose Connect PQC Signer in Explorer to resume.');}
     catch(e){message(e.message);}
   }
-  $('backup-shortcut').onclick = () => showScreen('backup');
+  $('backup-shortcut').onclick = async () => {
+    if (manager) return showScreen('backup');
+    if (!selected) return;
+    try {
+      await chrome.tabs.create({url: chrome.runtime.getURL('manager.html#backup:' + selected.owner), active: true});
+    } catch {
+      message('Could not open backup management. Try again.');
+    }
+  };
   $('home-resume').onclick = $('resume-setup').onclick = resumeSetup;
   $('focus-request').onclick = $('show-approval').onclick = async () => {
     try {

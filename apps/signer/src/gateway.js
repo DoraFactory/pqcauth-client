@@ -6,7 +6,11 @@ export function validateExternal(message,sender){
   const url=new URL(sender.url);if(url.origin!==sender.origin)throw Error('Unapproved website');
   if(JSON.stringify(message).length>32768)throw Error('Request too large');
   exact(message,['channel','method','args']);if(message.channel!==SIGNER_CHANNEL)throw Error('Unknown channel');
-  if(['connect','getAccount'].includes(message.method))walletRequest(message.args);
+  if(['connect','startConnect','getAccount'].includes(message.method))walletRequest(message.args);
+  else if(message.method==='connectionStatus'){
+    exact(message.args,['requestId']);
+    if(typeof message.args.requestId!=='string'||!/^[a-f0-9-]{36}$/.test(message.args.requestId))throw Error('Invalid connection request ID');
+  }
   else if(message.method==='sign')intentRequest(message.args);
   else if(message.method==='ping')exact(message.args,[]);
   else throw Error('Unsupported signer method');

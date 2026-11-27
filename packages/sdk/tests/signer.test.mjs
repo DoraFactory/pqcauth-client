@@ -52,3 +52,14 @@ test('unfunded account explains funding while arbitrary endpoint failures remain
   const server=new SignerChain(async()=>new Response(JSON.stringify({code:5}),{status:502}));
   await assert.rejects(server.query('/cosmos/auth/v1beta1/account_info/'+wallet.owner),/502/);
 });
+test('new connection protocol delivers the approved account and only falls back for older signers',async()=>{
+  const account={owner:wallet.owner};
+  const invoke=async(responses,expected)=>{
+    const methods=[];
+    const client=new PqcSignerClient({sendMessage(_id,m,cb){methods.push(m.method);cb(responses.shift());}});
+    assert.deepEqual(await client.connect(wallet),account);
+    assert.deepEqual(methods,expected);
+  };
+  await invoke([{ok:true,result:{requestId:'ticket'}},{ok:true,result:{account}}],['startConnect','connectionStatus']);
+  await invoke([{ok:false,error:'Unsupported signer method'},{ok:true,result:account}],['startConnect','connect']);
+});
