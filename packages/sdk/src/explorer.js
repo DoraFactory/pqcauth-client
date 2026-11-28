@@ -73,9 +73,18 @@ export class ExplorerCoordinator {
     if(!k||k.bech32Address!==owner||k.algo!=='secp256k1'||k.isNanoLedger)throw Error('Select the connected software Keplr account before continuing');
     assertWalletBinding(owner,k.pubKey);return {owner,walletPublicKey:b64(k.pubKey)};
   }
-  async connect(owner){
-    const guard=this.capture(owner);this.progress('connect');const identity=await this.identity(owner,guard);
-    await this.signer.request('ping');guard();const account=await this.signer.connect(identity);guard();return account;
+  async connect(owner, onStage = () => {}) {
+    const guard = this.capture(owner);
+    this.progress('connect');
+    onStage('keplr');
+    const identity = await this.identity(owner, guard);
+    onStage('detect');
+    await this.signer.request('ping');
+    guard();
+    onStage('signer');
+    const account = await this.signer.connect(identity);
+    guard();
+    return account;
   }
   async withAccount(owner,work,assertActive=()=>{}){
     if(!this.locks)throw Error('Use a browser with account-lock support');

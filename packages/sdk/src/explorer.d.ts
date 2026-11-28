@@ -24,7 +24,7 @@ export class SignerChain {
 }
 export class ExplorerCoordinator {
   constructor(options: ExplorerOptions);
-  connect(owner: string): Promise<unknown>;
+  connect(owner: string, onStage?: (stage: 'keplr' | 'detect' | 'signer') => void): Promise<unknown>;
   settle(owner: string, hash: string): Promise<unknown>;
   feeMode(owner: string): Promise<'signer' | 'manual'>;
   refresh(owner: string): Promise<unknown>;
