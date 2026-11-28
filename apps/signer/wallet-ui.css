@@ -87,6 +87,7 @@ html.signer-toolbar-document{width:376px;min-width:376px;height:600px;overflow:h
 }
 .quick-action-icon svg{width:15px;height:15px}
 .quick-action-label{display:inline-flex;align-items:center;gap:3px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#home-rotate .quick-action-label{display:block;white-space:normal;text-wrap:balance}
 .quick-action-count{color:var(--muted);font-family:var(--font-mono);font-size:10.5px}
 .quick-action-count:empty{display:none}
 

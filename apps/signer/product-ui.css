@@ -91,6 +91,7 @@ html.signer-manager-document{min-width:320px;background:#060609}
   content:"";display:block;flex:none;width:6px;height:6px;margin:0 3px;
   border:solid var(--faint);border-width:1.5px 1.5px 0 0;transform:rotate(45deg);
 }
+#rotate-shortcut::after{content:none}
 .signer-wallet .settings-list summary.settings-item{list-style:none}
 .signer-wallet .settings-list summary.settings-item::-webkit-details-marker{display:none}
 .signer-wallet .settings-list summary.settings-item::after{transform:rotate(135deg);transition:transform .15s ease}

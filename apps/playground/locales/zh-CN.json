@@ -1006,6 +1006,7 @@
   "Confirm removal in account settings.": "请在账户设置中确认移除。",
   "Finish or cancel the open request for this account first.": "请先完成或取消此账户正在处理的请求，再移除账户。",
   "Saved keys changed. Reopen account settings.": "本机保存的密钥已变更，请重新打开账户设置。",
+  "Rotate signing key in Explorer ↗": "前往 Explorer 轮换签名密钥 ↗",
   "Rotate signing key": "更换签名密钥",
   "Back up your replacement signing key": "备份新的签名密钥",
   "Save the new signing file, then select it here to verify it. Anyone with this file can use the key.": "请保存新的签名密钥文件，然后选择该文件进行验证。任何获得文件的人都能使用这把密钥。",
