@@ -133,6 +133,16 @@ try {
   const pinned = await fetch(origin + accountRoute, { headers: { 'X-Cosmos-Block-Height': '123' } });
   assert.equal(pinned.status, 200); assert.equal(pinned.headers.get('x-cosmos-block-height'), '123');
   assert.equal((await pinned.json()).requestedHeight, '123');
+  const keysRoute = '/rest/doravota/pqcauth/v1/accounts/dora1rnl0x4c644dlzct5a8fej29drft3va5njyvp52/keys?pagination.limit=1';
+  const keys = await fetch(origin + keysRoute, { headers: { 'X-Cosmos-Block-Height': '123' } });
+  assert.equal(keys.status, 200); assert.equal(keys.headers.get('x-cosmos-block-height'), '123');
+  const keysResult = await keys.json();
+  assert.equal(keysResult.requestedHeight, '123');
+  assert.equal(keysResult.requestedUrl, 'https://vota-testnet-rest.dorafactory.org' + keysRoute.slice(5));
+  for (const suffix of ['&pagination.offset=1', '&url=https://evil.invalid', '0']) {
+    assert.equal((await fetch(origin + keysRoute + suffix)).status, 404);
+  }
+  assert.equal((await fetch(origin + keysRoute, { method: 'POST' })).status, 404);
   for (const height of ['0', '-1', '01', '9223372036854775808', 'not-a-height']) {
     assert.equal((await fetch(origin + accountRoute, { headers: { 'X-Cosmos-Block-Height': height } })).status, 400);
   }

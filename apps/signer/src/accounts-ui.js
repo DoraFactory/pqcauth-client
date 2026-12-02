@@ -16,7 +16,7 @@ export function startAccounts(manager = false) {
   let removeTarget = null, removing = false;
   const needsSetup=a=>!!a&&(a.vault.records.signing.v!==3||!a.vault.recoveryPublicKey||a.vault.verified?.signing===false||(a.vault.recoveryIsolation&&a.vault.verified?.recovery===false)||!!a.vault.records.recovery);
   let backupOwner = manager && location.hash?.startsWith('#backup:') ? location.hash.slice(8) : '';
-  let screen = manager ? 'details' : 'home', statusSource = '';
+  let screen = manager ? 'details' : 'home', statusSource = '', statusError = false;
   const accountPages = ['details', 'backup', 'connections'];
   const screens = ['home', 'accounts', 'settings', 'add', ...accountPages];
   const el = (tag, text, className) => {
@@ -26,7 +26,7 @@ export function startAccounts(manager = false) {
     return node;
   };
   const label = a => a.name || tr('Account') + ' ' + (accounts.findIndex(item => item.key === a.key) + 1);
-  const message = text => { statusSource = text; $('status').textContent = tr(text); };
+  const message = (text, error = false) => { statusSource = text; statusError = error; $('status').textContent = tr(text); $('status').setAttribute('data-tone', error ? 'error' : 'info'); };
   const clearPassword = () => { for (const id of ['old-account-password','old-recovery-password','old-signer-password','new-signer-password','confirm-signer-password','legacy-export-password']) { const input=$(id); if(input){input.value='';input.type='password';} } passwordAttempted=false; };
   let rotationCheck, exportRevision=0;
   function invalidate(activatedVault) {
@@ -83,11 +83,12 @@ export function startAccounts(manager = false) {
       button.onclick = async () => {
         invalidate(); selected = a; screen = pickerReturn;
         render(); $('choose-account').focus();
-        try { await chrome.storage.local.set({ [selectionKey]: a.key }); } catch { message('Could not save your account selection.'); }
+        try { await chrome.storage.local.set({ [selectionKey]: a.key }); } catch { message('Could not save your account selection.', true); }
       };
       $('account-list').append(button);
     }
     $('account-no-results').hidden = matches.length !== 0;
+    $('account-no-results').textContent = tr(accounts.length ? 'No matching accounts.' : 'No accounts added yet. Connect an account from Explorer to get started.');
   }
   function render() {
     const unlocked=!!gate?.state().unlocked; $('saved-area').hidden=!unlocked;
@@ -97,6 +98,11 @@ export function startAccounts(manager = false) {
     $('manage').disabled = !selected;
     $('account-settings').hidden = !selected;
     $('account-total').textContent = String(accounts.length);
+    $('add-title').textContent = tr(resumeOwner ? 'Continue account setup' : 'Add account');
+    $('add-instructions').hidden = $('add-description').hidden = $('add-caption').hidden = !!resumeOwner;
+    $('add-subtitle').hidden = !!resumeOwner;
+    $('add-subtitle').textContent = tr('Connect a Keplr account');
+    $('resume-instructions').hidden = !resumeOwner;
     $('signer-version').textContent = 'v' + (chrome.runtime?.getManifest?.().version || '0.1.25');
     picker();
     if (!selected) { if (!accountsLoading && !accountsError && accountPages.includes(screen)) { screen='home';renderNavigation(); } return; }
@@ -107,6 +113,7 @@ export function startAccounts(manager = false) {
     $('copy-address').title = selected.owner;
     $('details-account-name').textContent = $('connections-account-name').textContent = label(selected);
     $('key-readiness').textContent = tr(selected.vault.records.signing.v !== 3 ? 'Account setup needed' : needsSetup(selected) ? 'Backup verification needed' : 'Signing key saved');
+    $('key-readiness').parentElement.setAttribute('data-state', needsSetup(selected) ? 'incomplete' : 'saved');
     $('sync-rotation').hidden=!selected.vault.rotation?.verified;
     $('rotate-shortcut').disabled=$('home-rotate').disabled=selected.vault.records.signing.v!==3 || needsSetup(selected);
     $('settings-owner').textContent = shortAddress(selected.owner);
@@ -143,7 +150,7 @@ export function startAccounts(manager = false) {
         try {
           await chrome.storage.local.remove(grant.key);
           if (selected?.key === current.key && !closed) { await refresh(); if (selected?.key === current.key && !closed) message('Website disconnected for this account.'); }
-        } catch { if (token === revision) { message('Could not disconnect this website.'); button.disabled = false; } }
+        } catch { if (token === revision) { message('Could not disconnect this website.', true); button.disabled = false; } }
       };
       card.append(origin, button); $('grants').append(card);
     }
@@ -154,6 +161,8 @@ export function startAccounts(manager = false) {
     $('legacy-export-wrap').hidden=current.vault.records.recovery?.v!==2;
     for (const role of ['signing', 'recovery']) if (current.vault.records[role]) {
       const button = el('button', tr(role === 'signing' ? 'Download signing backup' : 'Download recovery backup'), role === 'signing' ? 'primary' : '');
+      button.disabled = role === 'signing' && !!draft?.verified;
+      if (button.disabled) button.setAttribute('aria-describedby', 'backup-rotation-note');
       button.onclick = async () => {
         const exportToken=++exportRevision;
         button.disabled = true;
@@ -165,7 +174,7 @@ export function startAccounts(manager = false) {
           downloadBackup(file, `pqcauth-${role}-${current.owner}.json`);
           backupCheck={owner:current.owner,role,digest,fingerprint:record.public_key_sha256,record:null};$('export-file').value='';$('export-check').hidden=false;$('export-verify').hidden=true;$('export-filename').textContent='';
           message('Select the downloaded file to verify its key.');
-        } catch (e) { if (exportToken === exportRevision && !closed) message(e.message); await gate.refresh(); }
+        } catch (e) { if (exportToken === exportRevision && !closed) message(e.message, true); await gate.refresh(); }
         finally { $('legacy-export-password').value='';button.disabled = false; }
       };
       $('backup-actions').append(button);
@@ -174,7 +183,7 @@ export function startAccounts(manager = false) {
     if (['details','backup'].includes(screen) && current.vault.rotation?.verified && rotationCheck!==current.vault.rotation.publicKey){
       rotationCheck=current.vault.rotation.publicKey;
       keyringCall('syncRotation',{owner:current.owner}).catch(error=>{
-        if(!closed && revision===token)message(error.message);
+        if(!closed && revision===token)message(error.message, true);
       });
     }
   }
@@ -257,7 +266,7 @@ export function startAccounts(manager = false) {
   gate=mountKeyring($('keyring-host'),state=>{invalidate();if(!state.unlocked)screen='home';render();refresh();},{wallet:true,onStatus:()=>renderPasswordChange()});
   setupSignerLanguage(document, localStorage, navigator.language, () => {
     clearPassword(); gate.languageChanged?.(); gate.render(); render();
-    message(statusSource);
+    message(statusSource, statusError);
   });
   function openLanguageSettings() {
     const dialog = $('language-dialog');
@@ -274,8 +283,8 @@ export function startAccounts(manager = false) {
   $('back').onclick = () => showScreen(screen === 'add' ? 'accounts' : 'settings');
   $('manage').onclick = () => showScreen('details');
   async function resumeSetup(){
-    try{if(await keyringCall('focusRequest',{owner:selected?.owner}))return;resumeOwner=selected?.owner;showScreen('add');message('Select this account in Keplr, then choose Connect PQC Signer in Explorer to resume.');}
-    catch(e){message(e.message);}
+    try{if(await keyringCall('focusRequest',{owner:selected?.owner}))return;resumeOwner=selected?.owner;showScreen('add');}
+    catch(e){message(e.message, true);}
   }
   $('home-backup').onclick = $('backup-shortcut').onclick = async () => {
     if (manager) return showScreen('backup');
@@ -283,7 +292,7 @@ export function startAccounts(manager = false) {
     try {
       await chrome.tabs.create({url: chrome.runtime.getURL('manager.html#backup:' + selected.owner), active: true});
     } catch {
-      message('Could not open backup management. Try again.');
+      message('Could not open backup management. Try again.', true);
     }
   };
   $('home-resume').onclick = $('resume-setup').onclick = resumeSetup;
@@ -296,12 +305,14 @@ export function startAccounts(manager = false) {
     }
   };
   $('edit-name').onclick = () => {
+    message('');
     editingName = true;
     renderManager();
     $('account-alias').focus();
     $('account-alias').select?.();
   };
   $('cancel-name').onclick = () => {
+    message('');
     editingName = false;
     renderManager();
     $('edit-name').focus();
@@ -345,34 +356,34 @@ export function startAccounts(manager = false) {
   $('home-connections').onclick = $('connections-shortcut').onclick = () => showScreen('connections');
   $('empty-add').onclick = $('add-account').onclick = () => {resumeOwner=null;$('resume-owner').hidden=true;showScreen('add');};
   $('home-rotate').onclick=$('manage-backup-rotation').onclick=$('rotate-shortcut').onclick=async()=>{
-    try{if(selected)await openExplorer(selected.owner);}catch(e){message(e.message);}
+    try{if(selected)await openExplorer(selected.owner);}catch(e){message(e.message, true);}
   };
   $('sync-rotation').onclick=async()=>{
     const owner=selected?.owner;if(!owner)return;
     try{
       const active=await keyringCall('syncRotation',{owner});
       if(selected?.owner===owner){await refresh(true);if(selected?.owner===owner)message(active?'Replacement signing key is active.':'The current signing key is still active.');}
-    }catch(e){if(selected?.owner===owner)message(e.message);}
+    }catch(e){if(selected?.owner===owner)message(e.message, true);}
   };
   $('home-open-explorer').onclick = $('open-explorer').onclick = async event => {
     const button = event.currentTarget;
     button.disabled = true;
     try {
       await openExplorer();
-    } catch { message('Could not open Explorer. Open the configured Explorer and connect PQC Signer.'); }
+    } catch { message('Could not open Explorer. Open the configured Explorer and connect PQC Signer.', true); }
     finally { button.disabled = false; }
   };
   $('copy-address').onclick = async () => {
     const token = revision;
     try { await navigator.clipboard.writeText(selected.owner); if (token === revision) message('Address copied.'); }
-    catch { if (token === revision) message('Copy failed. Select and copy the address above.'); }
+    catch { if (token === revision) message('Copy failed. Select and copy the address above.', true); }
   };
   {
     $('convert-account').onclick=async()=>{
       const current=selected,token=revision; if(!current)return;
-      $('convert-account').disabled=true;message('Converting this account…');
+      $('convert-account').disabled=true;message('Updating key encryption…');
       try{await keyringCall('migrate',{owner:current.owner,password:$('old-account-password').value,recoveryPassword:$('old-recovery-password').value});clearPassword();await refresh();if(selected?.key===current.key)message('This account now uses your signer password.');}
-      catch(e){if(token===revision)message(e.message);clearPassword();await gate.refresh();}finally{$('convert-account').disabled=false;}
+      catch(e){if(token===revision)message(e.message, true);clearPassword();await gate.refresh();}finally{$('convert-account').disabled=false;}
     };
     $('generate-signer-password').onclick=()=>{$('new-signer-password').value=generateStrongPassword();$('new-signer-password').type='text';$('confirm-signer-password').value='';passwordAttempted=false;renderPasswordChange();$('confirm-signer-password').focus();};
     $('reveal-signer-password').onclick=()=>{const type=$('new-signer-password').type==='password'?'text':'password';for(const id of ['new-signer-password','confirm-signer-password'])$(id).type=type;renderPasswordChange();};
@@ -380,7 +391,7 @@ export function startAccounts(manager = false) {
     $('change-signer-password').onclick=async()=>{
       if(passwordBusy||!gate.state().unlocked)return;
       passwordAttempted=true;renderPasswordChange();
-      if(!$('old-signer-password').value){message('Enter your current signer password.');$('old-signer-password').focus();return;}
+      if(!$('old-signer-password').value){message('Enter your current signer password.', true);$('old-signer-password').focus();return;}
       if(!assessPassword($('new-signer-password').value).ok){$('new-signer-password').focus();return;}
       if($('new-signer-password').value!==$('confirm-signer-password').value){$('confirm-signer-password').focus();return;}
       const token=revision;passwordBusy=true;renderPasswordChange();
@@ -390,7 +401,7 @@ export function startAccounts(manager = false) {
           if(!gate.state().unlocked)gate.setFeedback('Password changed. Unlock with your new password.');
           else if(screen==='settings')message('Signer password changed.');
         }}
-      catch(e){if(token===revision&&!closed){$('old-signer-password').value='';message(e.message);$('old-signer-password').focus();}}finally{passwordBusy=false;renderPasswordChange();}
+      catch(e){if(token===revision&&!closed){$('old-signer-password').value='';message(e.message, true);$('old-signer-password').focus();}}finally{passwordBusy=false;renderPasswordChange();}
     };
     $('save-name').onclick = async () => {
       if (!selected) return;
@@ -400,7 +411,7 @@ export function startAccounts(manager = false) {
         await chrome.storage.local.set({ [nameKey(current.owner)]: name });
         if(token === revision && $('account-alias').value === draft) editingName = false;
         if (token === revision && !closed) { await refresh(true); if (token === revision && !closed) { message('Account name saved on this device.'); if (!editingName) $('edit-name').focus(); } }
-      } catch (e) { if (token === revision) message(e.message); }
+      } catch (e) { if (token === revision) message(e.message, true); }
     };
   }
   $('export-select').onclick=()=>{$('export-file').value='';$('export-file').click();};
@@ -415,7 +426,7 @@ export function startAccounts(manager = false) {
       if(backupCheck!==check||check.selection!==selection)return;
       if(record.role!==check.role||record.owner!==check.owner||record.chain_id!==N.chainId||record.network_id!==N.networkId)throw Error('Backup format, network, account, or key role mismatch');
       check.record=record;$('export-filename').textContent=file.name;$('export-verify').hidden=false;$('export-verify').focus();
-    }catch(e){if(backupCheck===check&&check.selection===selection)message(e instanceof SyntaxError?'This is not a valid backup file. Choose the JSON file you downloaded.':e.message);}
+    }catch(e){if(backupCheck===check&&check.selection===selection)message(e instanceof SyntaxError?'This is not a valid backup file. Choose the JSON file you downloaded.':e.message, true);}
   };
   $('export-verify').onclick=async()=>{
     const check=backupCheck;if(!check?.record){message('Choose backup file');return;}
@@ -424,7 +435,7 @@ export function startAccounts(manager = false) {
     try{
       await keyringCall('verifyExport',{owner:check.owner,record:check.record});
       if(backupCheck===check&&check.selection===selection){$('export-check').hidden=true;backupCheck=null;message('Backup verified.');}
-    }catch(e){if(backupCheck===check&&check.selection===selection)message(e.message);}
+    }catch(e){if(backupCheck===check&&check.selection===selection)message(e.message, true);}
     finally{$('export-verify').disabled=false;}
   };
   window.addEventListener('pagehide', () => { closed = true; invalidate(); });

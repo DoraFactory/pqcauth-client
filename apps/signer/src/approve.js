@@ -56,7 +56,7 @@ function render(){
   const backup=connecting&&!!state&&!!vault&&!convert&&!ready()&&!importing(),checking=checkingBackup();
   uiText('request-kind',connecting?'CONNECTION REQUEST':'SIGNATURE REQUEST');
   uiText('title',!accountChecked?(loadFailed?'Check your account to continue':'Checking your account'):!unlocked&&vault?'Use your existing PQC key':!unlocked?(connecting?'Connect your account':'Review transaction'):convert?'Update this account':!state?'Connect your account':connecting?ready()?'Connect your account':choose?'Set up PQC protection':importing()?'Import your backup':'Save your backups':prepared?'Review your operation':'Review transaction');
-  uiText('operation-intent',!accountChecked?(loadFailed?'Account verification did not finish. Retry to continue; no transaction was signed or sent.':'Checking saved keys and on-chain registration. This check does not sign or send a transaction.'):!unlocked&&vault?'An encrypted key is already saved for this account. Continue with that key; no new key will be created.':!unlocked?'Unlock once to manage your accounts. Every signature still needs approval.':convert?'Convert the saved key to your signer password. Existing backups keep their original passwords.':connecting?ready()?'Share your public account with this website. Each signature still needs your approval.':choose?'First time here? Create a key. Already have a backup? Import it.':importing()?'Select the backup for this account.':'Keep these files so you can restore access if this browser is lost.':'Check the account, operation and network fee before approving.');
+  uiText('operation-intent',!accountChecked?(loadFailed?'Account verification did not finish. Retry to continue; no transaction was signed or sent.':'Checking saved keys and on-chain registration. This check does not sign or send a transaction.'):!unlocked&&vault?'An encrypted key is already saved for this account. Continue with that key; no new key will be created.':!unlocked?'Unlock once to manage your accounts. Every signature still needs approval.':convert?'Update the saved key encryption to use your signer password. The key stays the same. Existing backups keep their original passwords.':connecting?ready()?'Share your public account with this website. Each signature still needs your approval.':choose?'First time here? Create a key. Already have a backup? Import it.':importing()?'Select the backup for this account.':'Keep these files so you can restore access if this browser is lost.':'Check the account, operation and network fee before approving.');
   if(interruptedRecovery()&&backupRole()==='recovery'){uiText('title','Resume your recovery backup');uiText('operation-intent','Select the recovery file you saved before this setup was interrupted. Your signing key is unchanged.');}
   if(firstRestore){uiText('title',onChain?'Restore your registered key':'Import your existing key');uiText('operation-intent','Select your signing backup. Only encrypted backups need their original password.');}
   if(mismatch){
@@ -81,9 +81,12 @@ function render(){
   $('rotation-discard').hidden=!vault?.rotation || !!discardTarget;
   $('rotation-discard').disabled=busy;
   $('rotation-download').disabled=$('rotation-select').disabled=busy;
+  $('rotation-download').className = vault?.rotation ? '' : 'primary';
+  $('rotation-select').className = vault?.rotation && !vault.rotation.verified ? 'primary' : '';
+  uiText('rotation-download', vault?.rotation ? 'Download replacement backup again' : 'Download replacement signing backup');
   if(rotating&&unlocked&&accountChecked&&!prepared){
     uiText('title','Rotate signing key');
-    uiText('operation-intent',needsRotationFile?'Your current key stays active until the replacement is confirmed on chain.':'Estimating the fee shares the new public key and its proof with the node. Review the change before signing.');
+    uiText('operation-intent',needsRotationFile?'Your current key stays active until the replacement takes effect on chain.':'Estimating the fee shares the new public key and its proof with the node. Review the change before signing.');
   }
   uiText('prepare',rotating?'Share replacement proof and estimate fee':registration?'Share proofs and estimate fee':'Review transaction');
   if(registration&&unlocked&&accountChecked&&!prepared&&!convert){
@@ -100,7 +103,7 @@ function render(){
   if(legacyPair())$('pair-fingerprints').textContent=tr('Signing key fingerprint')+' · '+vault.records.signing.public_key_sha256+'\n'+tr('Recovery key fingerprint')+' · '+stagedBackup.record.public_key_sha256;
   $('restart-draft').disabled=busy||!$('restart-confirm').checked;
   $('recovery-isolation-note').hidden=mismatch||!vault||(!vault.records.recovery&&!vault.recoveryIsolation);
-  uiText('recovery-isolation-note',vault?.records.recovery?'An older recovery key is still saved here. Verify its backup to remove the local copy.':'Only your signing key is saved on this device. Keep the recovery backup on a separate device or offline.');
+  uiText('recovery-isolation-note',vault?.records.recovery?'An older recovery key is still saved here. Verify its backup to remove the local copy.':'Only the signing key is kept in this signer. Move the downloaded recovery backup offline or to a separate device.');
   $('replacement-details').hidden=!mismatch||!restoreVerified;
   if(mismatch&&restoreVerified&&replacementFingerprints){
     for(const [id,hashes] of Object.entries(replacementFingerprints)){

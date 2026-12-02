@@ -6,6 +6,8 @@ const message={channel:SIGNER_CHANNEL,method:'connect',args:wallet};
 const sender={origin:N.origin,url:N.origin+'/signer/',tab:{id:4},frameId:0,documentId:'doc-1'};
 test('browser sender must be approved origin, port, top-level frame and document',()=>{
   assert.equal(validateExternal(message,sender),message);
+  assert.equal(validateExternal(message,{...sender,documentLifecycle:'active'}),message);
+  for(const documentLifecycle of ['cached','prerender','pending_deletion'])assert.throws(()=>validateExternal(message,{...sender,documentLifecycle}));
   for(const patch of [{origin:'https://evil.example'},{url:'http://127.0.0.1:8790/'},{frameId:1},{id:'another-extension'},{documentId:''},{tab:{}}])assert.throws(()=>validateExternal(message,{...sender,...patch}));
 });
 test('gateway rejects oversized, unknown and extra-secret requests',()=>{

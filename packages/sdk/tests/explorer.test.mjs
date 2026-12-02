@@ -91,6 +91,17 @@ test('real signer result and Keplr signature roundtrip; changed Keplr bytes cann
   await assert.rejects(c.execute({transaction:tx(),wallet:'Keplr',assertActive(){if(!active)throw Error('Dialog closed during Keplr');}},()=>assert.fail('fallback')),/Dialog closed/);
   assert.equal(broadcasts,expectedBroadcasts);assert.equal(c.pending(owner),null);
 
+  // Real Keplr returns signed Long containers for high-bit uint64 accounts.
+  // Keep the full two-signature verification and broadcast path in this case.
+  c.chain.state.info.account_number='18446744073709551614';
+  c.keplr=()=>({...originalKeplr,signDirect:async(...args)=>{
+    const result=await originalKeplr.signDirect(...args);
+    result.signed.accountNumber=result.signed.accountNumber.toSigned();
+    return result;
+  }});
+  const highAccount=await c.execute({transaction:tx(),wallet:'Keplr'},()=>assert.fail('high uint64 account must not downgrade'));
+  assert.equal(highAccount.tx_response.state,'confirmed');assert.equal(broadcasts,expectedBroadcasts+1);
+
 });
 
 const validator='doravaloper16yazemxnx6kk9gcv9wpujk6e27v78ttsjraq0z';

@@ -20,6 +20,7 @@ export interface ExplorerTransaction {
 export class SignerChain {
   constructor(fetcher?: typeof fetch, rest?: string, rpc?: string);
   snapshot(owner: string): Promise<unknown>;
+  recoveryKeyAtHeight(owner: string, id: string | bigint, height: string): Promise<string>;
   query(path: string, body?: unknown, optional?: boolean, height?: string): Promise<unknown>;
 }
 export class ExplorerCoordinator {

@@ -11,6 +11,7 @@ const ready=chrome.storage.local.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'}
 const approvals=new PendingApproval(),chain=new SignerChain();let timer,prepared,activeSigning;
 let passwordChanging=false;
 const removingAccounts = new Set();
+const admittingTabs = new Map();
 const preparing=new Set(),restoreSession=new RestoreSession();
 const REVIEW_REUSE_MS=30000;
 const discard=()=>{if(approvals.current)delete approvals.current.preview;restoreSession.clear();erase(prepared?.signing);erase(activeSigning?.signing);prepared=null;};
@@ -54,7 +55,7 @@ async function trustedPage(sender){
   const contexts=await chrome.runtime.getContexts({documentIds:[sender.documentId]});
   if(!contexts.some(c=>c.documentId===sender.documentId&&c.documentUrl===sender.url&&c.frameId===0))throw Error('Signer page is closed');
 }
-async function handleKeyring(message,sender){
+async function handleKeyring(message,sender,receivedEpoch){
   await trustedPage(sender);
   const {action,args={}}=message;
   if(action==='status')return signerStatus();
@@ -78,15 +79,22 @@ async function handleKeyring(message,sender){
     if((await keyring.status()).unlocked)keyring.touch();
     return signerStatus();
   }
-  if(action==='setup')return keyring.create(args.password,args.confirm);
-  if(action==='unlock')return keyring.unlock(args.password);
+  const isRequest=new URL(sender.url).pathname==='/approve.html';
+  if(action==='setup'||action==='unlock'){
+    const p=isRequest?await approvalContext(message,sender):null;
+    const guard=()=>{
+      if(receivedEpoch!==keyring.epoch)throw Error('Signer was locked. Start again.');
+      if(p)approvals.take(p.id);
+    };
+    guard();
+    return action==='setup'?keyring.create(args.password,args.confirm,guard):keyring.unlock(args.password,guard);
+  }
   if(action==='lock'){keyring.lock();return keyring.status();}
   if(action==='changePassword'){
-    if(approvals.current||passwordChanging)throw Error('Finish or cancel the open request before changing your password.');
+    if(isRequest||approvals.current||passwordChanging)throw Error('Finish or cancel the open request before changing your password.');
     passwordChanging=true;
     try{return await keyring.changePassword(args.oldPassword,args.password,args.confirm);}finally{passwordChanging=false;}
   }
-  const isRequest=new URL(sender.url).pathname==='/approve.html';
   const p=isRequest?await approvalContext(message,sender):null;
   const owner=p?p.request.args.owner:args.owner;
   if(typeof owner!=='string')throw Error('Account is required');
@@ -213,6 +221,7 @@ async function handleKeyring(message,sender){
     await guard();
     const grant=grantKey(p.sender.origin,owner);
     if((await chrome.storage.local.get(grant))[grant]!==p.request.args.walletPublicKey)throw Error('Website permission was revoked');
+    approvals.take(p.id);
     sessionGuard();
   };
   if(action==='prepare'){
@@ -261,12 +270,25 @@ function connectionStatus(id,sender) {
 }
 chrome.runtime.onMessageExternal.addListener((message,sender,reply)=>{
   (async()=>{
-    await ready;validateExternal(message,sender);
-    if(message.method==='ping'){reply({ok:true,result:{version:1,extensionVersion:chrome.runtime.getManifest().version,actions:[...ACTIONS]}});return;}
-    if(message.method==='connectionStatus'){reply(connectionStatus(message.args.requestId,sender));return;}
+    validateExternal(message,sender);
+    if(message.method==='ping'){await ready;reply({ok:true,result:{version:1,extensionVersion:chrome.runtime.getManifest().version,actions:[...ACTIONS]}});return;}
+    if(message.method==='connectionStatus'){await ready;reply(connectionStatus(message.args.requestId,sender));return;}
     const polled = message.method === 'startConnect';
     if (polled) message = {...message, method:'connect'};
-    const grant=grantKey(sender.origin,message.args.owner),saved=await chrome.storage.local.get([grant,vaultKey(message.args.owner)]);
+    // Navigation must also cancel requests that are still waiting for storage.
+    const tabId=sender.tab.id;
+    const admission=admittingTabs.get(tabId)??{readers:0};
+    admission.readers++;
+    admittingTabs.set(tabId,admission);
+    const grant=grantKey(sender.origin,message.args.owner);
+    let saved;
+    try{
+      await ready;
+      saved=await chrome.storage.local.get([grant,vaultKey(message.args.owner)]);
+      if(admittingTabs.get(tabId)!==admission)throw Error('Requesting page navigated; request cancelled');
+    }finally{
+      if(--admission.readers===0&&admittingTabs.get(tabId)===admission)admittingTabs.delete(tabId);
+    }
     if(removingAccounts.has(message.args.owner))throw Error('Account removal is in progress.');
     if(message.method!=='connect'&&saved[grant]!==message.args.walletPublicKey)throw Error('Connect and approve this account in PQC Signer first');
     if(message.method==='getAccount'){
@@ -308,9 +330,10 @@ chrome.runtime.onMessageExternal.addListener((message,sender,reply)=>{
   })().catch(e=>reply({ok:false,error:e.message}));return true;
 });
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
+  const receivedEpoch=keyring.epoch;
   (async()=>{
     await ready;
-    if(message?.op==='keyring'){reply({ok:true,result:await handleKeyring(message,sender)});return;}
+    if(message?.op==='keyring'){reply({ok:true,result:await handleKeyring(message,sender,receivedEpoch)});return;}
     if(!message||!['context','alive','reject'].includes(message.op))throw Error('Unknown internal operation');
     const p=await approvalContext(message,sender);
     if(message.op==='context'){reply({ok:true,result:{id:p.id,request:p.request,origin:p.sender.origin,expires:p.expires,maxExpires:p.maxExpires}});return;}
@@ -318,6 +341,16 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
     fail('Request rejected');reply({ok:true,result:true});
   })().catch(e=>reply({ok:false,error:e.message}));return true;
 });
-chrome.tabs.onUpdated.addListener((id,change)=>{if(approvals.current?.sender.tab.id===id&&(change.status==='loading'||change.url))fail('Requesting page navigated; request cancelled');});
-chrome.tabs.onRemoved.addListener(id=>{const p=approvals.current;if(p&&(p.sender.tab.id===id||p.uiTabId===id))fail('Signer or requesting page closed');});
+chrome.tabs.onUpdated.addListener((id,change)=>{
+  if(change.status!=='loading'&&!change.url)return;
+  admittingTabs.delete(id);
+  if(approvals.current?.sender.tab.id===id)fail('Requesting page navigated; request cancelled');
+});
+function tabGone(id){
+  admittingTabs.delete(id);
+  const p=approvals.current;
+  if(p&&(p.sender.tab.id===id||p.uiTabId===id))fail('Signer or requesting page closed');
+}
+chrome.tabs.onRemoved.addListener(tabGone);
+chrome.tabs.onReplaced.addListener((_added,removed)=>tabGone(removed));
 chrome.windows.onRemoved.addListener(id=>{if(approvals.current?.windowId===id)fail('Signer window closed');});

@@ -54,6 +54,8 @@ html.signer-toolbar-document{width:376px;min-width:376px;height:600px;overflow:h
   font-size:11px;font-weight:600;line-height:16px;margin:0;
 }
 .readiness-dot{width:6px;height:6px;border-radius:50%;background:var(--ok-dot);box-shadow:0 0 0 3px rgba(34,197,94,.20),0 0 10px rgba(34,197,94,.65)}
+.signer-wallet .wallet-readiness[data-state=incomplete]{background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn)}
+.wallet-readiness[data-state=incomplete] .readiness-dot{background:var(--warn);box-shadow:none}
 .signer-wallet #account-network{
   font:500 10.5px/16px var(--font-mono);padding:2px 8px;border-radius:7px;
   background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.09);color:#b4b4c2;

@@ -12,7 +12,7 @@ const record=owner=>({owner,recoveryPublicKey:'synthetic-recovery',verified:{sig
 function fixture(manager=true, supplied={},failRead=false,hash='') {
   const saved={[vaultKey(a)]:record(a),[vaultKey(b)]:record(b),[model.nameKey(a)]:'Personal',[model.nameKey(b)]:'Staking',['grant:http://127.0.0.1:5173:'+a]:'A',['grant:http://127.0.0.1:5173:'+b]:'B',...supplied};
   const opened=[];const nodes=new Map(),events={},changes=[],downloads=[],writes=[];let languageChange, pendingExport, gateCallback, passwordError; const calls=[]; let gateState={unlocked:true};
-  function element(tag='div') {return {parentElement:{},tagName:tag,children:[],attributes:{},value:'',textContent:'',hidden:false,disabled:false,open:false,append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;},setAttribute(k,v){this.attributes[k]=v;},focus(){},click(){if(this.tagName==='a')downloads.push(this.download);return this.onclick?.();}};}
+  function element(tag='div') {return {parentElement:{setAttribute(k,v){this[k]=v;}},tagName:tag,children:[],attributes:{},value:'',textContent:'',hidden:false,disabled:false,open:false,append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;},setAttribute(k,v){this.attributes[k]=v;},focus(){},click(){if(this.tagName==='a')downloads.push(this.download);return this.onclick?.();}};}
   const html=readFileSync(new URL(manager?'../manager.html':'../popup.html',import.meta.url),'utf8');
   for(const [,id] of html.matchAll(/id="([^"]+)"/g))nodes.set(id,element());
   const node=id=>nodes.get(id)||null;
@@ -21,7 +21,7 @@ function fixture(manager=true, supplied={},failRead=false,hash='') {
   const ctx=vm.createContext({...model,assessPassword,N,console,Blob,TextDecoder,URL:{createObjectURL:()=> 'blob:fixture',revokeObjectURL(){}},setTimeout(){},
     sha256:async()=> 'fingerprint',unb64:s=>s,
     mountKeyring:(_host,cb)=>{gateCallback=cb;Promise.resolve().then(()=>cb(gateState));return {state:()=>gateState,refresh:async()=>{},render(){}};},
-    keyringCall:async(action,args)=>{calls.push({action,args});if(action==='syncRotation'||action==='verifyExport')return true;if(action==='changePassword'){if(passwordError)throw Error(passwordError);return true;}return new Promise((resolve,reject)=>{pendingExport=(error)=>error?reject(Error(error)):resolve({public_key_sha256:'new-fingerprint',role:'signing',owner:a,chain_id:N.chainId,network_id:N.networkId});});},generateStrongPassword:()=> 'synthetic',
+    keyringCall:async(action,args)=>{calls.push({action,args});if(action==='focusRequest')return false;if(action==='syncRotation'||action==='verifyExport')return true;if(action==='changePassword'){if(passwordError)throw Error(passwordError);return true;}return new Promise((resolve,reject)=>{pendingExport=(error)=>error?reject(Error(error)):resolve({public_key_sha256:'new-fingerprint',role:'signing',owner:a,chain_id:N.chainId,network_id:N.networkId});});},generateStrongPassword:()=> 'synthetic',
     document:{documentElement:{lang:'en'},getElementById:node,createElement:element},navigator:{language:'en',clipboard:{writeText:async()=>{}}},localStorage:{},location:{hash,assign(){}},downloadBackup:(_file,name)=>downloads.push(name),
     setupSignerLanguage(_d,_s,_l,cb){languageChange=cb;},translate:s=>s,
     window:{addEventListener:(type,cb)=>events[type]=cb},
@@ -110,8 +110,52 @@ test('account read failure blocks empty-account onboarding and offers a working 
 test('fallback account labels are searchable and incomplete backup state is not called ready',async()=>{
  const f=fixture(false,{[model.nameKey(a)]:'',[vaultKey(a)]:{...record(a),verified:{signing:false,recovery:false}}});await f.flush();
  assert.equal(f.node('key-readiness').textContent,'Backup verification needed');
+ assert.equal(f.node('key-readiness').parentElement['data-state'],'incomplete');
  f.node('account-search').value='Account 1';f.node('account-search').oninput();assert.equal(f.options().length,1);
  assert.equal(f.options()[0].children[0].children[0].textContent,'Account 1');
+});
+
+test('resume setup has one heading, retains the same owner and never creates replacement keys',async()=>{
+ const f=fixture(false,{[vaultKey(a)]:{...record(a),verified:{signing:false,recovery:false}}});await f.flush();
+ const before=JSON.stringify(f.saved);
+ await f.node('home-resume').onclick();
+ assert.equal(f.node('screen-add').hidden,false);
+ assert.equal(f.node('add-title').textContent,'Continue account setup');
+ assert.equal(f.node('add-subtitle').hidden,true);
+ assert.equal(f.node('resume-owner').textContent,a);
+ assert.equal(f.node('resume-owner').hidden,false);
+ assert.equal(f.node('resume-instructions').hidden,false);
+ assert.equal(f.node('add-instructions').hidden,true);
+ f.languageChange();assert.equal(f.node('add-subtitle').hidden,true);
+ assert.equal(JSON.stringify(f.saved),before);assert.deepEqual(f.writes,[]);
+ assert.deepEqual(f.calls.map(c=>c.action),['focusRequest']);
+ f.node('back').onclick();f.node('add-account').onclick();
+ assert.equal(f.node('add-title').textContent,'Add account');
+ assert.equal(f.node('add-subtitle').hidden,false);
+ assert.equal(f.node('add-subtitle').textContent,'Connect a Keplr account');
+ assert.equal(f.node('resume-instructions').hidden,true);
+ assert.equal(f.node('resume-owner').hidden,true);
+});
+
+test('empty accounts are distinct from a search with no matches; navigation names the visible screen',async()=>{
+ const empty=fixture(false,{[vaultKey(a)]:null,[vaultKey(b)]:null});await empty.flush();
+ empty.node('nav-accounts').onclick();
+ assert.match(empty.node('account-no-results').textContent,/No accounts added yet/);
+ assert.equal(empty.node('nav-accounts').attributes['aria-current'],'page');
+ const f=fixture(false);await f.flush();
+ assert.equal(f.node('key-readiness').parentElement['data-state'],'saved');
+ f.node('nav-accounts').onclick();f.node('account-search').value='missing';f.node('account-search').oninput();
+ assert.equal(f.node('account-no-results').textContent,'No matching accounts.');
+ await f.options();f.node('account-search').value='';f.node('account-search').oninput();await f.options()[1].onclick();
+ assert.equal(f.node('screen-home').hidden,false);assert.equal(f.node('nav-home').attributes['aria-current'],'page');
+ assert.equal(f.node('nav-accounts').attributes['aria-current'],'false');
+});
+
+test('a verified rotation disables the stale signing-key export before the worker rejects it',async()=>{
+ const f=fixture(true,{[vaultKey(a)]:{...record(a),rotation:{publicKey:'replacement',verified:true}}});await f.flush();
+ assert.equal(f.node('backup-actions').children[0].disabled,true);
+ assert.equal(f.node('backup-actions').children[0].attributes['aria-describedby'],'backup-rotation-note');
+ assert.match(f.node('backup-rotation-note').textContent,/finish or discard/);
 });
 test('password change validates before calling worker, preserves correctable input and clears on navigation',async()=>{
  const f=fixture(false);await f.flush();f.node('nav-settings').onclick();
@@ -123,6 +167,8 @@ test('password change validates before calling worker, preserves correctable inp
  confirm.value=next.value;f.passwordError('Wrong signer password');await f.node('change-signer-password').onclick();
  assert.equal(f.calls.length,1);assert.equal(old.value,'');assert.equal(next.value,'Password123456!');
  f.node('reveal-signer-password').onclick();assert.equal(next.type,'text');assert.equal(confirm.type,'text');
+ assert.equal(f.node('status').attributes['data-tone'],'error');f.languageChange();
+ assert.equal(f.node('status').attributes['data-tone'],'error');
  f.node('nav-home').onclick();assert.equal(next.value,'');assert.equal(confirm.value,'');assert.equal(next.type,'password');
 });
 

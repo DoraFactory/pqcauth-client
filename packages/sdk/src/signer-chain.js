@@ -1,5 +1,13 @@
 import { SIGNER_NETWORK as N } from './signer-config.js';
 import { uint64 } from '@dorafactory/pqcauth-core/protocol';
+import { publicBytes } from './signer-protocol.js';
+function checkedRoleKey(key,owner,id,role){
+  if(!key||key.owner!==owner||key.role!==role||key.algorithm!=='ALGORITHM_ML_DSA_65'||
+     key.status!=='KEY_STATUS_LIVE'||uint64(id)===0n||uint64(key.key_id)!==uint64(id))
+    throw Error('Registered keys unavailable');
+  publicBytes(key.public_key,1952);
+  return key.public_key;
+}
 function checkBlockTime(time) {
   if (!Number.isFinite(time) || Math.abs(Date.now()-time)>120000)
     throw Error('Block time is outside the allowed range. Check your system clock and whether the testnet node is up to date.');
@@ -9,9 +17,10 @@ export class SignerChain {
   async query(path,body,optional=false,height){
     const r=await this.fetcher(this.base+path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:height?{'X-Cosmos-Block-Height':height}:{},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(20000),cache:'no-store',redirect:'error'});
     let d;try{d=await r.json();}catch{throw Error(`Testnet returned an unreadable response (${r.status})`);}
-    const absent=optional&&r.status===500&&d.code===2&&d.message==='codespace pqcauth code 5: PQC account policy not found';
-    if(!r.ok&&r.status===404&&d.code===5&&path.startsWith('/cosmos/auth/v1beta1/account_info/'))throw Error('This account has no on-chain record yet. Receive test DORA, then retry.');
+    const absent=optional&&r.status===500&&d?.code===2&&d.message==='codespace pqcauth code 5: PQC account policy not found';
+    if(!r.ok&&r.status===404&&d?.code===5&&path.startsWith('/cosmos/auth/v1beta1/account_info/'))throw Error('This account has no on-chain record yet. Receive test DORA, then retry.');
     if(!r.ok&&!absent)throw Error(`Testnet query failed (${r.status})`);
+    if(!absent&&(!d||typeof d!=='object'||Array.isArray(d)))throw Error(`Testnet returned an unreadable response (${r.status})`);
     if(height){
       const returned=r.headers.get('x-cosmos-block-height');
       if(absent&&returned===null){
@@ -27,6 +36,41 @@ export class SignerChain {
     return absent?null:d;
   }
   policy(owner){return this.query(`/doravota/pqcauth/v1/accounts/${owner}`,undefined,true);}
+  async policyAtHeight(owner,height){
+    // An unregistered policy query is an HTTP 500 on the current gateway.
+    // Repeating that expected error triggers Chrome extension request backoff.
+    // First use the successful, height-pinned keys endpoint. Registration
+    // atomically writes policy plus both role keys, and current keys cannot be
+    // removed by revocation/history compaction. Thus an explicitly empty,
+    // complete key list proves absence in supported valid chain state.
+    // Never infer absence from a failed, malformed, partial or unpinned reply.
+    const path=`/doravota/pqcauth/v1/accounts/${owner}`;
+    const list=await this.query(path+'/keys?pagination.limit=1',undefined,false,height);
+    if(!Array.isArray(list.keys)||list.keys.length>1||!list.pagination||
+       !(list.pagination.next_key===null||typeof list.pagination.next_key==='string'))
+      throw Error('Invalid PQC key list at the requested block.');
+    if(list.keys.length===0){
+      if(list.pagination.next_key!==null&&list.pagination.next_key!=='')
+        throw Error('Incomplete PQC key list at the requested block.');
+      return null;
+    }
+    // Keys without a readable policy are inconsistent, not an unregistered
+    // account. Keep the error instead of offering to create replacement keys.
+    if(list.keys[0]?.owner!==owner)throw Error('Invalid PQC key list at the requested block.');
+    const result=await this.query(path,undefined,false,height);
+    const policy=result?.policy;
+    if(policy?.owner!==owner||typeof policy.self_enforced!=='boolean')throw Error('Incomplete PQC account state');
+    if(result.active_signing_key)
+      checkedRoleKey(result.active_signing_key,owner,policy.current_signing_key_id,'KEY_ROLE_SIGNING');
+    else if(uint64(policy.pending_effective_height??'0')<=uint64(height))
+      throw Error('Incomplete PQC account state');
+    return result;
+  }
+  async recoveryKeyAtHeight(owner,id,height){
+    const keyId=uint64(id);
+    const result=await this.query(`/doravota/pqcauth/v1/accounts/${owner}/keys/${keyId}`,undefined,false,height);
+    return checkedRoleKey(result?.key,owner,keyId,'KEY_ROLE_RECOVERY');
+  }
   async status(){
     const r=await this.fetcher(this.rpc+'/status',{signal:AbortSignal.timeout(10000),cache:'no-store',redirect:'error'});
     if(!r.ok)throw Error(`Testnet RPC status failed (${r.status})`);
@@ -48,7 +92,7 @@ export class SignerChain {
       if(height===0n||height>0x7fffffffffffffffn)throw Error('Invalid chain account or block height');
       const [params,policy,account]=await Promise.all([
         this.query('/doravota/pqcauth/v1/params',undefined,false,pinned),
-        this.query(`/doravota/pqcauth/v1/accounts/${owner}`,undefined,true,pinned),
+        this.policyAtHeight(owner,pinned),
         this.query(`/cosmos/auth/v1beta1/account_info/${owner}`,undefined,false,pinned)
       ]);
       return {height,time,params,policy,account};
@@ -57,7 +101,7 @@ export class SignerChain {
     checkBlockTime(time);
     if(params.params?.network_id!==N.networkId||params.effective_emergency_mode!=='EMERGENCY_MODE_NORMAL')throw Error('Testnet identity, version, freshness or emergency state mismatch');
     if(!['ENFORCEMENT_MODE_OPTIONAL','ENFORCEMENT_MODE_REQUIRED_FOR_REGISTERED','ENFORCEMENT_MODE_REQUIRED'].includes(params.effective_enforcement_mode))throw Error('PQC enforcement is disabled or unknown');
-    if(!account.info)throw Error('Invalid chain account or block height');
+    if(account?.info?.address!==owner)throw Error('Invalid chain account or block height');
     return {height:height.toString(),params,policy,info:account.info};
   }
 }
@@ -66,7 +110,11 @@ export function assertPlanState(d,s){
   if(s.info.pub_key&&(s.info.pub_key['@type']!=='/cosmos.crypto.secp256k1.PubKey'||s.info.pub_key.key!==d.walletPublicKey))throw Error('Classical public key mismatch');
   const height=uint64(s.height),expiry=uint64(d.timeoutHeight);
   if(expiry<=height||expiry>height+120n)throw Error('Transaction expired or validity is too long');
-  if(d.kind==='register'){if(s.policy)throw Error('Account is already registered');return;}
+  if(d.kind==='register'){
+    if(s.policy===null)return;
+    if(!s.policy?.policy)throw Error('Incomplete PQC account state');
+    throw Error('Account is already registered');
+  }
   const p=s.policy;
   if(!p?.active_signing_key||p.active_signing_key.public_key!==d.signingPublicKey||uint64(p.active_signing_key.key_id).toString()!==d.keyId||uint64(p.policy.policy_version).toString()!==d.policyVersion||uint64(p.policy.pending_effective_height??'0')!==0n)throw Error('PQC policy or signing key changed');
   if(d.kind==='rotate'){
@@ -83,7 +131,8 @@ export function assertPlanState(d,s){
 export function requiresPqc(s) {
   const mode=s.params?.effective_enforcement_mode;
   if(!['ENFORCEMENT_MODE_OPTIONAL','ENFORCEMENT_MODE_REQUIRED_FOR_REGISTERED','ENFORCEMENT_MODE_REQUIRED'].includes(mode))throw Error('Unknown or disabled enforcement mode');
-  if(s.policy && (typeof s.policy.policy?.self_enforced!=='boolean'||!s.policy.active_signing_key))throw Error('Incomplete PQC account state');
+  if(s.policy!==null && typeof s.policy?.policy?.self_enforced!=='boolean')throw Error('Incomplete PQC account state');
   if(s.policy && uint64(s.policy.policy.pending_effective_height??'0')!==0n)throw Error('Protection is changing. Refresh after activation.');
+  if(s.policy && !s.policy.active_signing_key)throw Error('Incomplete PQC account state');
   return !!s.policy?.policy.self_enforced || mode==='ENFORCEMENT_MODE_REQUIRED' || (mode==='ENFORCEMENT_MODE_REQUIRED_FOR_REGISTERED'&&!!s.policy);
 }

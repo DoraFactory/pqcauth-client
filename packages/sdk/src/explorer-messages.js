@@ -6,7 +6,11 @@ import {bytesEqual} from '@dorafactory/pqcauth-core/bytes';
 const B='/cosmos.bank.v1beta1.',S='/cosmos.staking.v1beta1.',D='/cosmos.distribution.v1beta1.',G='/cosmos.gov.v1.';
 export const EXPLORER_TYPES=Object.freeze([B+'MsgSend',S+'MsgDelegate',S+'MsgUndelegate',S+'MsgBeginRedelegate',D+'MsgWithdrawDelegatorReward',D+'MsgWithdrawValidatorCommission',G+'MsgVote',G+'MsgDeposit','/ibc.applications.transfer.v1.MsgTransfer']);
 function fields(v,required,optional=[]){if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>![...required,...optional].includes(k))||required.some(k=>!Object.hasOwn(v,k)))throw Error('Invalid transaction message fields');}
-export function transactionText(v,max=256){if(typeof v!=='string'||new TextEncoder().encode(v).length>max||/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(v))throw Error('Invalid transaction text');return v;}
+export function transactionText(v,max=256){
+  if(typeof v!=='string'||new TextEncoder().encode(v).length>max||/[\p{Cc}\p{Cs}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(v))
+    throw Error('Invalid transaction text');
+  return v;
+}
 function address(v,operator=false){decodeAddress(v,operator?'doravaloper':'dora');return v;}
 function signer(v,owner){if(address(v)!==owner)throw Error('Transaction signer mismatch');return v;}
 function number(v,positive=false){const n=uint64(v);if(positive&&n===0n)throw Error('Expected positive identifier');return n.toString();}
@@ -35,7 +39,9 @@ export function normalizeMessages(messages,owner){
         if(v.sourcePort!=='transfer'||typeof v.sourceChannel!=='string'||!/^channel-(0|[1-9][0-9]{0,19})$/.test(v.sourceChannel))throw Error('Invalid IBC source channel');
         const h=v.timeoutHeight??{revisionNumber:'0',revisionHeight:'0'};fields(h,['revisionNumber','revisionHeight']);
         value={sourcePort:v.sourcePort,sourceChannel:v.sourceChannel,token:coin(v.token),sender:signer(v.sender,owner),receiver:transactionText(v.receiver),timeoutHeight:{revisionNumber:number(h.revisionNumber),revisionHeight:number(h.revisionHeight)},timeoutTimestamp:number(v.timeoutTimestamp??'0'),memo:transactionText(v.memo??'')};
-        if(!value.receiver||value.receiver.trim()!==value.receiver||(!BigInt(value.timeoutTimestamp)&&!BigInt(value.timeoutHeight.revisionHeight)))throw Error('IBC receiver or timeout is missing');break;
+        if(!value.receiver||value.receiver.trim()!==value.receiver||(!BigInt(value.timeoutTimestamp)&&!BigInt(value.timeoutHeight.revisionHeight)))throw Error('IBC receiver or timeout is missing');
+        if(/\p{Default_Ignorable_Code_Point}/u.test(value.receiver))throw Error('Invalid transaction text');
+        break;
       }
       default:throw Error('This operation is not supported for protected accounts yet. No transaction was signed.');
     }

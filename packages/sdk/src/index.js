@@ -16,9 +16,28 @@ export class Session {
   }
 }
 
+// SignDoc.account_number is uint64 on the wire. Keplr can return a signed
+// protobuf Long container for the same 64 bits, even when the request uses
+// unsigned Long. Compare the wire value, not that container's signed decimal
+// rendering. Negative primitive numbers/strings remain invalid.
+function signDocAccountNumber(value) {
+  if (value && typeof value === 'object' && value.__isLong__ === true) {
+    if (typeof value.unsigned !== 'boolean' ||
+        !Number.isInteger(value.low) || value.low < -2147483648 || value.low > 2147483647 ||
+        !Number.isInteger(value.high) || value.high < -2147483648 || value.high > 2147483647) {
+      throw new Error('Invalid protobuf account number');
+    }
+    return ((BigInt(value.high >>> 0) << 32n) | BigInt(value.low >>> 0)).toString();
+  }
+  return uint64(value, 'account number').toString();
+}
+
 export function assertSigned(expected, response, publicKey) {
   const got = response?.signed;
-  if (!got || got.chainId !== expected.chainId || String(got.accountNumber) !== String(expected.accountNumber) ||
+  let sameAccount = false;
+  try { sameAccount = !!got && signDocAccountNumber(got.accountNumber) === signDocAccountNumber(expected.accountNumber); }
+  catch { /* Invalid representations fail closed with the transaction mismatch. */ }
+  if (!got || got.chainId !== expected.chainId || !sameAccount ||
       !bytesEqual(got.bodyBytes, expected.bodyBytes) || !bytesEqual(got.authInfoBytes, expected.authInfoBytes)) {
     throw new Error('Keplr changed the transaction, fees, or account details; broadcast stopped. Rebuild the transaction');
   }

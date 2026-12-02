@@ -43,9 +43,9 @@ export function renderOperationReview(doc,root,plan,tr=s=>s){
   if(plan.kind==='rotate'){
     const bridge=el('div','rotation-bridge');
     const oldNode=el('div','rotation-node');
-    oldNode.append(el('strong','',tr('Current signing key')),el('small','',tr('Deactivates after confirmation')));
+    oldNode.append(el('strong','',tr('Current signing key')),el('small','',tr('Active until the change takes effect')));
     const newNode=el('div','rotation-node is-new');
-    newNode.append(el('strong','',tr('Replacement signing key')),el('small','',tr('Ready to activate')));
+    newNode.append(el('strong','',tr('Replacement signing key')),el('small','',tr('Activates in the next block after confirmation')));
     bridge.append(oldNode,el('span','rotation-arrow','→'),newNode);
     article.append(bridge);
   }

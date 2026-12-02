@@ -6,11 +6,15 @@ import { assertPlanState } from '@dorafactory/pqcauth-sdk/signer-chain';
 import { intentRequest, unsignedParts, buildSignedParts, rotationProofDocument, proofDocument, transactionDocument, verifySignerResult } from '@dorafactory/pqcauth-sdk/signer-protocol';
 import { unlock, erase, publicAccount } from './vault.js';
 export async function registeredKeys(chain,owner,policy,height){
-  if(!policy)return null;
+  if(policy===null)return null;
+  if(!policy?.policy)throw Error('Incomplete PQC account state');
   if(!height)throw Error('Missing snapshot height for registered keys');
-  const r=await chain.query(`/doravota/pqcauth/v1/accounts/${owner}/keys/${p.uint64(policy.policy.recovery_key_id)}`,undefined,false,height);
-  if(!r.key?.public_key||!policy.active_signing_key?.public_key)throw Error('Registered keys unavailable');
-  return {signingPublicKey:policy.active_signing_key.public_key,recoveryPublicKey:r.key.public_key};
+  if(!policy.active_signing_key&&p.uint64(policy.policy.pending_effective_height??'0')>p.uint64(height))
+    throw Error('Protection is changing. Refresh after activation.');
+  const recoveryPublicKey=await chain.recoveryKeyAtHeight(owner,policy.policy.recovery_key_id,height);
+  const signingPublicKey=policy.active_signing_key?.public_key;
+  if(!signingPublicKey||!recoveryPublicKey||signingPublicKey===recoveryPublicKey)throw Error('Registered keys unavailable');
+  return {signingPublicKey,recoveryPublicKey};
 }
 export async function readReviewAccount(chain,owner,guard){
   const state=await chain.snapshot(owner);

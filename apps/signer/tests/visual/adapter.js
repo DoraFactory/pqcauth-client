@@ -2,7 +2,7 @@
 const previewParams=new URLSearchParams(location.search);
 const previewCase=new URLSearchParams(location.search).get('case')||'home';
 const previewPublic=btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
-const previewRegistered=['restore','restore-verified','connect','sign','locked','legacy'].includes(previewCase);
+const previewRegistered=['restore','restore-verified','connect','sign','locked','legacy'].includes(previewCase)||previewCase.startsWith('rotate');
 const previewOwner='dora150rtrmj2f8vl9tem8qpfw36ylw5jg9j2se0yw0',previewListeners=[];
 const previewMakeVault=(owner=previewOwner)=>({v:3,owner,signingPublicKey:previewPublic,recoveryPublicKey:previewPublic,recoveryIsolation:1,records:{signing:{v:3}},verified:{signing:true,recovery:true}});
 let previewVault=['new','restore','empty','setup','status-error','loading','restore-verified'].includes(previewCase)?null:previewMakeVault();
@@ -12,6 +12,7 @@ if(previewCase==='recovery-backup'){previewVault.verified={signing:true,recovery
 if(previewCase==='interrupted'){previewVault.verified={signing:true,recovery:false};previewVault.recoveryAvailable=false;}
 if(previewCase==='old-recovery'){previewVault.records.recovery={v:3};delete previewVault.recoveryIsolation;}
 if(previewCase==='legacy')previewVault.records.signing.v=2;
+if(['rotate-downloaded','rotate-verified'].includes(previewCase))previewVault.rotation={publicKey:previewPublic,verified:previewCase==='rotate-verified'};
 let previewStatus={exists:!['setup','restore','restore-verified'].includes(previewCase),unlocked:!['setup','restore','restore-verified','locked','status-error','recovery-required'].includes(previewCase),epoch:0,hasSavedKeys:!!previewVault,recoveryRequired:previewCase==='recovery-required'};
 const previewSaved=previewVault?{['vault:vota-testnet:'+previewOwner]:previewVault,['ui:account-name:vota-testnet:'+previewOwner]:'Personal account',['grant:http://127.0.0.1:5173:'+previewOwner]:true}:{};
 if(['home','accounts-error'].includes(previewCase)){const second='dora1second-synthetic-account-preview';previewSaved['vault:vota-testnet:'+second]=previewMakeVault(second);previewSaved['ui:account-name:vota-testnet:'+second]='Staking account';}
@@ -19,6 +20,7 @@ const previewPlan={kind:'explorer',owner:previewOwner,feeAmount:'289079000000000
 const vector=previewParams.get('message');
 if(vector!==null)previewPlan.messages=vector==='all'?previewVectors:[previewVectors[Number(vector)]];
 const op=previewParams.get('operation');
+if(previewCase.startsWith('rotate'))Object.assign(previewPlan,{kind:'rotate',newSigningPublicKey:previewPublic});
 if(op&&['send','delegate','register','enable','disable','transfer'].includes(op))Object.assign(previewPlan,{kind:op,recipient:previewOwner,validator:'doravaloper16yazemxnx6kk9gcv9wpujk6e27v78ttsjraq0z',amount:'11000000000000000000'});
 if(previewParams.get('stress')){
  previewSaved['ui:account-name:vota-testnet:'+previewOwner]='Very long account name for audit';
@@ -26,14 +28,15 @@ if(previewParams.get('stress')){
 }
 const previewNotify=changes=>previewListeners.forEach(fn=>fn(changes,'local'));
 globalThis.chrome={runtime:{getManifest:()=>({version:'audit-preview'}),sendMessage(m,cb){try{let result=true;
-if(m.op==='context')result={origin:previewParams.get('stress')?'https://a-very-long-subdomain-for-layout.example.test':'http://127.0.0.1:5173',request:{method:previewCase==='sign'?'sign':'connect',args:{owner:previewOwner}}};
+if(m.op==='context')result={origin:previewParams.get('stress')?'https://a-very-long-subdomain-for-layout.example.test':'http://127.0.0.1:5173',request:{method:previewCase==='sign'||previewCase.startsWith('rotate')?'sign':'connect',args:{owner:previewOwner,...(previewCase.startsWith('rotate')?{kind:'rotate'}:{})}}};
 else if(m.op==='alive'){if(previewCase==='expired')throw Error('Signer request expired');}
 else if(m.action==='reviewAccount'){
   if(previewCase==='network-error')throw Error('Network request timed out. Please retry.');
   if(previewCase==='loading')return;
-  result={state:{height:'100'},keys:previewRegistered?{signingPublicKey:previewPublic,recoveryPublicKey:previewPublic}:null};
+  result={state:{height:'100',policy:previewRegistered?{policy:{pending_effective_height:'0'}}:null},keys:previewRegistered?{signingPublicKey:previewPublic,recoveryPublicKey:previewPublic}:null};
 }
 else if(m.action==='accountView')result=structuredClone(previewVault);
+else if(m.action==='focusRequest')result=false;
 else if(m.action==='status'){if(previewCase==='status-error')throw Error('Storage unavailable');result=previewStatus;}
 else if(m.action==='lock'){previewStatus={...previewStatus,unlocked:false,epoch:previewStatus.epoch+1};}
 else if(m.action==='unlock'){throw Error('Synthetic preview: unlock is disabled');}

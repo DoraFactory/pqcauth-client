@@ -30,8 +30,22 @@ for (const file of ['approve.html', 'manager.html', 'popup.html', 'style.css', '
 }
 const guide = await readFile('../../docs/offline-signing-key-recovery.md', 'utf8');
 const translations = JSON.parse(await readFile('../playground/locales/zh-CN.json', 'utf8'));
-await writeFile(outdir + '/offline-signing-key-recovery.txt', guide);
-await writeFile(outdir + '/offline-signing-key-recovery-zh.txt', guide.split('\n').map(line => translations[line] ?? line).join('\n'));
+// Both offline guides use the same commands and the existing translations.
+const escapeText = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+for (const language of ['en', 'zh-CN']) {
+  const lines = guide.trimEnd().split('\n').map(line => language === 'zh-CN' ? translations[line] ?? line : line);
+  const title = escapeText(lines.shift().replace(/^# /, ''));
+  const blocks = lines.join('\n').trim().split(/\n\s*\n/).map(block => {
+    if (/^ {4}/.test(block)) {
+      const commands = block.split('\n').map(line => line.trimStart()).join('\n');
+      return '<pre><code>' + escapeText(commands) + '</code></pre>';
+    }
+    return '<p>' + escapeText(block) + '</p>';
+  });
+  const file = 'offline-signing-key-recovery' + (language === 'zh-CN' ? '-zh' : '');
+  await writeFile(outdir + '/' + file + '.html', '<!doctype html><html lang="' + language + '"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + title + '</title><link rel="stylesheet" href="recovery-guide.css"><main><h1>' + title + '</h1>' + blocks.join('\n') + '</main></html>\n');
+}
+await copyFile('recovery-guide.css', outdir + '/recovery-guide.css');
 for (const dir of ['fonts', 'icons']) {
   await cp('assets/' + dir, outdir + '/assets/' + dir, {
     recursive: true,

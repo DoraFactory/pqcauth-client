@@ -10,7 +10,7 @@ import {wallet,fakeChain,oldPasswordVault} from './fixtures.mjs';
 import {SignerChain} from '@dorafactory/pqcauth-sdk/signer-chain';import {vaultKey} from '../src/vault.js';import {grantKey} from '../src/gateway.js';
 const listeners={},saved={},windows=[],extraContexts=[];let seq=1;
 const event=name=>({addListener:fn=>listeners[name]=fn});
-globalThis.chrome={runtime:{getManifest:()=>({version:'0.1.22'}),id:'extension',getContexts:async(filter={})=>[...windows.map(w=>({contextType:'TAB',documentId:'approval-doc-'+w.id,tabId:w.id+100,windowId:w.id,documentUrl:w.url,frameId:0})),...extraContexts].filter(c=>(!filter.documentIds||filter.documentIds.includes(c.documentId))&&(!filter.documentUrls||filter.documentUrls.includes(c.documentUrl))&&(!filter.contextTypes||filter.contextTypes.includes(c.contextType))),getURL:p=>'chrome-extension://extension/'+p,onMessageExternal:event('external'),onMessage:event('internal')},storage:{local:{setAccessLevel:async()=>{},get:async keys=>Object.fromEntries((keys===null?Object.keys(saved):Array.isArray(keys)?keys:[keys]).filter(k=>k in saved).map(k=>[k,saved[k]])),set:async v=>Object.assign(saved,v),remove:async keys=>{for(const k of [].concat(keys))delete saved[k];}}},windows:{create:async options=>{const id=seq++;windows.push({id,...options});return {id,tabs:[{id:id+100}]};},remove:async()=>{},onRemoved:event('windowRemoved')},tabs:{get:async()=>({url:N.origin+'/signer/'}),onRemoved:event('tabRemoved'),onUpdated:event('tabUpdated'),create:async()=>{}},action:{onClicked:event('click')}};
+globalThis.chrome={runtime:{getManifest:()=>({version:'0.1.22'}),id:'extension',getContexts:async(filter={})=>[...windows.map(w=>({contextType:'TAB',documentId:'approval-doc-'+w.id,tabId:w.id+100,windowId:w.id,documentUrl:w.url,frameId:0})),...extraContexts].filter(c=>(!filter.documentIds||filter.documentIds.includes(c.documentId))&&(!filter.documentUrls||filter.documentUrls.includes(c.documentUrl))&&(!filter.contextTypes||filter.contextTypes.includes(c.contextType))),getURL:p=>'chrome-extension://extension/'+p,onMessageExternal:event('external'),onMessage:event('internal')},storage:{local:{setAccessLevel:async()=>{},get:async keys=>Object.fromEntries((keys===null?Object.keys(saved):Array.isArray(keys)?keys:[keys]).filter(k=>k in saved).map(k=>[k,saved[k]])),set:async v=>Object.assign(saved,v),remove:async keys=>{for(const k of [].concat(keys))delete saved[k];}}},windows:{create:async options=>{const id=seq++;windows.push({id,...options});return {id,tabs:[{id:id+100}]};},remove:async()=>{},onRemoved:event('windowRemoved')},tabs:{get:async()=>({url:N.origin+'/signer/'}),onRemoved:event('tabRemoved'),onUpdated:event('tabUpdated'),onReplaced:event('tabReplaced'),create:async()=>{}},action:{onClicked:event('click')}};
 SignerChain.prototype.snapshot=async owner=>fakeChain(saved[vaultKey(owner)],false).snapshot();
 SignerChain.prototype.query=async()=>({gas_info:{gas_used:'300000'}});
 await import('../src/worker.js');
@@ -50,6 +50,30 @@ test('actual worker grants only after popup completion; getAccount returns publi
 });
 test('actual worker cancels on requester navigation and rejects old popup response',async()=>{
   const q=request();await flush();const win=windows.at(-1);listeners.tabUpdated(1,{status:'loading'});assert.equal((await q.done).ok,false);assert.equal((await internal('finish',win)).ok,false);
+});
+test('tab navigation and closure during initial storage lookup cancel admission before opening a window',async()=>{
+  const original=chrome.storage.local.get;
+  try{
+    for(const cancel of [()=>listeners.tabUpdated(from.tab.id,{status:'loading'}),()=>listeners.tabRemoved(from.tab.id),()=>listeners.tabReplaced(10,from.tab.id)]){
+      const read=Promise.withResolvers(),resume=Promise.withResolvers();
+      chrome.storage.local.get=async keys=>{read.resolve();await resume.promise;return original(keys);};
+      const before=windows.length,pending=request();
+      await read.promise;cancel();resume.resolve();
+      assert.equal((await pending.done).ok,false);
+      assert.equal(windows.length,before);
+    }
+  }finally{chrome.storage.local.get=original;}
+});
+test('a closed approval cannot resume an unlock from its old document',async()=>{
+  const pending=request();await flush();const win=windows.at(-1);
+  await internal('keyring',win,{action:'lock'});
+  await internal('reject',win);await pending.done;
+  const stale=await internal('keyring',win,{action:'unlock',args:{password:'synthetic-master-R8mQ2vK9xT4pN7zF6bW3jH5c'}});
+  assert.equal(stale.ok,false);
+  assert.equal((await internal('keyring',win,{action:'status'})).result.unlocked,false);
+  const fresh=request();await flush();const current=windows.at(-1);
+  assert.equal((await internal('keyring',current,{action:'unlock',args:{password:'synthetic-master-R8mQ2vK9xT4pN7zF6bW3jH5c'}})).ok,true);
+  await internal('reject',current);await fresh.done;
 });
 test('actual worker cancels on closing popup, and rejects another concurrent approval',async()=>{
   const first=request();await flush();const win=windows.at(-1),second=request();assert.match((await second.done).error,/Another/);listeners.windowRemoved(win.id);assert.equal((await first.done).ok,false);
@@ -135,7 +159,7 @@ test('actual worker verifies registered backup before setup and saves only after
   try{
     await invoke('lock');for(const k of Object.keys(saved))delete saved[k];
     SignerChain.prototype.snapshot=async()=>fakeChain(legacy,true).snapshot();
-    SignerChain.prototype.query=async()=>({key:{public_key:legacy.recoveryPublicKey}});
+    SignerChain.prototype.query=async()=>({key:{owner:wallet.owner,key_id:'2',role:'KEY_ROLE_RECOVERY',status:'KEY_STATUS_LIVE',algorithm:'ALGORITHM_ML_DSA_65',public_key:legacy.recoveryPublicKey}});
     assert.equal((await invoke('status')).result.exists,false);
     const wrong=await invoke('verifyRestore',{record:legacy.records.signing,password:'wrong'});assert.equal(wrong.ok,false);assert.deepEqual(saved,{});
     const checked=await invoke('verifyRestore',{record:legacy.records.signing,password:'old-password'});assert.deepEqual(checked,{ok:true,result:true});assert.deepEqual(saved,{});
@@ -281,13 +305,14 @@ test('manual rotation sync checks both chain keys and pending height before acti
  try{
   await invoke('unlock',{password:'synthetic-master-R8mQ2vK9xT4pN7zF6bW3jH5c'});
   const draft={verified:true,publicKey:'replacement',record:{v:3}};
-  saved[key]={owner,signingPublicKey:'current',recoveryPublicKey:'recovery',records:{signing:{v:3}},rotation:draft};
+  const recoveryPublicKey=b64(new Uint8Array(1952).fill(1));
+  saved[key]={owner,signingPublicKey:'current',recoveryPublicKey,records:{signing:{v:3}},rotation:draft};
   const policy={active_signing_key:{public_key:'current'},policy:{recovery_key_id:'2',pending_effective_height:'0'}};
-  let recovery='other';
+  let recovery=b64(new Uint8Array(1952).fill(2));
   SignerChain.prototype.snapshot=async()=>({height:'101',policy});
-  SignerChain.prototype.query=async()=>({key:{public_key:recovery}});
+  SignerChain.prototype.query=async()=>({key:{owner,key_id:'2',role:'KEY_ROLE_RECOVERY',status:'KEY_STATUS_LIVE',algorithm:'ALGORITHM_ML_DSA_65',public_key:recovery}});
   assert.match((await invoke('syncRotation',{owner})).error,/differ from the chain/);
-  recovery='recovery';policy.active_signing_key.public_key='replacement';policy.policy.pending_effective_height='102';
+  recovery=recoveryPublicKey;policy.active_signing_key.public_key='replacement';policy.policy.pending_effective_height='102';
   assert.match((await invoke('syncRotation',{owner})).error,/after activation/);
   assert.equal(saved[key].rotation,draft);
   policy.policy.pending_effective_height='0';

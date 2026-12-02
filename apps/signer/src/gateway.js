@@ -2,7 +2,8 @@ import { SIGNER_CHANNEL, SIGNER_IDLE_MS, SIGNER_SETUP_MAX_MS } from '@dorafactor
 import { SIGNER_ORIGINS } from '@dorafactory/pqcauth-sdk/signer-config';
 import { exact, walletRequest, intentRequest } from '@dorafactory/pqcauth-sdk/signer-protocol';
 export function validateExternal(message,sender){
-  if(sender.id||!SIGNER_ORIGINS.includes(sender.origin)||!Number.isInteger(sender.tab?.id)||sender.frameId!==0||typeof sender.documentId!=='string'||!sender.documentId)throw Error('Only the approved top-level test page can connect');
+  if(sender.id||!SIGNER_ORIGINS.includes(sender.origin)||!Number.isInteger(sender.tab?.id)||sender.frameId!==0||typeof sender.documentId!=='string'||!sender.documentId||
+     (sender.documentLifecycle!==undefined&&sender.documentLifecycle!=='active'))throw Error('Only the approved top-level test page can connect');
   const url=new URL(sender.url);if(url.origin!==sender.origin)throw Error('Unapproved website');
   if(JSON.stringify(message).length>32768)throw Error('Request too large');
   exact(message,['channel','method','args']);if(message.channel!==SIGNER_CHANNEL)throw Error('Unknown channel');

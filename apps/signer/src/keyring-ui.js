@@ -47,7 +47,7 @@ export function mountKeyring(host,onChange=()=>{},options={}){
     host.setAttribute('data-keyring-state',state.loading?'loading':state.unlocked?'unlocked':state.exists?'locked':'setup');
     bar.hidden=state.loading||!state.exists;panel.hidden=!!state.unlocked;
     badge.textContent=tr(state.unlocked?'Signer unlocked':state.exists?'Signer locked':'First-time setup');lock.hidden=!state.unlocked;
-    title.textContent=tr(waiting?'Checking existing keys…':failed?'Unable to check saved keys':restore?'Existing keys need recovery':state.exists?'Unlock your signer':existing?'Keep your existing PQC keys':accountState==='registered'?'Restore your registered key':'Create signer password');
+    title.textContent=tr(waiting?'Checking existing keys…':failed?'Unable to check saved keys':restore?'Local keyring unavailable':state.exists?'Unlock your signer':existing?'Keep your existing PQC keys':accountState==='registered'?'Restore your registered key':'Create signer password');
     help.textContent=tr(waiting?'Checking this account before offering any setup options.':failed?'Saved-key status is unavailable. No new keys will be created.':restore?'The local keyring is missing. Use your original working profile or import your backup in a separate browser profile.':state.exists?'One password unlocks all accounts in this signer.':existing?'Your PQC keys are already saved. Set one signer unlock password, then enter the old key password once to update their encryption. The keys and registered account stay the same.':accountState==='registered'?'This account already has registered PQC keys. Set a local unlock password, then import the matching signing backup. No new PQC key will be created.':'One password protects the keys stored in this signer.');
     if(restoring){title.textContent=tr('Set up this device');help.textContent=tr('Your account is already registered, but its signing key is not saved in this extension. First create a password to protect imported keys on this device. No new PQC key will be created.');}
     restoreSteps.hidden=oldPasswordHelp.hidden=!restoring;
@@ -60,7 +60,7 @@ export function mountKeyring(host,onChange=()=>{},options={}){
     }
     label.textContent=tr(state.exists?'Signer password':restoring?'New device unlock password':'New signer password');confirmLabel.textContent=tr(restoring?'Confirm new device password':'Confirm signer password');generate.textContent=tr('Generate strong password');lock.textContent=tr('Lock signer');
     recoveryHelp.hidden=state.unlocked||waiting||failed||(!state.exists&&!restore);
-    recoveryGuide.href=document.documentElement.lang==='zh-CN'?'offline-signing-key-recovery-zh.txt':'offline-signing-key-recovery.txt';
+    recoveryGuide.href=document.documentElement.lang==='zh-CN'?'offline-signing-key-recovery-zh.html':'offline-signing-key-recovery.html';
     recoveryGuide.textContent=tr('Only have the recovery key? View the offline CLI recovery guide.');
     recoverySummary.textContent=tr(restore?'How to restore access':'Forgot your password?');
     backupPasswordNote.textContent=tr('New key files open without a password. Older encrypted backups need the password used when they were saved.');
@@ -105,7 +105,7 @@ export function mountKeyring(host,onChange=()=>{},options={}){
     if(!state.exists&&password.value!==confirm.value){setFeedback('Confirm the same password to continue.');confirm.focus();return;}
     busy=true;render();
     let value=password.value,confirmation=confirm.value;
-    try{await keyringCall(state.exists?'unlock':'setup',{password:value,confirm:confirmation});clear();await refresh();}
+    try{await keyringCall(state.exists?'unlock':'setup',{password:value,confirm:confirmation},options.requestId);clear();await refresh();}
     catch(e){clear();setFeedback(e.message);}finally{value='';confirmation='';busy=false;render();}
   };
   lockConfirm.onclick=async()=>{try{await keyringCall('lock');lockWarning.hidden=true;await refresh();}catch(e){setFeedback(e.message);}};

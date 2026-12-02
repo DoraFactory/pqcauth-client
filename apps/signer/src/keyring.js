@@ -11,10 +11,26 @@ export const KEYRING_KEY = 'signer:keyring:v1';
 export const IDLE_MS = 5 * 60 * 1000;
 const enc = new TextEncoder();
 const json = value => enc.encode(JSON.stringify(value));
+// Chrome storage may reorder object properties. Compare every stored field and
+// value, not JSON insertion order; a changed/missing/extra field still fails.
+function sameStoredValue(a,b){
+  if(a===b)return true;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+  const keys=Object.keys(a);
+  return keys.length===Object.keys(b).length&&keys.every(key=>Object.hasOwn(b,key)&&sameStoredValue(a[key],b[key]));
+}
 const random = n => crypto.getRandomValues(new Uint8Array(n));
 const rootAAD = r => json(['Dora PQC keyring',r.v,r.id,r.salt,r.exportSalt,r.kdf]);
 const seedAAD = r => json(['Dora PQC local key',r.v,r.keyring,r.chain_id,r.network_id,r.owner,r.role,r.public_key_sha256]);
 const KDF = 'PBKDF2-SHA256-600000';
+function savedKeyState(entries){
+  const vaults=Object.entries(entries)
+    .filter(([k])=>k.startsWith('vault:')||k.startsWith('keyring:staged:vault:'))
+    .map(([,vault])=>vault);
+  const hasSavedKeys=vaults.some(v=>v?.records?.signing||v?.records?.recovery||v?.rotation?.record);
+  const recoveryRequired=vaults.some(v=>[v?.records?.signing,v?.records?.recovery,v?.rotation?.record].some(r=>r?.v===3));
+  return {hasSavedKeys,recoveryRequired};
+}
 function bytes(value, length) { const v=unb64(value); if(v.length!==length||b64(v)!==value)throw Error('Invalid encrypted keyring');return v; }
 async function derive(password,salt){
   const input=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveKey']);
@@ -44,7 +60,16 @@ async function unwrap(header,password){
 // account keys are written to local/session storage. Only trusted export UI receives a seed.
 export class Keyring {
   constructor(storage,now=Date.now,onLock=()=>{}){this.storage=storage;this.now=now;this.onLock=onLock;this.epoch=0;this.session=null;this.queue=Promise.resolve();this.recoveryDrafts=new Map();}
-  serial(task){const result=this.queue.then(task);this.queue=result.catch(()=>{});return result;}
+  serial(task){
+    const epoch=this.epoch;
+    const result=this.queue.then(()=>{
+      if(this.epoch!==epoch)throw Error('Signer was locked. Start again.');
+      return task(epoch);
+    });
+    // Keep ordering only. An export result can contain a plaintext backup.
+    this.queue=result.then(()=>{},()=>{});
+    return result;
+  }
   clearRecovery(owner){if(owner)this.recoveryDrafts.delete(owner);else this.recoveryDrafts.clear();}
   lock(){this.clearRecovery();this.session=null;this.epoch++;this.onLock();}
   check(){if(this.session&&this.now()>=this.session.expires)this.lock();if(!this.session)throw Error('Signer is locked. Unlock it to continue.');return this.session;}
@@ -53,30 +78,30 @@ export class Keyring {
   async status(){
     if(this.session&&this.now()>=this.session.expires)this.lock();
     const h=(await this.storage.get(KEYRING_KEY))[KEYRING_KEY];
-    const saved=h?[]:Object.entries(await this.storage.get(null)).filter(([k,v])=>k.startsWith('vault:')&&v?.records?.signing).map(([,v])=>v);
-    const recoveryRequired=!h&&saved.some(v=>v.records.signing.v===3);
+    const {hasSavedKeys,recoveryRequired}=h?{hasSavedKeys:false,recoveryRequired:false}:savedKeyState(await this.storage.get(null));
     if(recoveryRequired&&this.session)this.lock();
-    return {exists:!!h,unlocked:!!this.session,epoch:this.epoch,expires:this.session?.expires||0,hasSavedKeys:saved.length>0,recoveryRequired};
+    return {exists:!!h,unlocked:!!this.session,epoch:this.epoch,expires:this.session?.expires||0,hasSavedKeys,recoveryRequired};
   }
-  async activate(raw,header,epoch){
+  async activate(raw,header,epoch,guard){
     const key=await crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['encrypt','decrypt']);
     if(this.epoch!==epoch)throw Error('Signer was locked. Start again.');
+    guard();
     this.session={key,header,expires:this.now()+IDLE_MS};
   }
-  create(password,confirm){return this.serial(async()=>{
+  create(password,confirm,guard=()=>{}){return this.serial(async epoch=>{
     if(password!==confirm)throw Error('Passwords do not match. Enter the same password again.');
     if((await this.storage.get(KEYRING_KEY))[KEYRING_KEY])throw Error('Signer password already exists. Unlock instead.');
     const entries=await this.storage.get(null);
-    if(Object.entries(entries).some(([k,v])=>k.startsWith('vault:')&&v?.records?.signing?.v===3))throw Error('Signer keyring is missing. Restore from your backups.');
-    const epoch=this.epoch,raw=random(32);
+    if(savedKeyState(entries).recoveryRequired)throw Error('Signer keyring is missing. Restore from your backups.');
+    const raw=random(32);
     try{const header=await wrap(raw,password);if(this.epoch!==epoch)throw Error('Signer was locked. Start again.');
-      await this.storage.set({[KEYRING_KEY]:header});await this.activate(raw,header,epoch);return this.status();
+      guard();await this.storage.set({[KEYRING_KEY]:header});await this.activate(raw,header,epoch,guard);return this.status();
     }finally{raw.fill(0);}
   });}
-  unlock(password){return this.serial(async()=>{
-    const epoch=this.epoch,header=(await this.storage.get(KEYRING_KEY))[KEYRING_KEY];
+  unlock(password,guard=()=>{}){return this.serial(async epoch=>{
+    const header=(await this.storage.get(KEYRING_KEY))[KEYRING_KEY];
     const raw=await unwrap(header,password);
-    try{await this.activate(raw,header,epoch);return this.status();}finally{raw.fill(0);}
+    try{await this.activate(raw,header,epoch,guard);return this.status();}finally{raw.fill(0);}
   });}
   changePassword(oldPassword,password,confirm){return this.serial(async()=>{
     const guard=this.capture(),s=this.check();
@@ -183,7 +208,7 @@ export class Keyring {
     const stage='keyring:staged:'+vaultKey(owner);await beforeSave();guard();await this.storage.set({[stage]:{...next,records:{signing:next.records.signing}}});guard();
     const staged=(await this.storage.get(stage))[stage];
     const seed=await this.seed(staged.records.signing,owner,'signing');seed.fill(0);
-    if(JSON.stringify(staged)!==JSON.stringify({...next,records:{signing:next.records.signing}}))throw Error('Converted account verification failed');
+    if(!sameStoredValue(staged,{...next,records:{signing:next.records.signing}}))throw Error('Converted account verification failed');
     if(next.records.recovery)staged.records.recovery=next.records.recovery;else staged.recoveryIsolation=1;
     const result=await this.save(owner,staged,guard,beforeSave);await this.storage.remove(stage);return result;
   });}
@@ -341,6 +366,7 @@ export class Keyring {
       if(onChain?.[role+'PublicKey']&&onChain[role+'PublicKey']!==pub)throw Error('This backup does not match the registered key');
       const next={...(v||{v:3,owner,records:{},verified:{signing:false,recovery:false},...onChain}),[role+'PublicKey']:pub,
         records:{...v?.records},verified:{...v?.verified,[role]:true}};
+      if(next.signingPublicKey===next.recoveryPublicKey)throw Error('Signing and recovery keys must differ');
       if(role==='signing'){
         if(!onChain&&record.peer_sha256&&[4,5].includes(record.v)){
           if(next.recoveryPublicKey&&await sha256(unb64(next.recoveryPublicKey))!==record.peer_sha256)

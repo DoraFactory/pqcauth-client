@@ -15,6 +15,9 @@ const pendingKey=owner=>storageKey(N.chainId,owner,'pending');
 const pending=()=>wallet?JSON.parse(localStorage.getItem(pendingKey(wallet.bech32Address))||'null'):null;
 const config=()=>configPromise||(configPromise=fetch('/api/config',{signal:AbortSignal.timeout(8000)}).then(r=>{if(!r.ok)throw Error('Local testnet service unavailable');return r.json();}).catch(e=>{configPromise=null;throw e;}));
 const chain=new SignerChain(async(url,options)=>{
+  // Keep the fixed RPC status query on the existing same-origin proxy.
+  // The local portal deliberately permits only connect-src 'self'.
+  if(url===N.rpc+'/status')url='/api/network-status';
   if(options.method==='POST'){const c=await config();options={...options,headers:{...options.headers,'X-Pqc-Token':c.token}};}
   return fetch(url,options);
 },'/rest');

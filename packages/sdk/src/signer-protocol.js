@@ -80,6 +80,8 @@ export function transactionDocument(d,proofs={}) {
 export function verifySignerResult(request, account, result, algorithm) {
   intentRequest(request);if(account.owner!==request.owner)throw Error('Signer account mismatch');
   exact(result,['plan','proofs','bodyBytes','authInfoBytes']); const d=validatePlan(result.plan);
+  if(d.kind==='rotate'&&account.replacementPublicKey&&account.replacementPublicKey!==d.signingPublicKey&&account.replacementPublicKey!==d.newSigningPublicKey)
+    throw Error('Replacement signing key changed. Prepare the rotation again.');
     // A verified local replacement may have become active since getAccount.
     // The approval worker independently reconciles it; also require pinned chain state below.
     if(account.replacementPublicKey && account.replacementPublicKey===d.signingPublicKey){

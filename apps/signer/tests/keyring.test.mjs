@@ -38,6 +38,43 @@ test('authenticated encryption rejects cross-account, role, network, keyring and
   for(const changed of [{owner:'other'},{role:'recovery'},{network_id:'other'},{keyring:crypto.randomUUID()},{public_key_sha256:'a'.repeat(64)},{ct:b64(new Uint8Array(48))}])await assert.rejects(keyring.seed({...r,...changed},wallet.owner,'signing'));
   await assert.rejects(keyring.seed(r,'other','signing'));await assert.rejects(keyring.seed(r,wallet.owner,'recovery'));
 });
+test('the queue only retains completion and a manual lock invalidates waiting setup or unlock',async()=>{
+  const storage=memoryStorage(),keyring=new Keyring(storage);
+  const publicResult={label:'returned to caller only'};
+  assert.equal(await keyring.serial(()=>publicResult),publicResult);
+  assert.equal(await keyring.queue,undefined);
+  const setup=keyring.create(password,password);
+  keyring.lock();
+  await assert.rejects(setup,/locked/);
+  assert.equal(storage.saved[KEYRING_KEY],undefined);
+  await keyring.create(password,password);
+  keyring.lock();
+  const unlock=keyring.unlock(password);
+  keyring.lock();
+  await assert.rejects(unlock,/locked/);
+  assert.equal((await keyring.status()).unlocked,false);
+  await keyring.unlock(password);
+  assert.equal((await keyring.status()).unlocked,true);
+});
+test('orphaned managed ciphertext requires recovery before setting a new password',async()=>{
+  const staged='keyring:staged:'+vaultKey(wallet.owner);
+  for(const initial of [{[staged]:{records:{signing:{v:3}}}},{[vaultKey(wallet.owner)]:{rotation:{record:{v:3}}}}]){
+    const storage=memoryStorage(initial),keyring=new Keyring(storage);
+    assert.equal((await keyring.status()).recoveryRequired,true);
+    await assert.rejects(keyring.create(password,password),/keyring is missing/);
+    assert.deepEqual(storage.saved,initial);
+  }
+});
+test('pairing an unregistered backup requires independent signing and recovery keys before saving',async()=>{
+  const {keyring}=await fixture(),other=await fixture(),owner=wallet.owner;
+  await keyring.createAccount(owner);
+  const signing=await keyring.exportBackup(owner,'signing');
+  await other.keyring.importBackup(owner,{...signing,peer_sha256:null});
+  const before=await other.keyring.account(owner);
+  const recovery={...signing,role:'recovery',peer_sha256:signing.public_key_sha256};
+  await assert.rejects(other.keyring.importBackup(owner,recovery),/keys must differ/);
+  assert.deepEqual(await other.keyring.account(owner),before);
+});
 test('plaintext exports survive a password change and a fresh signer can import the pair',async()=>{
   const {keyring,storage}=await fixture(),v=await keyring.createAccount(wallet.owner);
   const signing=await keyring.exportBackup(wallet.owner,'signing'),recovery=await keyring.exportBackup(wallet.owner,'recovery');
@@ -66,6 +103,30 @@ test('legacy conversion is explicit, preserves keys, and wrong password or faile
   const converted=await keyring.migrate(wallet.owner,nextPassword);assert.equal(converted.signingPublicKey,legacy.signingPublicKey);assert.equal(converted.recoveryPublicKey,legacy.recoveryPublicKey);assert.equal(converted.records.signing.v,3);
   assert.ok(!Object.keys(storage.saved).some(k=>k.startsWith('keyring:staged:')));
   keyring.lock();await keyring.unlock(password);const pair=await keyring.keys(converted.records.signing,null,wallet.owner,'signing');assert.equal(b64(pair.publicKey),legacy.signingPublicKey);erase(pair);
+});
+test('legacy conversion accepts storage property reordering but rejects changed staged metadata',async()=>{
+  const sorted=value=>Array.isArray(value)?value.map(sorted):value&&typeof value==='object'
+    ?Object.fromEntries(Object.keys(value).sort().map(key=>[key,sorted(value[key])])):value;
+  const {keyring,storage}=await fixture(),legacy=await oldPasswordVault('old-password');
+  legacy.verified.recovery=false;
+  await storage.set({[vaultKey(wallet.owner)]:legacy});
+  const set=storage.set;
+  storage.set=async values=>{
+    const reordered=sorted(values);
+    for(const [key,value]of Object.entries(reordered))if(key.startsWith('keyring:staged:'))value.verified.signing=false;
+    return set(reordered);
+  };
+  await assert.rejects(keyring.migrate(wallet.owner,'old-password'),/Converted account verification failed/);
+  assert.deepEqual(await keyring.account(wallet.owner),legacy);
+  storage.set=values=>set(sorted(values));
+  const converted=await keyring.migrate(wallet.owner,'old-password');
+  assert.equal(converted.signingPublicKey,legacy.signingPublicKey);
+  assert.equal(converted.recoveryPublicKey,legacy.recoveryPublicKey);
+  assert.deepEqual(converted.records.recovery,legacy.records.recovery);
+  const before=await openSeed(legacy.records.signing,'old-password',binding(wallet.owner,'signing'));
+  const after=await keyring.seed(converted.records.signing,wallet.owner,'signing');
+  try{assert.deepEqual(after,before);}finally{before.fill(0);after.fill(0);}
+  assert.ok(!Object.keys(storage.saved).some(key=>key.startsWith('keyring:staged:')));
 });
 test('backup import uses old password once and rejects mismatched registered keys or cancelled requests',async()=>{
   const {keyring}=await fixture(),legacy=await generateVault(wallet.owner,nextPassword);
@@ -251,6 +312,8 @@ test('rotation survives restart and switches only after the active signing and r
   assert.equal(result.plan.newKeyId,'14');
   assert.equal(result.plan.newSigningPublicKey,candidate);
   verifySignerResult(intent,old,result,ml_dsa65);
+  verifySignerResult(intent,{...old,replacementPublicKey:candidate},result,ml_dsa65);
+  assert.throws(()=>verifySignerResult(intent,{...old,replacementPublicKey:old.recoveryPublicKey},result,ml_dsa65),/Replacement signing key changed/);
   for(const field of ['transaction','replacement']){
     const other=structuredClone(result);
     other.proofs[field]=result.proofs[field==='replacement'?'transaction':'replacement'];

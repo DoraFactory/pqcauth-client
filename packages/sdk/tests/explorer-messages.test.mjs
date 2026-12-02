@@ -1,9 +1,17 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
-import {normalizeMessages,validateMessages,encodeMessages,reviewMessages,EXPLORER_TYPES} from '../src/explorer-messages.js';
+import {normalizeMessages,validateMessages,encodeMessages,reviewMessages,transactionText,EXPLORER_TYPES} from '../src/explorer-messages.js';
 import {intentRequest,verifySignerResult} from '../src/signer-protocol.js';
 import {wallet} from '../../../apps/signer/tests/fixtures.mjs';
 const fixture=JSON.parse(readFileSync(new URL('./explorer-message-vectors.json',import.meta.url)));
 const {owner,vectors}=fixture;
+test('review text round-trips UTF-8 and recipient identifiers must remain visible',()=>{
+  const visible='Payment '+String.fromCodePoint(0x5D0,0x5D1,0x1F642);
+  assert.equal(transactionText(visible),new TextDecoder().decode(new TextEncoder().encode(visible)));
+  for(const cp of [0x061C,0x200E,0x200F,0x2028,0x2029,0xD800])
+    assert.throws(()=>transactionText('memo'+String.fromCharCode(cp)),/Invalid transaction text/);
+  const ibc=vectors.find(v=>v.message.typeUrl.endsWith('MsgTransfer')).message;
+  assert.throws(()=>normalizeMessages([{...ibc,value:{...ibc.value,receiver:'address'+String.fromCharCode(0x200B)}}],owner));
+});
 for(const {message,hex} of vectors)test('reference protobuf bytes and readable review: '+message.typeUrl+' '+(message.value.timeoutTimestamp||''),()=>{
  const messages=normalizeMessages([message],owner);assert.equal(Buffer.from(encodeMessages(messages,owner)[0]).toString('hex'),hex);
  const review=reviewMessages(messages,owner);assert.ok(review.length>30);assert.ok(!review.includes('[object Object]'));
