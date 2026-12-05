@@ -3,7 +3,7 @@ import {normalizeMessages} from '@dorafactory/pqcauth-sdk/explorer-messages';
 import test from 'node:test';import assert from 'node:assert/strict';
 import {ml_dsa65} from '@noble/post-quantum/ml-dsa.js';
 import {generateVault,verifyBackup,importBackup,unlock,erase,publicAccount} from '../src/vault.js';
-import {prepare,approve} from '../src/engine.js';
+import {prepare,approve,registeredKeys} from '../src/engine.js';
 import {verifySignerResult} from '@dorafactory/pqcauth-sdk/signer-protocol';
 import {assertPlanState} from '@dorafactory/pqcauth-sdk/signer-chain';
 import {wallet,owner,fakeChain} from './fixtures.mjs';
@@ -31,6 +31,31 @@ test('registered import requires matching public key and does not require recove
   const imported=await importBackup(null,v.records.signing,password,owner,'signing',{signingPublicKey:v.signingPublicKey,recoveryPublicKey:v.recoveryPublicKey});
   assert.equal(imported.records.recovery,undefined);
   await assert.rejects(importBackup(null,v.records.signing,password,owner,'signing',{signingPublicKey:'different'}),/registered key/);
+});
+test('registered keys use the recovery record from the reviewed policy height',async()=>{
+  const legacy={owner,signingPublicKey:v.signingPublicKey,recoveryPublicKey:v.recoveryPublicKey};
+  const chain=fakeChain(legacy,true),before=chain.state.policy,after=structuredClone(before);
+  after.next_key_id='4';
+  Object.assign(after.policy,{policy_version:'2',recovery_key_id:'3'});
+  const rotation=JSON.parse(readFileSync(new URL('../../../packages/core/tests/rotate-recovery-transaction.json',import.meta.url)));
+  const [message]=rotation.tx.body.messages;
+  const replacement={owner,key_id:'3',role:'KEY_ROLE_RECOVERY',status:'KEY_STATUS_LIVE',
+    algorithm:message.new_algorithm,public_key:message.new_public_key};
+  const oldQuery=chain.query;
+  chain.query=async(path,body,optional,height)=>{
+    if(height==='101' && path===`/doravota/pqcauth/v1/accounts/${owner}/keys/3`)return {key:replacement};
+    return oldQuery(path,body,optional,height);
+  };
+  assert.deepEqual(await registeredKeys(chain,owner,after,'101'),{
+    signingPublicKey:legacy.signingPublicKey,signingAlgorithm:1,recoveryPublicKey:replacement.public_key,recoveryAlgorithm:2});
+  assert.deepEqual(await registeredKeys(chain,owner,before,'100'),{
+    signingPublicKey:legacy.signingPublicKey,signingAlgorithm:1,recoveryPublicKey:legacy.recoveryPublicKey,recoveryAlgorithm:1});
+  await assert.rejects(registeredKeys(chain,owner,after,'100'),/Registered keys unavailable/);
+  await assert.rejects(chain.recoveryKeyAtHeight(owner,'3','101'),/requires SLH-DSA support/);
+  for(const algorithm of [undefined,'ALGORITHM_UNSPECIFIED']){
+    replacement.algorithm=algorithm;
+    await assert.rejects(registeredKeys(chain,owner,after,'101'),/Unsupported on-chain PQC algorithm/);
+  }
 });
 test('transfer, disable and enable produce verifiable signatures bound to final fee and state',async()=>{
   for(const kind of ['transfer','disable','enable']){

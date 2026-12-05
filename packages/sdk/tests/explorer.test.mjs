@@ -6,7 +6,7 @@ import {intentRequest} from '../src/signer-protocol.js';
 import {wallet,owner,fakeChain} from '../../../apps/signer/tests/fixtures.mjs';
 const tx=()=>({chainId:'vota-testnet',signerAddress:owner,messages:[{typeUrl:'/cosmos.bank.v1beta1.MsgSend',value:{fromAddress:owner,toAddress:owner,amount:[{denom:'peaka',amount:'1000'}]}}],memo:'test',fee:{gas:'400000',amount:[]},signerData:{accountNumber:'12',sequence:'0'}});
 function setup(registered=false){
-  const chain=fakeChain({signingPublicKey:'pub',recoveryPublicKey:'recovery'},registered),map=new Map(),calls=[];
+  const chain=fakeChain({owner,signingPublicKey:'pub',recoveryPublicKey:'recovery'},registered),map=new Map(),calls=[];
   const storage={getItem:k=>map.get(k)||null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};
   const c=new ExplorerCoordinator({chain,signer:{request:()=>{calls.push('plugin');throw Error('missing plugin');}},storage,locks:{request:async(_k,_o,fn)=>fn({})},capture:()=>()=>{},progress:s=>calls.push(s)});
   return {c,chain,calls,map};
@@ -68,10 +68,10 @@ test('real signer result and Keplr signature roundtrip; changed Keplr bytes cann
   const password='synthetic-explorer-password-R8mQ2vK9xT4pN7zF6bW3jH5c';let v=await generateVault(owner,password);
   v=await verifyBackup(v,v.records.signing,password,'signing');v=await verifyBackup(v,v.records.recovery,password,'recovery');
   const {c}=setup(true);c.chain=fakeChain(v,true);const originalQuery=c.chain.query;let broadcasts=0,hash,changed=false;
-  c.chain.query=async(path,body)=>{
+  c.chain.query=async(path,body,...options)=>{
     if(path==='/cosmos/tx/v1beta1/txs'){broadcasts++;hash=await sha256(Uint8Array.from(Buffer.from(body.tx_bytes,'base64')));return {tx_response:{txhash:hash,code:0}};}
     if(path.startsWith('/cosmos/tx/v1beta1/txs/'))return {tx_response:{txhash:hash,code:0,height:'101'}};
-    return originalQuery(path,body);
+    return originalQuery(path,body,...options);
   };
   c.signer={request:async()=>({version:1,actions:['send','delegate','explorer']}),getAccount:async()=>v,sign:async intent=>approve(c.chain,await prepare(c.chain,intent,v,password))};
   c.keplr=()=>({getKey:async()=>({bech32Address:owner,algo:'secp256k1',pubKey:pub}),signDirect:async(_id,_owner,doc)=>{

@@ -9,10 +9,10 @@ const source=readFileSync(new URL('../src/app.js',import.meta.url),'utf8').repla
 function fixture({registered=false,mutation,switched=false,rejected=false,missing=false,tamper=false,fetcher}={}){
   const nodes=new Map(),store=new Map(),events=new Map(),calls={pqc:0,keplr:0,broadcast:0,queries:0},chain=fakeChain(vault,registered);let hash,chainFetcher;
   const node=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',hidden:false,disabled:false,open:false,showModal(){this.open=true;},close(){this.open=false;},click(){return this.onclick?.();}});return nodes.get(id);};
-  const originalQuery=chain.query;chain.query=async(path,body)=>{
+  const originalQuery=chain.query;chain.query=async(path,body,...options)=>{
     if(path.endsWith('/txs')){calls.broadcast++;hash=(await bytes.sha256(bytes.unb64(body.tx_bytes))).toUpperCase();return {tx_response:{code:0,txhash:hash}};}
     if(path.includes('/txs/')){calls.queries++;if(missing)throw Error('not found');return {tx_response:{code:0,txhash:hash,height:'101'}};}
-    return originalQuery(path,body);
+    return originalQuery(path,body,...options);
   };
   class Signer{async request(){return {version:1};}async connect(){return vault;}async getAccount(){return vault;}async sign(intent){calls.pqc++;if(rejected)throw Error('User rejected');const prepared=await prepare(chain,intent,vault,password);const result=await approve(chain,prepared);if(tamper)result.bodyBytes=btoa('evil');return result;}}
   const ctx=vm.createContext({p,...bytes,...sdk,ml_dsa65,secp256k1,Long,verifySignerResult,assertSignerCapabilities,assertPlanState,N,Uint8Array,TextEncoder,TextDecoder,AbortSignal,crypto,
@@ -66,10 +66,12 @@ test('portal ships its own responsive layout rather than relying on popup primit
 });
 
 test('portal stops a legacy signer for either registered SLH role before PQC or Keplr approval',async()=>{
+  const rotation=JSON.parse(readFileSync(new URL('../../../packages/core/tests/rotate-recovery-transaction.json',import.meta.url)));
+  const slhKeys={signing:rotation.activeSigningPublicKey,recovery:rotation.tx.body.messages[0].new_public_key};
   for(const role of ['signing','recovery']){
     const f=fixture({registered:true});await f.connect();
-    if(role==='signing')f.chain.state.policy.active_signing_key.algorithm='ALGORITHM_SLH_DSA_SHA2_128S';
-    else f.chain.state.recoveryKey={publicKey:vault.recoveryPublicKey,algorithm:2};
+    f.chain.setRegistered({...vault,[role+'Algorithm']:2,[role+'PublicKey']:slhKeys[role]});
+    f.chain.state.params.params={slh_verification_gas_floor:'1800'};
     await f.node('transfer').onclick();
     assert.match(f.node('progress-detail').textContent,/Update PQC Signer/);
     assert.deepEqual([f.calls.pqc,f.calls.keplr,f.calls.broadcast],[0,0,0]);

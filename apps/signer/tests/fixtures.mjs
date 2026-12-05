@@ -1,6 +1,8 @@
 import {secp256k1} from '@noble/curves/secp256k1.js';
 import {sha256} from '@noble/hashes/sha2.js';import {ripemd160} from '@noble/hashes/legacy.js';
 import {b64} from '@dorafactory/pqcauth-core/bytes';
+import {SignerChain,slhEnabled} from '@dorafactory/pqcauth-sdk/signer-chain';
+import {roleAlgorithm} from '../src/vault.js';
 export const classicSeed=new Uint8Array(32).fill(7),pub=secp256k1.getPublicKey(classicSeed);
 export function address(bytes){
   const alphabet='qpzry9x8gf2tvdw0s3jn54khce6mua7l',data=[];let acc=0,bits=0;
@@ -11,11 +13,44 @@ export function address(bytes){
 }
 export const owner=address(ripemd160(sha256(pub))),wallet={owner,walletPublicKey:b64(pub)};
 export function fakeChain(vault,registered=false){
-  let state={height:'100',info:{account_number:'12',sequence:'0',pub_key:{'@type':'/cosmos.crypto.secp256k1.PubKey',key:wallet.walletPublicKey}},params:{effective_enforcement_mode:'ENFORCEMENT_MODE_OPTIONAL'},policy:registered?{next_key_id:'3',active_signing_key:{algorithm:'ALGORITHM_ML_DSA_65',key_id:'1',public_key:vault.signingPublicKey},policy:{policy_version:'1',recovery_key_id:'2',self_enforced:true,pending_effective_height:'0'}}:null};
-  return {get state(){return state;},set state(s){state=s;},snapshot:async()=>structuredClone(state),
-    async recoveryKeyRecordAtHeight(owner,id,height){return {algorithm:vault.recoveryAlgorithm??1,publicKey:await this.recoveryKeyAtHeight(owner,id,height)};},
-    async recoveryKeyAtHeight(owner,id,height){return (await this.query(`/doravota/pqcauth/v1/accounts/${owner}/keys/${id}`,undefined,false,height)).key.public_key;},
-    query:async path=>path.endsWith('/keys?pagination.reverse=true&pagination.limit=1')?{keys:[{owner,key_id:'2'}]}:path.includes('/keys/')?{key:{public_key:vault.recoveryPublicKey}}:{gas_info:{gas_used:'300000'}}};
+  const state={height:'100',info:{account_number:'12',sequence:'0',pub_key:{'@type':'/cosmos.crypto.secp256k1.PubKey',key:wallet.walletPublicKey}},
+    params:{effective_enforcement_mode:'ENFORCEMENT_MODE_OPTIONAL'},policy:null};
+  let recovery;
+  function setRegistered(account){
+    const record=(role,key_id)=>({
+      owner:account.owner,key_id,role:role==='signing'?'KEY_ROLE_SIGNING':'KEY_ROLE_RECOVERY',
+      status:'KEY_STATUS_LIVE',algorithm:roleAlgorithm(account,role)===1?'ALGORITHM_ML_DSA_65':'ALGORITHM_SLH_DSA_SHA2_128S',
+      public_key:account[role+'PublicKey']
+    });
+    const signing=record('signing','1');
+    recovery=record('recovery','2');
+    state.policy={next_key_id:'3',active_signing_key:signing,policy:{owner:signing.owner,current_signing_key_id:signing.key_id,
+      policy_version:'1',recovery_key_id:recovery.key_id,self_enforced:true,pending_effective_height:'0'}};
+  }
+  if(registered)setRegistered(vault);
+  const chain={
+    state,setRegistered,
+    snapshot:async()=>{
+      const snap=structuredClone(state);
+      if(snap.policy&&slhEnabled(snap.params)){
+        const {owner,recovery_key_id}=snap.policy.policy;
+        snap.recoveryKey=await chain.recoveryKeyRecordAtHeight(owner,recovery_key_id,snap.height);
+      }
+      return snap;
+    },
+    recoveryKeyRecordAtHeight:SignerChain.prototype.recoveryKeyRecordAtHeight,
+    recoveryKeyAtHeight:SignerChain.prototype.recoveryKeyAtHeight,
+    query:async(path,_body,_optional,height)=>{
+      if(path.endsWith('/keys?pagination.reverse=true&pagination.limit=1'))return {keys:recovery?[structuredClone(recovery)]:[]};
+      if(path.includes('/keys/')){
+        if(height!==state.height)throw Error('Fixture has no records at the requested height');
+        const key=[state.policy?.active_signing_key,recovery].find(k=>k&&path===`/doravota/pqcauth/v1/accounts/${k.owner}/keys/${k.key_id}`);
+        return {key:structuredClone(key)};
+      }
+      return {gas_info:{gas_used:'300000'}};
+    }
+  };
+  return chain;
 }
 
 // Historical-format synthetic fixture. New production encryption must retain its strong-password policy.

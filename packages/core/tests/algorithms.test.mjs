@@ -133,6 +133,12 @@ test('committed SLH recovery rotation binds a recovery PoP and a separate active
   const [signerInfo] = authInfo.signer_infos;
   const [entry] = body.extension_options[0].signatures;
   const key = decode(m.new_public_key), proof = decode(m.new_key_proof);
+  const activeKey = decode(v.activeSigningPublicKey), signature = decode(entry.signature);
+  assert.equal(p.algorithmInfo(m.new_algorithm).id, slh);
+  assert.equal(p.algorithmInfo(entry.algorithm).id, slh);
+  assert.equal(entry.signer, m.owner);
+  assert.notDeepEqual(activeKey, key);
+  const wrongNetworkId = decode(v.wrongNetworkId);
   const auth = p.authInfo({ pubkey: decode(signerInfo.public_key.key), sequence: signerInfo.sequence,
     denom: authInfo.fee.amount[0].denom, feeAmount: authInfo.fee.amount[0].amount, gasLimit: authInfo.fee.gas_limit });
   const doc = { networkId: decode(v.networkId), chainId: v.chainId, owner: m.owner,
@@ -140,10 +146,23 @@ test('committed SLH recovery rotation binds a recovery PoP and a separate active
     purpose: 'rotate-recovery', algorithm: m.new_algorithm, currentPolicyVersion: entry.policy_version };
   const proofDoc = p.keyProofDocV1(doc);
   assert.ok(p.verifyProtocol(slh, key, p.ROTATE_RECOVERY_CONTEXT, proofDoc, proof));
+  assert.equal(p.verifyProtocol(slh, activeKey, p.ROTATE_RECOVERY_CONTEXT, proofDoc, proof), false);
   assert.equal(p.verifyProtocol(slh, key, p.ROTATE_CONTEXT, proofDoc, proof), false);
+  assert.equal(p.verifyProtocol(slh, key, p.ROTATE_RECOVERY_CONTEXT,
+    p.keyProofDocV1({ ...doc, networkId: wrongNetworkId }), proof), false);
   const msg = p.msgRotateRecoveryKey(m.owner, m.expected_new_key_id, key, proof, m.new_algorithm);
+  const txDoc = { networkId: doc.networkId, chainId: v.chainId, accountNumber: v.accountNumber,
+    sequence: signerInfo.sequence, signerIndex: entry.signer_index, signer: entry.signer,
+    keyId: entry.key_id, algorithm: entry.algorithm, policyVersion: entry.policy_version,
+    bodyWithoutPqcAuth: p.txBody([msg], body.memo, [], body.timeout_height), authInfo: auth };
+  const signedDoc = p.pqcSignDocV1(txDoc);
+  assert.ok(p.verifyProtocol(entry.algorithm, activeKey, p.TX_CONTEXT, signedDoc, signature));
+  assert.equal(p.verifyProtocol(entry.algorithm, key, p.TX_CONTEXT, signedDoc, signature), false);
+  assert.equal(p.verifyProtocol(entry.algorithm, activeKey, p.ROTATE_RECOVERY_CONTEXT, signedDoc, signature), false);
+  assert.equal(p.verifyProtocol(entry.algorithm, activeKey, p.TX_CONTEXT,
+    p.pqcSignDocV1({ ...txDoc, networkId: wrongNetworkId }), signature), false);
   const ext = p.pqcExtension({ signer: entry.signer, signerIndex: entry.signer_index, keyId: entry.key_id,
-    policyVersion: entry.policy_version, algorithm: entry.algorithm, signature: decode(entry.signature) });
+    policyVersion: entry.policy_version, algorithm: entry.algorithm, signature });
   const finalBody = p.txBody([msg], body.memo, [ext], body.timeout_height);
   assert.equal(digest(p.txRaw(finalBody, auth, decode(signatures[0]))).toUpperCase(), v.txhash);
 });

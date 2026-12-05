@@ -1,5 +1,5 @@
 {
-  "source": "doravota-internal ec6f8c6 develop-upgrade-02 install-slh-recovery",
+  "source": "doravota-internal ec6f8c6 develop-upgrade-02/evidence: install-slh-recovery.json (receipt); slh-after-restart-prepared.json (PQCSignDocV1 and active signing public key); switch-to-slh.json (signing key 4); test-only-params.json (wrong network control)",
   "txhash": "BAA32A8C5A85E1A64E4A270416061C8AC47EA810090C9063E2C0B91CC882942C",
   "tx": {
     "@type": "/cosmos.tx.v1beta1.Tx",
@@ -68,6 +68,9 @@
       "5c15rV7rIbD85idQ5x+AXOUZHaGXj3PBImMBeo0zuLAebCVX3zZi6sEb/i9ERg3W0hrjxMRuvFG7WQhW3xElDA=="
     ]
   },
-  "networkId": "iUk+36e/iC0kIL4apy8UABpDfbxY8IHQFWmrx0E6nk0=",
-  "chainId": "pqc-isolated-develop-upgrade-02"
+  "networkId": "Qng1oilnCGq43SrjUzGGsjtJKRX5XF6wqmGDUZcO5GE=",
+  "chainId": "pqc-isolated-develop-upgrade-02",
+  "wrongNetworkId": "iUk+36e/iC0kIL4apy8UABpDfbxY8IHQFWmrx0E6nk0=",
+  "accountNumber": "4",
+  "activeSigningPublicKey": "cndvbPl2Ct2w/geJljjATfO4BJbKCgJ9llTPaSkOXVY="
 }

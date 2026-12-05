@@ -336,18 +336,18 @@ test('rotation survives restart and switches only after the active signing and r
   await restarted.unlock(password);
   chain.state.height='101';
   chain.state.info.sequence='1';
-  chain.state.policy.active_signing_key={algorithm:'ALGORITHM_ML_DSA_65',key_id:'14',public_key:candidate};
-  Object.assign(chain.state.policy.policy,{policy_version:'2',self_enforced:true});
+  Object.assign(chain.state.policy.active_signing_key,{key_id:'14',public_key:candidate});
+  Object.assign(chain.state.policy.policy,{current_signing_key_id:'14',policy_version:'2',self_enforced:true});
   chain.state.policy.next_key_id='15';
   let txhash;
   const query=chain.query;
-  chain.query=async(path,body)=>{
+  chain.query=async(path,body,...options)=>{
     if(path==='/cosmos/tx/v1beta1/txs'){
       txhash=(await sha256(Buffer.from(body.tx_bytes,'base64'))).toUpperCase();
       return {tx_response:{code:0,txhash}};
     }
     if(path==='/cosmos/tx/v1beta1/txs/'+txhash)return {tx_response:{code:0,height:'102',txhash}};
-    return query(path,body);
+    return query(path,body,...options);
   };
   const signer={
     request:async()=>({version:1,actions:['send']}),
@@ -461,8 +461,6 @@ for(const signingAlgorithm of [1,2]){
     assert.equal(backupAlgorithm(file),targetAlgorithm);
     await keyring.verifyRotationBackup(owner,file,guard);
     const vault=await keyring.accountView(owner),chain=fakeChain(v,true),intent={...wallet,kind:'rotate'};
-    chain.state.policy.active_signing_key.algorithm=signingAlgorithm===1?'ALGORITHM_ML_DSA_65':'ALGORITHM_SLH_DSA_SHA2_128S';
-    chain.state.recoveryKey={publicKey:v.recoveryPublicKey,algorithm:2};
     const build=()=>prepare(chain,intent,vault,null,undefined,guard,keyring.keys.bind(keyring));
     await assert.rejects(build(),/not enabled/);
     chain.state.params.params={slh_verification_gas_floor:'1800'};

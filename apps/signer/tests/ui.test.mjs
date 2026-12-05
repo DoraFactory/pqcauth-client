@@ -26,18 +26,19 @@ function fixture(initial,registered=false,waitForSnapshot=false,withoutSaved=fal
   const restoreSession=new RestoreSession(),keyring=new Keyring(storage,Date.now,()=>restoreSession.clear());let workerPrepared,gateCallback,languageChange,heartbeat,requestExpired=false,unlocked=!withoutRoot;
   const serviceReady=(async()=>{if(withoutRoot)return;if(saved[KEYRING_KEY])await keyring.unlock(master);else await keyring.create(master,master);if(initial&&!withoutSaved&&!legacy)await keyring.migrate(wallet.owner,request?request.testPassword:initial.testPassword);})();
   const snapshot=chain.snapshot;chain.snapshot=async()=>{await serviceReady;return waitForSnapshot?new Promise(()=>{}):snapshot();};
+  const reviewAccount=()=>engine.readReviewAccount(chain,wallet.owner,async()=>{});
   const keyringCall=async(action,args={})=>{await serviceReady;sent.push({action,args});
-    if(action==='reviewAccount')return engine.readReviewAccount(chain,wallet.owner,async()=>{});
-    if(action==='discardRotation')return keyring.discardRotation(wallet.owner,args.publicKey,{state:await chain.snapshot(),keys:initial},async()=>{});
-    if(action==='rotationBackup')return keyring.rotationBackup(wallet.owner,initial,async()=>{},args.newSigningAlgorithm);
+    if(action==='reviewAccount')return reviewAccount();
+    if(action==='discardRotation')return keyring.discardRotation(wallet.owner,args.publicKey,await reviewAccount(),async()=>{});
+    if(action==='rotationBackup')return keyring.rotationBackup(wallet.owner,(await reviewAccount()).keys,async()=>{},args.newSigningAlgorithm);
     if(action==='verifyRotationBackup')return keyring.verifyRotationBackup(wallet.owner,args.record,async()=>{});
-    if(action==='verifyRestore')return restoreSession.verify({id:'request',owner:wallet.owner,record:args.record,password:args.password,keys:registered?{signingPublicKey:initial.signingPublicKey,recoveryPublicKey:initial.recoveryPublicKey}:null,expires:Date.now()+300000,guard:async()=>{}});
-    if(action==='saveRestore')return restoreSession.save('request',wallet.owner,keyring,registered?{signingPublicKey:initial.signingPublicKey,recoveryPublicKey:initial.recoveryPublicKey}:null,async()=>{},args.confirmReplacement,args.name);
+    if(action==='verifyRestore')return restoreSession.verify({id:'request',owner:wallet.owner,record:args.record,password:args.password,keys:(await reviewAccount()).keys,expires:Date.now()+300000,guard:async()=>{}});
+    if(action==='saveRestore')return restoreSession.save('request',wallet.owner,keyring,(await reviewAccount()).keys,async()=>{},args.confirmReplacement,args.name);
     if(action==='accountView')return keyring.accountView(wallet.owner);
     if(action==='create'){await keyring.createAccount(wallet.owner,undefined,requiredAccountName(args.name),args);return keyring.accountView(wallet.owner);}
-    if(action==='restartDraft'){if(registered)throw Error('Account is already registered. Import its backup.');await keyring.restartDraft(wallet.owner,args.signingPublicKey,async()=>{},args);return keyring.accountView(wallet.owner);}
+    if(action==='restartDraft'){if((await reviewAccount()).keys)throw Error('Account is already registered. Import its backup.');await keyring.restartDraft(wallet.owner,args.signingPublicKey,async()=>{},args);return keyring.accountView(wallet.owner);}
     if(action==='export')return keyring.exportBackup(wallet.owner,args.role,args.password);
-    if(action==='import'){await keyring.importBackup(wallet.owner,args.record,args.password,registered?{signingPublicKey:initial.signingPublicKey,recoveryPublicKey:initial.recoveryPublicKey}:null,undefined,args.confirmLegacyPair);return keyring.accountView(wallet.owner);}
+    if(action==='import'){await keyring.importBackup(wallet.owner,args.record,args.password,(await reviewAccount()).keys,undefined,args.confirmLegacyPair);return keyring.accountView(wallet.owner);}
     if(action==='migrate')return keyring.migrate(wallet.owner,args.password,args.recoveryPassword||args.password);
     if(action==='prepare'){workerPrepared=await engine.prepare(chain,context.request.args,await keyring.account(wallet.owner),null,()=>{},keyring.capture(),keyring.keys.bind(keyring));return {plan:workerPrepared.plan};}
     if(action==='discard'){restoreSession.clear();vaultTools.erase(workerPrepared?.signing);workerPrepared=null;return true;}
@@ -209,7 +210,7 @@ test('registered account with a retained signing key reconnects without backup o
   const saved=structuredClone(first.saved),v=saved[vaultTools.vaultKey(wallet.owner)];delete v.records.recovery;
   v.verified={signing:true,recovery:true};
   const f=fixture(undefined,false,false,false,undefined,false,saved);
-  f.chain.state=fakeChain(v,true).state;f.chain.query=async()=>({key:{public_key:v.recoveryPublicKey}});await f.ready();
+  f.chain.setRegistered(v);await f.ready();
   assert.equal(f.node('continue').hidden,false);assert.equal(f.node('setup-choice').hidden,true);
   assert.equal(f.node('backups').hidden,true);assert.equal(f.node('import-backup').hidden,true);
   await f.node('continue').onclick();assert.ok(f.sent.some(m=>m.action==='connect'));
@@ -234,7 +235,7 @@ test('completed new-account backups reach verifiable registration and cannot reg
   const result=await engine.approve(chain,ready,f.keyring.capture());
   assert.equal(result.plan.kind,'register');assert.ok(result.proofs.signing);assert.ok(result.proofs.recovery);
   assert.ok(ready.signing.secretKey.every(x=>x===0));
-  chain.state=fakeChain(v,true).state;chain.query=async()=>({key:{public_key:v.recoveryPublicKey}});
+  chain.setRegistered(v);
   await assert.rejects(engine.prepare(chain,intent,v,null,()=>{},f.keyring.capture(),f.keyring.keys.bind(f.keyring)),/already registered/);
 });
 
