@@ -14,6 +14,20 @@ export { SignerChain } from './signer-chain.js';
 export { requiresPqc } from './signer-chain.js';
 export { formatDora } from './index.js';
 
+export function assertSignerCapabilities(capabilities,state,kind){
+  if((state?.policy?.active_signing_key?.algorithm==='ALGORITHM_SLH_DSA_SHA2_128S' || state?.recoveryKey?.algorithm===2) &&
+     !(Array.isArray(capabilities?.algorithms) && capabilities.algorithms.includes(2))){
+    const error=Error('This account uses SLH-DSA-SHA2-128s. Update PQC Signer before approving a transaction.');
+    error.code='SIGNER_UPDATE_REQUIRED';
+    throw error;
+  }
+  // Earlier builds report only protocol version 1 and reject delegation fields.
+  if(['delegate','explorer','rotate'].includes(kind)&&(capabilities?.version!==1||!Array.isArray(capabilities.actions)||!capabilities.actions.includes(kind))){
+    const e=Error('Reload Dora PQC Signer in Chrome Extensions, then refresh Explorer. The running signer does not support this transaction type yet.');
+    e.code='SIGNER_UPDATE_REQUIRED';throw e;
+  }
+}
+
 export function transferIntent(transaction, identity) {
   if(transaction.chainId!==N.chainId||transaction.signerAddress!==identity.owner)throw Error('Transaction account or network mismatch');
   if(transaction.fee?.granter||transaction.fee?.payer)throw Error('PQC fee grants and fee payers are not supported yet');
@@ -156,17 +170,7 @@ export class ExplorerCoordinator {
   async hybrid(intent,guard,onBroadcast=()=>{},state){
     this.progress('checkingSigner');
     const capabilities=await this.signer.request('ping');guard();
-    if((state?.policy?.active_signing_key?.algorithm==='ALGORITHM_SLH_DSA_SHA2_128S' || state?.recoveryKey?.algorithm===2) &&
-       !(Array.isArray(capabilities?.algorithms) && capabilities.algorithms.includes(2))){
-      const error=Error('This account uses SLH-DSA-SHA2-128s. Update PQC Signer before approving a transaction.');
-      error.code='SIGNER_UPDATE_REQUIRED';
-      throw error;
-    }
-    // Earlier builds report only protocol version 1 and reject delegation fields.
-    if(['delegate','explorer','rotate'].includes(intent.kind)&&(capabilities?.version!==1||!Array.isArray(capabilities.actions)||!capabilities.actions.includes(intent.kind))){
-      const e=Error('Reload Dora PQC Signer in Chrome Extensions, then refresh Explorer. The running signer does not support this transaction type yet.');
-      e.code='SIGNER_UPDATE_REQUIRED';throw e;
-    }
+    assertSignerCapabilities(capabilities,state,intent.kind);
     let account;
     try{account=await this.signer.getAccount({owner:intent.owner,walletPublicKey:intent.walletPublicKey});}
     catch(e){

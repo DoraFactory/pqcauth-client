@@ -1102,5 +1102,22 @@
   "This chain does not support SLH-DSA": "当前链不支持 SLH-DSA",
   "Category {level}": "安全类别 {level}",
   " (unavailable on this chain)": "（当前链不支持）",
-  "Backup algorithm does not match the account key": "备份算法与账户密钥不匹配"
+  "Backup algorithm does not match the account key": "备份算法与账户密钥不匹配",
+  "Backup algorithm mismatch": "备份算法不匹配",
+  "Invalid key size": "密钥长度无效",
+  "Invalid request fields": "请求字段无效",
+  "Local keys changed. Prepare again.": "本地密钥已更改。请重新准备交易。",
+  "Local keys changed. Reconnect this account.": "本地密钥已更改。请重新连接此账户。",
+  "Missing key algorithm": "缺少密钥算法",
+  "Registered keys changed. Prepare the rotation again.": "链上登记的密钥已更改。请重新准备换钥交易。",
+  "Registered keys changed. Verify the account again.": "链上登记的密钥已更改。请重新核对此账户。",
+  "Replacement algorithm differs from the saved draft": "替换密钥的算法与已保存的草稿不一致",
+  "Review was closed. Prepare again.": "审批已关闭。请重新准备交易。",
+  "SLH-DSA-SHA2-128s is not enabled at this block.": "此区块尚未启用 SLH-DSA-SHA2-128s。",
+  "Saved keys differ from the registered account": "已保存的密钥与链上登记的账户密钥不一致",
+  "Stored key algorithm mismatch": "已保存的密钥算法不匹配",
+  "Unsupported signing plan version. Update PQC Signer and Explorer.": "不支持此签名计划版本。请更新 PQC Signer 和 Explorer。",
+  "This page supports encrypted ML-DSA-65 backups only. Import SLH backups in PQC Signer.": "此页面仅支持 ML-DSA-65 加密备份。请在 PQC Signer 中导入 SLH 备份。",
+  "This account uses SLH-DSA-SHA2-128s. Update PQC Signer before approving a transaction.": "此账户使用 SLH-DSA-SHA2-128s。请在审批交易前更新 PQC Signer。",
+  "Invalid transaction byte envelope": "交易的编码长度无效"
 }

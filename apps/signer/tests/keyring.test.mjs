@@ -482,3 +482,12 @@ for(const signingAlgorithm of [1,2]){
     assert.deepEqual(await keyring.exportBackup(owner,'signing'),file);
   });
 }
+
+test('creating a draft preserves recovery access when the network goes offline at commit',async()=>{
+  const {keyring,storage}=await fixture(),owner=wallet.owner;
+  const beforeSave=async()=>{if(storage.saved[vaultKey(owner)])throw Error('network offline');};
+  await keyring.createAccount(owner,beforeSave);
+  assert.equal((await keyring.accountView(owner)).recoveryAvailable,true);
+  assert.equal((await keyring.exportBackup(owner,'recovery')).role,'recovery');
+  assert.equal(storage.saved[vaultKey(owner)].records.recovery,undefined);
+});

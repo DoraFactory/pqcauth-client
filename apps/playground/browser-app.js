@@ -2,7 +2,7 @@ import { setupDraft, readSetupDraft, recordSetupCheck, hasSetupCheck } from './s
 import { keyStage } from './view-state.js';
 import { uiText, setupLanguage, translate } from './i18n.js';
 import { ml_dsa65, Long, pqc, secp256k1 } from './pqc-bundle.js';
-import { Session, b64, unb64, bytesEqual, sha256, storageKey, sealSeed, openSeed, assertStrongPassword,
+import { Session, b64, unb64, bytesEqual, sha256, storageKey, sealSeed, openMlBackup, assertStrongPassword,
   assertSigned, assertWalletBinding, txResult, isExpectedRejection, isMissingPolicy, parseDora, formatDora, submitOnce, transactionTimeout, assessExpiredTransaction } from './client-core.js';
 
 const $ = id => document.getElementById(id);
@@ -58,7 +58,7 @@ async function resumeSetup() {
   let first, second, accepted = false;
   try {
     for (const role of ['signing', 'recovery']) {
-      const seed = await openSeed(draft[role], password, binding(s.owner, role));
+      const seed = await openMlBackup(draft[role], password, binding(s.owner, role));
       let pair;
       try {
         s.assert(); pair = ml_dsa65.keygen(seed);
@@ -535,7 +535,7 @@ async function createRecovery() {
   s.assert(); assertNoPending();
   // Prove the same password opens the existing first file. Never replace that record.
   const saved = savedSigning(s.owner);
-  const firstSeed = await openSeed(saved, password, binding(s.owner, 'signing'));
+  const firstSeed = await openMlBackup(saved, password, binding(s.owner, 'signing'));
   let first;
   try {
     s.assert(); first = ml_dsa65.keygen(firstSeed);
@@ -558,7 +558,7 @@ async function createRecovery() {
 }
 async function loadKey(record, role, verifyBackup = false) {
   const s = session.capture(), password = $('password').value;
-  const seed = await openSeed(record, password, binding(s.owner, role));
+  const seed = await openMlBackup(record, password, binding(s.owner, role));
   let derived, accepted = false;
   try {
     s.assert(); derived = ml_dsa65.keygen(seed);

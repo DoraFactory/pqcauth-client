@@ -1,4 +1,4 @@
-import {algorithmLabel, readAlgorithm, renderAlgorithmChoices, assertChainAlgorithm} from './algorithm-ui.js';
+import {algorithmLabel, supportsSlh, readAlgorithm, renderAlgorithmChoices, assertChainAlgorithm} from './algorithm-ui.js';
 import { downloadBackup } from './download.js';
 import { acceptsBackup,isPlainBackup } from '@dorafactory/pqcauth-core/backup';
 import { setupSignerLanguage } from './language.js';
@@ -114,7 +114,8 @@ function render(){
   $('confirm-discard').disabled=busy;
   $('rotation-discard').hidden=!vault?.rotation || !!discardTarget;
   $('rotation-discard').disabled=busy;
-  $('rotation-download').disabled=$('rotation-select').disabled=busy;
+  const unavailableDraft=vault?.rotation?.algorithm===2 && !supportsSlh(state);
+  $('rotation-download').disabled=$('rotation-select').disabled=busy||unavailableDraft;
   $('rotation-download').className = vault?.rotation ? '' : 'primary';
   $('rotation-select').className = vault?.rotation && !vault.rotation.verified ? 'primary' : '';
   uiText('rotation-download', vault?.rotation ? 'Download replacement backup again' : 'Download replacement signing backup');
@@ -171,6 +172,7 @@ function render(){
   uiText('reveal-backup-password',$('password').type==='password'?'Show password':'Hide password');
   const visible={'create-key':creating&&!vault&&!onChain,'save-restore':restoreVerified,convert:convert,back:!vault&&(creating||restoring||restoreVerified),'import-confirm':(importing()||checking)&&!restoreVerified&&!!stagedBackup,continue:connecting&&ready()&&!convert,prepare:!needsRotationFile&&!connecting&&!prepared&&!convert&&!!state,approve:!!prepared};
   for(const [key,show] of Object.entries(visible)){$(key).hidden=(!unlocked&&!(key==='import-confirm'&&firstRestore)&&key!=='back')||finished||!accountChecked||!show;$(key).disabled=busy;}
+  if(rotating && unavailableDraft)$('prepare').disabled=true;
   $('account-naming').hidden = !(connecting && unlocked && accountChecked && !finished && !vault && (creating || restoreVerified));
   const validName = $('account-naming').hidden || updateNameFeedback();
   $('create-key').disabled = busy || !validName;
@@ -326,12 +328,14 @@ $('rotation-file').onchange=()=>run(async()=>{
 $('prepare').onclick=()=>run(async()=>{
   status('Checking the account and estimating the network fee…');const result=await call('prepare',{allowRegistrationProofs:ctx.request.args.kind==='register',allowRotationProof:ctx.request.args.kind==='rotate'});await guard();
   // Validate and render before exposing any approval control.
-  renderOperationReview(document,$('explorer-review'),result.plan,tr);
   const d=result.plan;
+  if(d.v!==1 && d.v!==2)throw Error('Unsupported signing plan version. Update PQC Signer and Explorer.');
   for(const field of ['signingAlgorithm','recoveryAlgorithm',...(d.kind==='rotate'?['newSigningAlgorithm']:[])]){
     if(d.v===2 && d[field]===undefined)throw Error('Missing key algorithm');
+    if(d.v===1 && Object.hasOwn(d,field))throw Error('Invalid request fields');
     assertChainAlgorithm(d[field],state,document.documentElement.lang);
   }
+  renderOperationReview(document,$('explorer-review'),d,tr);
   const fingerprints={signing:await sha256(unb64(d.signingPublicKey)),recovery:await sha256(unb64(d.recoveryPublicKey))};await guard();
   if(d.kind==='rotate'){fingerprints.replacement=await sha256(unb64(d.newSigningPublicKey));await guard();}
   fingerprintValues=fingerprints;prepared=result;status('');

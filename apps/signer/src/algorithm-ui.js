@@ -1,3 +1,4 @@
+import { slhEnabled } from '@dorafactory/pqcauth-sdk/signer-chain';
 import { translate } from '../../playground/i18n.js';
 
 const choices = [
@@ -20,8 +21,8 @@ export function algorithmLabel(id = 1, lang = 'en') {
 }
 
 export function supportsSlh(state) {
-  const floor = state?.params?.params?.slh_verification_gas_floor;
-  return !!state?.height && /^(0|[1-9][0-9]*)$/.test(String(floor)) && Number(floor) >= 1800 && Number(floor) <= 10000000;
+  try { return !!state?.height && slhEnabled(state.params); }
+  catch { return false; }
 }
 
 export function assertChainAlgorithm(id, state, lang) {
@@ -38,16 +39,17 @@ export function readAlgorithm(select, state, lang) {
 }
 
 export function renderAlgorithmChoices(get, state, rotation, busy, lang) {
+  const available=supportsSlh(state);
   for (const [id, en] of choices) {
     const select = get(id);
     const locked = id === 'rotation-target' && !!rotation;
     get(id + '-label').textContent = translate(en, lang);
     get(id + '-ml').textContent = algorithmLabel(1, lang);
-    const unavailable = supportsSlh(state) ? '' : translate(' (unavailable on this chain)', lang);
+    const unavailable = !state || available ? '' : translate(' (unavailable on this chain)', lang);
     get(id + '-slh').textContent = algorithmLabel(2, lang) + unavailable;
-    get(id + '-slh').disabled = !supportsSlh(state);
+    get(id + '-slh').disabled = !available;
     if (locked) select.value = String(rotation.algorithm === undefined ? 1 : rotation.algorithm);
-    else if (!select.value || (!supportsSlh(state) && select.value === '2')) select.value = '1';
+    else if (!select.value || (state && !available && select.value==='2')) select.value='1';
     select.disabled = busy || locked;
   }
 }

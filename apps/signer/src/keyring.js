@@ -149,7 +149,7 @@ export class Keyring {
     await beforeSave();guard();const entries = {[vaultKey(owner)]:v};
     if (name !== undefined) entries[nameKey(owner)] = name;
     await this.storage.set(entries);guard();this.touch();return v;}
-  async newAccount(owner,guard,beforeSave,name,algorithms){
+  async newAccount(owner,guard,beforeSave,name,algorithms,checkRequest){
     const v={v:3,owner,signingAlgorithm:roleAlgorithm(algorithms,'signing'),recoveryAlgorithm:roleAlgorithm(algorithms,'recovery'),recoveryIsolation:1,records:{},verified:{signing:false,recovery:false}};
     let recoveryRecord;
     for(const role of ['signing','recovery']){
@@ -160,13 +160,14 @@ export class Keyring {
         else{recoveryRecord=record;v.recoveryProof=this.recoveryProof(v,keys);}
       }finally{seed.fill(0);erase(keys);}
     }
-    const result=await this.save(owner,v,guard,beforeSave,name);await beforeSave();guard();
+    const result=await this.save(owner,v,guard,beforeSave,name);
+    await checkRequest();guard();
     // Ciphertext is held only by this worker session, never by extension storage.
     this.recoveryDrafts.set(owner,recoveryRecord);return result;
   }
-  createAccount(owner,beforeSave=async()=>{},name,algorithms={}){return this.serial(async()=>{
+  createAccount(owner,beforeSave=async()=>{},name,algorithms={},checkRequest=()=>{}){return this.serial(async()=>{
     const guard=this.capture();if(await this.account(owner))throw Error('Keys already exist; overwrite refused');
-    return this.newAccount(owner,guard,beforeSave,name,algorithms);
+    return this.newAccount(owner,guard,beforeSave,name,algorithms,checkRequest);
   });}
   removeAccount(owner, expectedSigningKey) {
     const guard = this.capture();
@@ -193,12 +194,12 @@ export class Keyring {
     if(Object.keys(entries).some(k=>entries[k]&&k.startsWith('grant:')&&k.endsWith(':'+owner)))throw Error('Connected accounts cannot be restarted.');
     await beforeRemove();guard();await this.storage.remove([vaultKey(owner),nameKey(owner)]);
   });}
-  restartDraft(owner,expectedSigningPublicKey,beforeSave,algorithms={}){return this.serial(async()=>{
+  restartDraft(owner,expectedSigningPublicKey,beforeSave,algorithms={},checkRequest=()=>{}){return this.serial(async()=>{
     const guard=this.capture(),v=await this.account(owner);
     if(!v||v.recoveryIsolation!==1||v.signingPublicKey!==expectedSigningPublicKey||v.verified.recovery||v.records.recovery||this.recoveryDrafts.has(owner))throw Error('This account cannot be restarted. Use its existing backups.');
     const entries=await this.storage.get(null);
     if(Object.keys(entries).some(k=>entries[k]&&k.startsWith('grant:')&&k.endsWith(':'+owner)))throw Error('Connected accounts cannot be restarted.');
-    return this.newAccount(owner,guard,beforeSave,undefined,{signingAlgorithm:roleAlgorithm({...v,...algorithms},'signing'),recoveryAlgorithm:roleAlgorithm({...v,...algorithms},'recovery')});
+    return this.newAccount(owner,guard,beforeSave,undefined,{signingAlgorithm:roleAlgorithm({...v,...algorithms},'signing'),recoveryAlgorithm:roleAlgorithm({...v,...algorithms},'recovery')},checkRequest);
   });}
   migrate(owner,password,recoveryPassword=password,beforeSave=async()=>{}){return this.serial(async()=>{
     const guard=this.capture(),v=await this.account(owner);if(!v)throw Error('Account key is not saved');

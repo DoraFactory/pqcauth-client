@@ -313,9 +313,11 @@ test('locking after restore verification discards the saved-step UI and requires
 test('all direct operation review branches show one fee and preserve full destination and memo',()=>{
  const node=()=>({children:[],append(...ns){this.children.push(...ns);},replaceChildren(...ns){this.children=ns;}}),doc={createElement:node};
  const text=n=>[n.textContent||'',...(n.children||[]).map(text)].join('\n');
- for(const kind of ['send','delegate','register','enable','disable','transfer']){
-  const root=node();renderOperationReview(doc,root,{kind,amount:'1000000000000000000',recipient:'full-recipient',validator:'full-validator',feeAmount:'1000000000000000',timeoutHeight:'12345',memo:'Keep full memo'});
-  const review=text(root);assert.equal((review.match(/Network fee/g)||[]).length,1);assert.ok(review.includes('Keep full memo'));assert.ok(review.includes('12345'));
+ for(const kind of ['send','delegate','register','enable','disable','transfer','rotate']){
+  const root=node();renderOperationReview(doc,root,{kind,v:2,signingAlgorithm:2,recoveryAlgorithm:1,newSigningAlgorithm:1,amount:'1000000000000000000',recipient:'full-recipient',validator:'full-validator',feeAmount:'1000000000000000',timeoutHeight:'12345',memo:'Keep full memo'});
+  const review=text(root);assert.match(review,/SLH-DSA-SHA2-128s · Category 1/);assert.match(review,/ML-DSA-65 · Category 3/);
+  if(kind==='rotate'){assert.match(review,/Current signing key\nSLH-DSA/);assert.match(review,/Replacement signing key\nML-DSA/);}
+  assert.equal((review.match(/Network fee/g)||[]).length,1);assert.ok(review.includes('Keep full memo'));assert.ok(review.includes('12345'));
   if(kind==='send')assert.ok(review.includes('full-recipient'));if(kind==='delegate')assert.ok(review.includes('full-validator'));
  }
  assert.throws(()=>renderOperationReview(doc,node(),{kind:'unknown'}),/Unsupported/);
@@ -367,6 +369,10 @@ test('rotation approval requires a verified replacement backup before fee simula
   assert.equal(f.node('rotation-select').hidden,true);
   assert.equal(f.node('rotation-download').hidden,false);
   assert.equal(f.node('rotation-discard').hidden,false);
+  f.run('vault.rotation.algorithm=2;render()');
+  assert.equal(f.node('prepare').disabled,true);
+  f.run('vault.rotation.algorithm=1;render()');
+  assert.equal(f.node('prepare').disabled,false);
   assert.equal(f.node('prepare').hidden,false);
   await f.node('prepare').onclick();
   assert.equal(f.node('review-card').hidden,false);
@@ -407,4 +413,29 @@ test('old-chain SLH selection and unknown algorithm identifiers fail closed',()=
   assert.throws(()=>algorithmUi.readAlgorithm({value:'2'},{},'en'),/does not support/);
   for(const id of [null,0,3,'2'])assert.throws(()=>algorithmUi.algorithmLabel(id));
   assert.equal(algorithmUi.algorithmLabel(undefined),'ML-DSA-65 · Category 3');
+});
+
+test('algorithm selectors preserve user choice during loading and lock a saved SLH draft on an old chain',()=>{
+  const nodes=new Map();
+  const get=id=>{if(!nodes.has(id))nodes.set(id,{value:''});return nodes.get(id);};
+  const render=(state,draft)=>algorithmUi.renderAlgorithmChoices(get,state,draft,false,'en');
+  const enabled={height:'100',params:{params:{slh_verification_gas_floor:'1800'}}};
+  render(enabled);assert.equal(get('rotation-target').value,'1');
+  get('rotation-target').value='2';render(null);
+  assert.equal(get('rotation-target').value,'2');
+  render({height:'101',params:{}});assert.equal(get('rotation-target').value,'1');
+  render({height:'101',params:{}},{algorithm:2});
+  assert.equal(get('rotation-target').value,'2');assert.equal(get('rotation-target').disabled,true);
+  assert.equal(get('rotation-target-slh').disabled,true);
+});
+
+test('an unknown plan version is rejected before the trusted UI renders its card',async()=>{
+  const initial=await oldPasswordVault();
+  const f=fixture(initial,true,false,false,{method:'sign',args:{...wallet,kind:'transfer'},testPassword:'old-password'});
+  await f.ready();
+  f.run("const originalCall=keyringCall;keyringCall=(action,...args)=>action==='prepare'?{plan:{v:3}}:originalCall(action,...args);");
+  await f.node('prepare').onclick();
+  assert.match(f.node('status').textContent,/Unsupported signing plan version/);
+  assert.equal(f.node('approve').hidden,true);
+  assert.equal(f.node('explorer-review').children.length,0);
 });

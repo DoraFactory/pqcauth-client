@@ -63,10 +63,10 @@ test('all static signer labels and direct dynamic UI messages have Chinese trans
  for(const name of ['popup','manager','approve']){
   const html=readFileSync(new URL('../'+name+'.html',import.meta.url),'utf8');for(const m of html.matchAll(/<[^>]+data-i18n[^>]*>([^<]+)</g))check(m[1]);for(const m of html.matchAll(/data-(?:placeholder|i18n-aria-label)="([^"]+)"/g))check(m[1]);
  }
- for(const name of ['accounts-ui','approve','keyring-ui','language','keyring','vault','worker','engine','restore']){
+ for(const name of ['algorithm-ui','review-ui','accounts-ui','approve','keyring-ui','language','keyring','vault','worker','engine','restore']){
   const file=ts.createSourceFile(name,readFileSync(new URL('../src/'+name+'.js',import.meta.url),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
   const literals=n=>{if(!n)return;if(ts.isStringLiteral(n))check(n.text);else if(ts.isConditionalExpression(n)){literals(n.whenTrue);literals(n.whenFalse);}};
-  const visit=n=>{if(ts.isCallExpression(n)){const method=n.expression.getText(file);if(['tr','status','message','setFeedback','feedback','Error'].includes(method))literals(n.arguments[0]);if(method==='uiText'||method==='node')literals(n.arguments[1]);}ts.forEachChild(n,visit);};visit(file);
+  const visit=n=>{if(ts.isCallExpression(n)){const method=n.expression.getText(file);if(['tr','translate','status','message','setFeedback','feedback','Error'].includes(method))literals(n.arguments[0]);if(method==='uiText'||method==='node')literals(n.arguments[1]);}ts.forEachChild(n,visit);};visit(file);
  }
  assert.deepEqual([...missing].sort(),[]);
 });

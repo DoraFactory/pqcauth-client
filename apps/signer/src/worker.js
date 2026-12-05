@@ -218,8 +218,8 @@ async function handleKeyring(message,sender,receivedEpoch,receivedReview,reviewe
       await guard();
     };
     await check();
-    if(action==='create')await keyring.createAccount(owner,check,requiredAccountName(args.name),algorithms);
-    else await keyring.restartDraft(owner,args.signingPublicKey,check,algorithms);
+    if(action==='create')await keyring.createAccount(owner,check,requiredAccountName(args.name),algorithms,guard);
+    else await keyring.restartDraft(owner,args.signingPublicKey,check,algorithms,guard);
     await guard();return keyring.accountView(owner);
   }
   if(action==='abandonPartialImport'){

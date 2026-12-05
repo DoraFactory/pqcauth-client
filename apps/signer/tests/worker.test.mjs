@@ -375,7 +375,14 @@ test('trusted worker selects algorithms at a pinned height and withholds invalid
     assert.equal(saved[vaultKey(owner)],undefined);
     state.params.params={slh_verification_gas_floor:'1800'};
     assert.match((await invoke('create',{...selection,signingAlgorithm:'2'})).error,/algorithm/);
+    const pinned=SignerChain.prototype.snapshot;
+    SignerChain.prototype.snapshot=async()=>{
+      if(saved[vaultKey(owner)])throw Error('Node disconnected after committed write');
+      return pinned(owner);
+    };
     const first=await must('create',{name:'Draft',signingAlgorithm:1,recoveryAlgorithm:2});
+    assert.equal(first.recoveryAvailable,true);
+    SignerChain.prototype.snapshot=pinned;
     await internal('reject',win);assert.equal((await pending).ok,false);
     await begin('connect',wallet);
     const restart={...selection,confirm:true,signingPublicKey:first.signingPublicKey};

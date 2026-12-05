@@ -1,6 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import {readFileSync} from 'node:fs';
 import Long from 'long';import {ml_dsa65} from '@noble/post-quantum/ml-dsa.js';import {secp256k1} from '@noble/curves/secp256k1.js';
 import * as p from '@dorafactory/pqcauth-core/protocol';import * as bytes from '@dorafactory/pqcauth-core/bytes';import * as sdk from '@dorafactory/pqcauth-sdk';
+import {assertSignerCapabilities} from '@dorafactory/pqcauth-sdk/explorer';
 import {verifySignerResult} from '@dorafactory/pqcauth-sdk/signer-protocol';import {assertPlanState} from '@dorafactory/pqcauth-sdk/signer-chain';import {SIGNER_NETWORK as N} from '@dorafactory/pqcauth-sdk/signer-config';
 import {generateVault} from '../../signer/src/vault.js';import {prepare,approve} from '../../signer/src/engine.js';import {wallet,owner,pub,classicSeed,fakeChain} from '../../signer/tests/fixtures.mjs';
 const password='synthetic-page-password-R8mQ2vK9xT4pN7zF6bW3jH5c',vault=await generateVault(owner,password);vault.verified={signing:true,recovery:true};
@@ -14,7 +15,7 @@ function fixture({registered=false,mutation,switched=false,rejected=false,missin
     return originalQuery(path,body);
   };
   class Signer{async request(){return {version:1};}async connect(){return vault;}async getAccount(){return vault;}async sign(intent){calls.pqc++;if(rejected)throw Error('User rejected');const prepared=await prepare(chain,intent,vault,password);const result=await approve(chain,prepared);if(tamper)result.bodyBytes=btoa('evil');return result;}}
-  const ctx=vm.createContext({p,...bytes,...sdk,ml_dsa65,secp256k1,Long,verifySignerResult,assertPlanState,N,Uint8Array,TextEncoder,TextDecoder,AbortSignal,crypto,
+  const ctx=vm.createContext({p,...bytes,...sdk,ml_dsa65,secp256k1,Long,verifySignerResult,assertSignerCapabilities,assertPlanState,N,Uint8Array,TextEncoder,TextDecoder,AbortSignal,crypto,
     fetch:fetcher,PqcSignerClient:Signer,SignerChain:class{constructor(fetch){chainFetcher=fetch;return chain;}},
     document:{getElementById:node},setupLanguage(){},uiText:(id,s)=>node(id).textContent=s,
     localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},
@@ -62,4 +63,15 @@ test('portal ships its own responsive layout rather than relying on popup primit
   assert.match(server,/\['\/signer\/base.css', 'base.css'\]/);
   assert.match(css,/header img\{[^}]*width:180px/);
   assert.match(css,/@media\(max-width:600px\)/);
+});
+
+test('portal stops a legacy signer for either registered SLH role before PQC or Keplr approval',async()=>{
+  for(const role of ['signing','recovery']){
+    const f=fixture({registered:true});await f.connect();
+    if(role==='signing')f.chain.state.policy.active_signing_key.algorithm='ALGORITHM_SLH_DSA_SHA2_128S';
+    else f.chain.state.recoveryKey={publicKey:vault.recoveryPublicKey,algorithm:2};
+    await f.node('transfer').onclick();
+    assert.match(f.node('progress-detail').textContent,/Update PQC Signer/);
+    assert.deepEqual([f.calls.pqc,f.calls.keplr,f.calls.broadcast],[0,0,0]);
+  }
 });

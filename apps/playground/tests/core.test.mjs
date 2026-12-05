@@ -161,3 +161,7 @@ test('transaction validity and expiry respect exact block and sequence boundarie
     assert.throws(() => core.assessExpiredTransaction(pending, { ...snapshot, height: '221', ...change }));
   }
 });
+
+test('the ML-only page rejects SLH before requesting key material',()=>{
+  for(const v of [6,7])assert.throws(()=>core.openMlBackup({v,algorithm:2},undefined,bind),/Import SLH backups in PQC Signer/);
+});

@@ -76,9 +76,14 @@ export function unsignedParts(d, proofs = {}) {
   const auth=p.authInfo({pubkey:publicBytes(d.walletPublicKey,33),sequence:d.sequence,denom:'peaka',feeAmount:d.feeAmount,gasLimit:d.gasLimit});
   return {message,messages:messages||[message],auth,body:p.txBody(messages||[message],d.memo,[],d.timeoutHeight)};
 }
+// Keep simulation and returned transaction envelopes within the same wire limit.
+const maxPartBytes=30000;
+const maxPartBase64=4*Math.ceil(maxPartBytes/3);
 export function buildSignedParts(d, proofs) {
   const u=unsignedParts(d,proofs);
-  return {...u,body:d.kind==='register'?u.body:p.txBody(u.messages,d.memo,[p.pqcExtension({signer:d.owner,keyId:d.keyId,policyVersion:d.policyVersion,algorithm:roleKey(d,'signing').id,signature:proofBytes(d,'signing',proofs.transaction)})],d.timeoutHeight)};
+  const body=d.kind==='register'?u.body:p.txBody(u.messages,d.memo,[p.pqcExtension({signer:d.owner,keyId:d.keyId,policyVersion:d.policyVersion,algorithm:roleKey(d,'signing').id,signature:proofBytes(d,'signing',proofs.transaction)})],d.timeoutHeight);
+  if(body.length>maxPartBytes||u.auth.length>maxPartBytes)throw Error('Invalid transaction byte envelope');
+  return {...u,body};
 }
 export function rotationDoc(d) {
   return p.keyProofDocV1({networkId:unb64(N.networkId),chainId:N.chainId,owner:d.owner,proposedKeyId:d.newKeyId,
@@ -135,7 +140,7 @@ export function verifySignerResult(request, account, result, algorithm) {
     for(const role of ['signing','recovery'])
       if(!verify(role,result.proofs[role],p.REGISTER_CONTEXT,registerDoc(d,role)))throw Error('Invalid registration proof');
   }else if(!verify('signing',result.proofs.transaction,p.TX_CONTEXT,txDoc(d,result.proofs)))throw Error('Invalid PQC transaction signature');
-  for(const field of ['bodyBytes','authInfoBytes']) if(typeof result[field]!=='string'||result[field].length>40000)throw Error('Invalid transaction byte envelope');
+  for(const field of ['bodyBytes','authInfoBytes']) if(typeof result[field]!=='string'||result[field].length>maxPartBase64)throw Error('Invalid transaction byte envelope');
   const built=buildSignedParts(d,result.proofs);
   if(!bytesEqual(unb64(result.bodyBytes),built.body)||!bytesEqual(unb64(result.authInfoBytes),built.auth)) throw Error('Signer returned modified transaction bytes');
   return built;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { b64 } from '@dorafactory/pqcauth-core/bytes';
 import { wallet } from '../../../apps/signer/tests/fixtures.mjs';
 import { SIGNER_NETWORK as N, MEMOS } from '../src/signer-config.js';
-import { SignerChain, assertPlanState } from '../src/signer-chain.js';
+import { SignerChain, assertPlanState, slhEnabled } from '../src/signer-chain.js';
 import { validatePlan, unsignedParts, transactionDocument, buildSignedParts, verifySignerResult } from '../src/signer-protocol.js';
 import { slh_dsa_sha2_128s } from '@noble/post-quantum/slh-dsa.js';
 
@@ -74,4 +74,24 @@ test('a plan with a stale recovery role is rejected even when the signing key st
   assert.doesNotThrow(()=>assertPlanState(d,snapshot));
   snapshot.recoveryKey={algorithm:2,publicKey:d.signingPublicKey};
   assert.throws(()=>assertPlanState(d,snapshot),/recovery key/);
+});
+
+test('v1 verifies both ML roles on upgraded chains and supports legacy snapshots',()=>{
+  const base=plan(b64(new Uint8Array(1952).fill(7)));
+  const {signingAlgorithm,recoveryAlgorithm,...legacy}=base;
+  const d={...legacy,v:1};
+  const snapshot={height:'100',params:{effective_enforcement_mode:'ENFORCEMENT_MODE_OPTIONAL'},
+    info:{account_number:d.accountNumber,sequence:d.sequence},
+    policy:{policy:{self_enforced:true,policy_version:d.policyVersion},active_signing_key:{
+      key_id:d.keyId,algorithm:'ALGORITHM_ML_DSA_65',public_key:d.signingPublicKey}}};
+  assert.doesNotThrow(()=>assertPlanState(d,snapshot));
+  snapshot.params.params={slh_verification_gas_floor:'1800'};
+  assert.throws(()=>assertPlanState(d,snapshot),/recovery/);
+  snapshot.recoveryKey={publicKey:d.recoveryPublicKey,algorithm:1};
+  assert.doesNotThrow(()=>assertPlanState(d,snapshot));
+  for(const key of [{publicKey:d.signingPublicKey,algorithm:1},{publicKey:d.recoveryPublicKey,algorithm:2}]){
+    assert.throws(()=>assertPlanState(d,{...snapshot,recoveryKey:key}),/recovery/);
+  }
+  for(const [floor,enabled] of [['0',false],['1799',false],['1800',true],['10000000',true],['10000001',false]])
+    assert.equal(slhEnabled({params:{slh_verification_gas_floor:floor}}),enabled);
 });

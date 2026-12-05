@@ -1,14 +1,14 @@
 // Offline escape hatch for signer backups. Never connects to a node.
-import { readFile, writeFile, stat } from 'node:fs/promises';
+import { readFile, writeFile, lstat, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { argon2idAsync } from '@noble/hashes/argon2.js';
 import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
 import { assertStrongPassword } from '@dorafactory/pqcauth-core/password';
 import { algorithmInfo, generateKeyPair } from '@dorafactory/pqcauth-core/protocol';
-import { backupAlgorithm, makePlainBackup, isPlainBackup, readBackupSeed, sealSeed } from '@dorafactory/pqcauth-core/backup';
+import { acceptsBackup, backupAAD, backupAlgorithm, makePlainBackup, isPlainBackup, readBackupSeed, sealSeed } from '@dorafactory/pqcauth-core/backup';
 import { decodeAddress } from '@dorafactory/pqcauth-sdk';
 import { SIGNER_NETWORK } from '@dorafactory/pqcauth-sdk/signer-config';
-import { b64, sha256 } from '@dorafactory/pqcauth-core/bytes';
+import { b64, unb64, sha256 } from '@dorafactory/pqcauth-core/bytes';
 
 async function withBackupKey(record,password,write){
   const algo=algorithmInfo(backupAlgorithm(record));
@@ -60,6 +60,33 @@ export async function createReplacementBackup(owner,destination,algorithm=1,pass
     return b64(pair.publicKey);
   } finally { seed.fill(0);pair?.secretKey.fill(0); }
 }
+async function checkNewDestination(destination){
+  try{await lstat(destination);}
+  catch(error){if(error.code==='ENOENT')return;throw error;}
+  throw Error('Output already exists. Choose a new file.');
+}
+export async function exportFactorFromFile(source,destination,prompt){
+  if((await stat(source)).size>8192)throw Error('Backup file is too large');
+  const record=JSON.parse(await readFile(source,'utf8'));
+  const info=algorithmInfo(backupAlgorithm(record));
+  decodeAddress(record.owner);
+  const binding={chain_id:SIGNER_NETWORK.chainId,network_id:SIGNER_NETWORK.networkId};
+  if(!acceptsBackup(record,binding)||!/^[a-f0-9]{64}$/.test(record.public_key_sha256))
+    throw Error('Invalid backup metadata');
+  if(!isPlainBackup(record)){
+    backupAAD(record);
+    for(const [field,size] of [['iv',12],['salt',16],['ct',info.seedBytes+16]]){
+      if(typeof record[field]!=='string'||unb64(record[field]).length!==size)
+        throw Error('Invalid encrypted backup');
+    }
+  }
+  await checkNewDestination(destination);
+  const backupPassword=isPlainBackup(record)?undefined:await prompt('Existing backup password (hidden): ');
+  const factorPassword=await prompt('New dorad factor password (hidden): ');
+  assertStrongPassword(factorPassword,record.owner);
+  if(await prompt('Confirm dorad factor password (hidden): ')!==factorPassword)throw Error('Passwords do not match');
+  await exportFactorKey(record,backupPassword,destination,factorPassword);
+}
 function hiddenPassword(prompt='Backup password (hidden): ') {
   if (!process.stdin.isTTY) throw new Error('Run in an interactive terminal; passwords are not accepted through arguments or environment variables');
   process.stdout.write(prompt);
@@ -88,23 +115,20 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if(!owner||!destination||!(process.argv.length===5||(process.argv.length===7 && flag==='--algorithm')))
         throw Error('Usage: create-signing-backup OWNER NEW-FILE.json [--algorithm ML-DSA-65|SLH-DSA-SHA2-128s]');
       const algorithm=algorithmInfo(name??'ML-DSA-65');
+      decodeAddress(owner);await checkNewDestination(destination);
       let password;
       if(algorithm.id===2){
         password=await hiddenPassword('New backup password (hidden): ');
+        assertStrongPassword(password,owner);
         if(await hiddenPassword('Confirm backup password (hidden): ')!==password)throw Error('Passwords do not match');
-      }
+      }else console.error('This ML-DSA-65 backup contains a plaintext private seed. Keep the file offline and private.');
       const publicKey=await createReplacementBackup(owner,destination,algorithm.id,password);
       console.error('Replacement signing public key SHA-256: '+await sha256(Buffer.from(publicKey,'base64')));
       console.log(publicKey);
     } else if(process.argv[2]==='export-factor'){
       const [source,destination]=process.argv.slice(3);
       if(!source || !destination || process.argv.length!==5)throw Error('Usage: export-factor BACKUP.json NEW-FACTOR.json');
-      if((await stat(source)).size>8192)throw Error('Backup file is too large');
-      const record=JSON.parse(await readFile(source,'utf8'));
-      const backupPassword=isPlainBackup(record)?undefined:await hiddenPassword('Existing backup password (hidden): ');
-      const factorPassword=await hiddenPassword('New dorad factor password (hidden): ');
-      if(await hiddenPassword('Confirm dorad factor password (hidden): ')!==factorPassword)throw Error('Passwords do not match');
-      await exportFactorKey(record,backupPassword,destination,factorPassword);
+      await exportFactorFromFile(source,destination,hiddenPassword);
       console.log('Wrote the encrypted dorad factor file.');
     } else {
       const [source, destination] = process.argv.slice(2);

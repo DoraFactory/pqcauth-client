@@ -4,6 +4,7 @@ import {secp256k1} from '@noble/curves/secp256k1.js';
 import * as p from '@dorafactory/pqcauth-core/protocol';
 import {b64,unb64,bytesEqual,sha256,storageKey} from '@dorafactory/pqcauth-core/bytes';
 import {Session,assertWalletBinding,assertSigned,submitOnce,txResult,assessExpiredTransaction} from '@dorafactory/pqcauth-sdk';
+import {assertSignerCapabilities} from '@dorafactory/pqcauth-sdk/explorer';
 import {PqcSignerClient} from '@dorafactory/pqcauth-sdk/signer-client';
 import {verifySignerResult} from '@dorafactory/pqcauth-sdk/signer-protocol';
 import {SignerChain,assertPlanState} from '@dorafactory/pqcauth-sdk/signer-chain';
@@ -70,7 +71,8 @@ window.addEventListener('keplr_keystorechange',()=>{$('disconnect').click();prog
 $('refresh').onclick=()=>run(async()=>{progress('Checking account status','Reading the latest chain state.');await refresh();$('progress').close();});
 $('connect-signer').onclick=()=>run(async()=>{
   const s=session.capture();progress('Connect PQC Signer','Open the PQC Signer window. Create or import your PQC key there, then approve the connection.');
-  try{await signer.request('ping');}catch(e){$('install').hidden=false;throw e;}
+  let capabilities;try{capabilities=await signer.request('ping');}catch(e){$('install').hidden=false;throw e;}
+  const state=await chain.snapshot(s.owner);s.assert();assertSignerCapabilities(capabilities,state);
   $('install').hidden=true;const a=await signer.connect(walletArgs());s.assert();account=a;await refresh();$('progress').close();
 });
 for(const kind of ['register','transfer','disable','enable','rotate'])$(kind).onclick=()=>run(()=>navigator.locks.request('pqcauth:'+N.chainId+':'+session.owner,{ifAvailable:true},async lock=>{
@@ -78,6 +80,8 @@ for(const kind of ['register','transfer','disable','enable','rotate'])$(kind).on
   const s=session.capture(),w={...wallet,pubKey:new Uint8Array(wallet.pubKey)};
   if(pending())throw Error('A transaction is pending. Refresh its result first.');
   const intent={...walletArgs(),kind};progress('Confirm in PQC Signer','Unlock your PQC key in the extension. It will estimate the fee and show the operation for your approval.');
+  const capabilities=await signer.request('ping'),state=await chain.snapshot(s.owner);s.assert();
+  assertSignerCapabilities(capabilities,state,kind);
   const a=await signer.getAccount(walletArgs());s.assert();
   const result=await signer.sign(intent);s.assert();
   const built=verifySignerResult(intent,a,result,ml_dsa65),d=result.plan;

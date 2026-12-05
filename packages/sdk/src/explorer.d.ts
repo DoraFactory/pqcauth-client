@@ -38,3 +38,5 @@ export const SIGNER_NETWORK: Readonly<{chainId: string; networkId: string; rpc: 
 export const SIGNER_ORIGINS: readonly string[];
 export function formatDora(amount: string | bigint): string;
 export function requiresPqc(snapshot: unknown): boolean;
+
+export function assertSignerCapabilities(capabilities: {version?: number; actions?: string[]; algorithms?: number[]}, state: {policy?: {active_signing_key?: {algorithm?: string} | null} | null; recoveryKey?: {algorithm: number} | null}, kind?: string): void;

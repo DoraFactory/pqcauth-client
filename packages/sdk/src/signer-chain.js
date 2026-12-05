@@ -139,8 +139,8 @@ export function assertPlanState(d,s){
   const p=s.policy;
   if(!p?.active_signing_key||p.active_signing_key.public_key!==d.signingPublicKey||uint64(p.active_signing_key.key_id).toString()!==d.keyId||uint64(p.policy.policy_version).toString()!==d.policyVersion||uint64(p.policy.pending_effective_height??'0')!==0n)throw Error('PQC policy or signing key changed');
   if(chainAlgorithm(p.active_signing_key.algorithm).id!==(d.v===1?1:d.signingAlgorithm))throw Error('PQC signing algorithm changed');
-  if(d.v===2 && slhEnabled(s.params) &&
-     (s.recoveryKey?.publicKey!==d.recoveryPublicKey || s.recoveryKey?.algorithm!==d.recoveryAlgorithm))
+  if((s.recoveryKey || slhEnabled(s.params)) &&
+     (s.recoveryKey?.publicKey!==d.recoveryPublicKey || s.recoveryKey?.algorithm!==(d.v===1?1:d.recoveryAlgorithm)))
     throw Error('PQC recovery key or algorithm changed');
   if(d.kind==='rotate'){
     const next=uint64(p.next_key_id,'next_key_id');

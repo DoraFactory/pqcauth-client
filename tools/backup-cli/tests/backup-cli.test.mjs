@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, stat, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, stat, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { sealSeed } from '@dorafactory/pqcauth-core/backup';
 import { sha256 } from '@dorafactory/pqcauth-core/bytes';
 import { owner } from '../../../apps/signer/tests/fixtures.mjs';
-import { createReplacementBackup, exportFactorKey, exportLegacyKey } from '../backup-cli.mjs';
+import { createReplacementBackup, exportFactorFromFile, exportFactorKey, exportLegacyKey } from '../backup-cli.mjs';
 
 test('offline encrypted backup exports exact expanded key with 0600 permissions and refuses overwrite', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'pqc-synthetic-backup-'));
@@ -72,5 +72,23 @@ test('SLH replacement converts to an encrypted dorad factor with its account and
     assert.equal(Buffer.from(factor.ciphertext,'base64').length,64);
     assert.equal((await stat(raw)).mode & 0o777,0o600);
     await assert.rejects(exportFactorKey(record,password,raw,password),{code:'EEXIST'});
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('factor CLI checks metadata and output before prompting, and password strength before confirmation',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'factor-preflight-'));
+  const source=join(dir,'source.json'),output=join(dir,'new.json');
+  try{
+    await createReplacementBackup(owner,source);
+    const record=JSON.parse(await readFile(source,'utf8'));
+    const never=()=>assert.fail('unexpected password prompt');
+    await assert.rejects(exportFactorFromFile(source,source,never),/already exists/);
+    await writeFile(source,JSON.stringify({...record,chain_id:'different'}));
+    await assert.rejects(exportFactorFromFile(source,output,never),/metadata/);
+    await writeFile(source,JSON.stringify(record));
+    const prompts=[];
+    await assert.rejects(exportFactorFromFile(source,output,label=>{prompts.push(label);return 'weak';}));
+    assert.deepEqual(prompts,['New dorad factor password (hidden): ']);
+    await assert.rejects(stat(output),{code:'ENOENT'});
   }finally{await rm(dir,{recursive:true,force:true});}
 });

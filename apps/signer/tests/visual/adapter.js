@@ -4,7 +4,7 @@ const previewCase=new URLSearchParams(location.search).get('case')||'home';
 const previewPublic=btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
 const previewRegistered=['restore','restore-verified','connect','sign','locked','legacy'].includes(previewCase)||previewCase.startsWith('rotate');
 const previewOwner='dora150rtrmj2f8vl9tem8qpfw36ylw5jg9j2se0yw0',previewListeners=[];
-const previewMakeVault=(owner=previewOwner)=>({v:3,owner,signingPublicKey:previewPublic,recoveryPublicKey:previewPublic,recoveryIsolation:1,records:{signing:{v:3}},verified:{signing:true,recovery:true}});
+const previewMakeVault=(owner=previewOwner)=>({v:3,owner,signingAlgorithm:1,recoveryAlgorithm:1,signingPublicKey:previewPublic,recoveryPublicKey:previewPublic,recoveryIsolation:1,records:{signing:{v:3}},verified:{signing:true,recovery:true}});
 let previewVault=['new','restore','empty','setup','status-error','loading','restore-verified'].includes(previewCase)?null:previewMakeVault();
 if(previewCase==='backup'){previewVault.verified={signing:false,recovery:false};previewVault.recoveryAvailable=true;}
 if(previewCase==='backup-complete')previewVault.verified={signing:true,recovery:true};
@@ -12,11 +12,11 @@ if(previewCase==='recovery-backup'){previewVault.verified={signing:true,recovery
 if(previewCase==='interrupted'){previewVault.verified={signing:true,recovery:false};previewVault.recoveryAvailable=false;}
 if(previewCase==='old-recovery'){previewVault.records.recovery={v:3};delete previewVault.recoveryIsolation;}
 if(previewCase==='legacy')previewVault.records.signing.v=2;
-if(['rotate-downloaded','rotate-verified'].includes(previewCase))previewVault.rotation={publicKey:previewPublic,verified:previewCase==='rotate-verified'};
+if(['rotate-downloaded','rotate-verified'].includes(previewCase))previewVault.rotation={algorithm:1,publicKey:previewPublic,verified:previewCase==='rotate-verified'};
 let previewStatus={exists:!['setup','restore','restore-verified'].includes(previewCase),unlocked:!['setup','restore','restore-verified','locked','status-error','recovery-required'].includes(previewCase),epoch:0,hasSavedKeys:!!previewVault,recoveryRequired:previewCase==='recovery-required'};
 const previewSaved=previewVault?{['vault:vota-testnet:'+previewOwner]:previewVault,['ui:account-name:vota-testnet:'+previewOwner]:'Personal account',['grant:http://127.0.0.1:5173:'+previewOwner]:true}:{};
 if(['home','accounts-error'].includes(previewCase)){const second='dora1second-synthetic-account-preview';previewSaved['vault:vota-testnet:'+second]=previewMakeVault(second);previewSaved['ui:account-name:vota-testnet:'+second]='Staking account';}
-const previewPlan={kind:'explorer',owner:previewOwner,feeAmount:'2890790000000000',timeoutHeight:'15837183',memo:'Synthetic review only',signingPublicKey:previewPublic,recoveryPublicKey:previewPublic,messages:[{typeUrl:'/cosmos.staking.v1beta1.MsgDelegate',value:{delegatorAddress:previewOwner,validatorAddress:'doravaloper16yazemxnx6kk9gcv9wpujk6e27v78ttsjraq0z',amount:{denom:'peaka',amount:'11000000000000000000'}}}]};
+const previewPlan={v:1,kind:'explorer',owner:previewOwner,feeAmount:'2890790000000000',timeoutHeight:'15837183',memo:'Synthetic review only',signingPublicKey:previewPublic,recoveryPublicKey:previewPublic,messages:[{typeUrl:'/cosmos.staking.v1beta1.MsgDelegate',value:{delegatorAddress:previewOwner,validatorAddress:'doravaloper16yazemxnx6kk9gcv9wpujk6e27v78ttsjraq0z',amount:{denom:'peaka',amount:'11000000000000000000'}}}]};
 const vector=previewParams.get('message');
 if(vector!==null)previewPlan.messages=vector==='all'?previewVectors:[previewVectors[Number(vector)]];
 const op=previewParams.get('operation');
@@ -33,7 +33,7 @@ else if(m.op==='alive'){if(previewCase==='expired')throw Error('Signer request e
 else if(m.action==='reviewAccount'){
   if(previewCase==='network-error')throw Error('Network request timed out. Please retry.');
   if(previewCase==='loading')return;
-  result={state:{height:'100',policy:previewRegistered?{policy:{pending_effective_height:'0'}}:null},keys:previewRegistered?{signingPublicKey:previewPublic,recoveryPublicKey:previewPublic}:null};
+  result={state:{height:'100',policy:previewRegistered?{policy:{pending_effective_height:'0'}}:null},keys:previewRegistered?{signingAlgorithm:1,recoveryAlgorithm:1,signingPublicKey:previewPublic,recoveryPublicKey:previewPublic}:null};
 }
 else if(m.action==='accountView')result=structuredClone(previewVault);
 else if(m.action==='focusRequest')result=false;
