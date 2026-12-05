@@ -1,4 +1,3 @@
-import { translate } from '../../playground/i18n.js';
 import * as algorithmUi from '../src/algorithm-ui.js';
 import * as portable from '@dorafactory/pqcauth-core/backup';
 import {translate} from '../../playground/i18n.js';

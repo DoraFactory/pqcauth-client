@@ -1092,5 +1092,13 @@
   "Only the signing key is kept in this signer. Move the downloaded recovery backup offline or to a separate device.": "签名器仅保管签名密钥。请将已下载的恢复备份转移到离线介质或另一台设备。",
   "Update the saved key encryption to use your signer password. The key stays the same. Existing backups keep their original passwords.": "更新已保存密钥的加密方式以使用签名器密码。密钥不变，已有备份仍使用原密码。",
   "Download replacement backup again": "重新下载新密钥备份",
-  "Continue with your existing keys": "继续使用已有密钥"
+  "Continue with your existing keys": "继续使用已有密钥",
+  "Signing algorithm": "签名算法",
+  "Recovery algorithm": "恢复算法",
+  "New signing algorithm": "新签名算法",
+  "New recovery algorithm": "新恢复算法",
+  "Replacement signing algorithm": "替换签名算法",
+  "Unsupported key algorithm": "不支持的密钥算法",
+  "This chain does not support SLH-DSA": "当前链不支持 SLH-DSA",
+  "Category {level}": "安全类别 {level}"
 }
