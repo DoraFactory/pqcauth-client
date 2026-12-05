@@ -1,7 +1,6 @@
 import {normalizeMessages} from './explorer-messages.js';
 // Testnet Explorer coordinator. The website never receives PQC secret material.
 import Long from 'long';
-import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import * as p from '@dorafactory/pqcauth-core/protocol';
 import { b64, unb64, bytesEqual, sha256, storageKey } from '@dorafactory/pqcauth-core/bytes';
@@ -99,7 +98,12 @@ export class ExplorerCoordinator {
   }
   async manage(kind,owner){
     if(!['register','enable','disable','rotate'].includes(kind))throw Error('Unsupported management operation');
-    return this.withAccount(owner,async guard=>this.hybrid({...await this.identity(owner,guard),kind},guard));
+    return this.withAccount(owner,async guard=>{
+      const intent={...await this.identity(owner,guard),kind};
+      const state=await this.chain.snapshot(owner);
+      guard();
+      return this.hybrid(intent,guard,undefined,state);
+    });
   }
   async execute({transaction:input,wallet,manualFeesEdited=false,assertActive=()=>{},onBroadcast=()=>{}},classic){
     assertActive();
@@ -113,7 +117,7 @@ export class ExplorerCoordinator {
         if(wallet!=='Keplr')throw Error('Protected accounts currently require Keplr and PQC Signer');
         // Validate support before asking the user to connect the plugin.
         const key=await this.identity(owner,guard),intent=transferIntent(transaction,key);
-        const r=await this.hybrid(intent,guard,onBroadcast);
+        const r=await this.hybrid(intent,guard,onBroadcast,state);
         return {tx_response:{...r,code:r.code??0}};
       }
       let attempted=false,deadline;
@@ -149,9 +153,15 @@ export class ExplorerCoordinator {
       }
     },assertActive);
   }
-  async hybrid(intent,guard,onBroadcast=()=>{}){
+  async hybrid(intent,guard,onBroadcast=()=>{},state){
     this.progress('checkingSigner');
     const capabilities=await this.signer.request('ping');guard();
+    if((state?.policy?.active_signing_key?.algorithm==='ALGORITHM_SLH_DSA_SHA2_128S' || state?.recoveryKey?.algorithm===2) &&
+       !(Array.isArray(capabilities?.algorithms) && capabilities.algorithms.includes(2))){
+      const error=Error('This account uses SLH-DSA-SHA2-128s. Update PQC Signer before approving a transaction.');
+      error.code='SIGNER_UPDATE_REQUIRED';
+      throw error;
+    }
     // Earlier builds report only protocol version 1 and reject delegation fields.
     if(['delegate','explorer','rotate'].includes(intent.kind)&&(capabilities?.version!==1||!Array.isArray(capabilities.actions)||!capabilities.actions.includes(intent.kind))){
       const e=Error('Reload Dora PQC Signer in Chrome Extensions, then refresh Explorer. The running signer does not support this transaction type yet.');
@@ -168,7 +178,7 @@ export class ExplorerCoordinator {
     }
     guard();this.progress('pqc');
     const result=await this.signer.sign(intent);guard();
-    const built=verifySignerResult(intent,account,result,ml_dsa65),d=result.plan;
+    const built=verifySignerResult(intent,account,result),d=result.plan;
     this.progress('verifying');assertPlanState(d,await this.chain.snapshot(intent.owner));guard();
     const expected={bodyBytes:new Uint8Array(built.body),authInfoBytes:new Uint8Array(built.auth),chainId:N.chainId,accountNumber:Long.fromString(d.accountNumber,true)};
     this.progress('keplr');

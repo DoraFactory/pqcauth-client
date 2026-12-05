@@ -1,12 +1,23 @@
 import { SIGNER_NETWORK as N } from './signer-config.js';
-import { uint64 } from '@dorafactory/pqcauth-core/protocol';
+import { algorithmInfo, uint64 } from '@dorafactory/pqcauth-core/protocol';
 import { publicBytes } from './signer-protocol.js';
 function checkedRoleKey(key,owner,id,role){
-  if(!key||key.owner!==owner||key.role!==role||key.algorithm!=='ALGORITHM_ML_DSA_65'||
+  if(!key||key.owner!==owner||key.role!==role||
      key.status!=='KEY_STATUS_LIVE'||uint64(id)===0n||uint64(key.key_id)!==uint64(id))
     throw Error('Registered keys unavailable');
-  publicBytes(key.public_key,1952);
-  return key.public_key;
+  const algorithm=chainAlgorithm(key.algorithm);
+  publicBytes(key.public_key,algorithm.publicKeyBytes);
+  return {algorithm:algorithm.id, publicKey:key.public_key};
+}
+function chainAlgorithm(name) {
+  // REST encodes the protobuf enum by name. Never infer the algorithm from key length.
+  if(name!=='ALGORITHM_ML_DSA_65'&&name!=='ALGORITHM_SLH_DSA_SHA2_128S')
+    throw Error('Unsupported on-chain PQC algorithm. Update PQC Signer and Explorer.');
+  return algorithmInfo(name);
+}
+function slhEnabled(params) {
+  const floor=uint64(params?.params?.slh_verification_gas_floor??'0');
+  return floor>=1800n && floor<=10000000n;
 }
 function checkBlockTime(time) {
   if (!Number.isFinite(time) || Math.abs(Date.now()-time)>120000)
@@ -66,10 +77,16 @@ export class SignerChain {
       throw Error('Incomplete PQC account state');
     return result;
   }
-  async recoveryKeyAtHeight(owner,id,height){
+  async recoveryKeyRecordAtHeight(owner,id,height){
     const keyId=uint64(id);
     const result=await this.query(`/doravota/pqcauth/v1/accounts/${owner}/keys/${keyId}`,undefined,false,height);
     return checkedRoleKey(result?.key,owner,keyId,'KEY_ROLE_RECOVERY');
+  }
+  async recoveryKeyAtHeight(owner,id,height){
+    const key=await this.recoveryKeyRecordAtHeight(owner,id,height);
+    // Older consumers receive only bytes and use the ML verifier unconditionally.
+    if(key.algorithm!==1)throw Error('This recovery key requires SLH-DSA support. Update PQC Signer.');
+    return key.publicKey;
   }
   async status(){
     const r=await this.fetcher(this.rpc+'/status',{signal:AbortSignal.timeout(10000),cache:'no-store',redirect:'error'});
@@ -95,14 +112,16 @@ export class SignerChain {
         this.policyAtHeight(owner,pinned),
         this.query(`/cosmos/auth/v1beta1/account_info/${owner}`,undefined,false,pinned)
       ]);
-      return {height,time,params,policy,account};
+      const recoveryKey=policy?.policy && slhEnabled(params)
+        ? await this.recoveryKeyRecordAtHeight(owner,policy.policy.recovery_key_id,pinned) : null;
+      return {height,time,params,policy,account,recoveryKey};
     });
-    const [,{height,time,params,policy,account}]=await Promise.all([nodeIdentity,pinnedState]);
+    const [,{height,time,params,policy,account,recoveryKey}]=await Promise.all([nodeIdentity,pinnedState]);
     checkBlockTime(time);
     if(params.params?.network_id!==N.networkId||params.effective_emergency_mode!=='EMERGENCY_MODE_NORMAL')throw Error('Testnet identity, version, freshness or emergency state mismatch');
     if(!['ENFORCEMENT_MODE_OPTIONAL','ENFORCEMENT_MODE_REQUIRED_FOR_REGISTERED','ENFORCEMENT_MODE_REQUIRED'].includes(params.effective_enforcement_mode))throw Error('PQC enforcement is disabled or unknown');
     if(account?.info?.address!==owner)throw Error('Invalid chain account or block height');
-    return {height:height.toString(),params,policy,info:account.info};
+    return {height:height.toString(),params,policy,info:account.info,...(recoveryKey?{recoveryKey}:{})};
   }
 }
 export function assertPlanState(d,s){
@@ -110,6 +129,8 @@ export function assertPlanState(d,s){
   if(s.info.pub_key&&(s.info.pub_key['@type']!=='/cosmos.crypto.secp256k1.PubKey'||s.info.pub_key.key!==d.walletPublicKey))throw Error('Classical public key mismatch');
   const height=uint64(s.height),expiry=uint64(d.timeoutHeight);
   if(expiry<=height||expiry>height+120n)throw Error('Transaction expired or validity is too long');
+  if(d.v===2 && [d.signingAlgorithm,d.recoveryAlgorithm,d.newSigningAlgorithm].includes(2) && !slhEnabled(s.params))
+    throw Error('SLH-DSA-SHA2-128s is not enabled at this block.');
   if(d.kind==='register'){
     if(s.policy===null)return;
     if(!s.policy?.policy)throw Error('Incomplete PQC account state');
@@ -117,6 +138,10 @@ export function assertPlanState(d,s){
   }
   const p=s.policy;
   if(!p?.active_signing_key||p.active_signing_key.public_key!==d.signingPublicKey||uint64(p.active_signing_key.key_id).toString()!==d.keyId||uint64(p.policy.policy_version).toString()!==d.policyVersion||uint64(p.policy.pending_effective_height??'0')!==0n)throw Error('PQC policy or signing key changed');
+  if(chainAlgorithm(p.active_signing_key.algorithm).id!==(d.v===1?1:d.signingAlgorithm))throw Error('PQC signing algorithm changed');
+  if(d.v===2 && slhEnabled(s.params) &&
+     (s.recoveryKey?.publicKey!==d.recoveryPublicKey || s.recoveryKey?.algorithm!==d.recoveryAlgorithm))
+    throw Error('PQC recovery key or algorithm changed');
   if(d.kind==='rotate'){
     const next=uint64(p.next_key_id,'next_key_id');
     if(next<=uint64(p.active_signing_key.key_id)||next<=uint64(p.policy.recovery_key_id)||next.toString()!==d.newKeyId)

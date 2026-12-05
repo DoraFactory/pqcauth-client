@@ -10,5 +10,5 @@ export function buildSignedParts(plan: PqcPlan,proofs: PqcResult['proofs']): Tra
 export function proofDocument(plan: PqcPlan,role: 'signing'|'recovery'): Uint8Array;
 export function rotationProofDocument(plan: Extract<PqcPlan,{kind:'rotate'}>): Uint8Array;
 export function transactionDocument(plan: PqcPlan, proofs?: Record<string,string>): Uint8Array;
-export function verifySignerResult(intent: PqcIntent,account: PqcAccount,result: PqcResult,algorithm: {verify(signature: Uint8Array,message: Uint8Array,publicKey: Uint8Array): boolean}): TransactionParts;
+export function verifySignerResult(intent: PqcIntent,account: PqcAccount,result: PqcResult,algorithm?: {verify(signature: Uint8Array,message: Uint8Array,publicKey: Uint8Array): boolean}): TransactionParts;
 export function canonical(value: unknown): string;

@@ -4,10 +4,15 @@ export interface WalletIdentity { owner: string; walletPublicKey: string; }
 type TransferIntent = {kind:'send'; recipient:string; amount:string; memo:string} | {kind:'delegate'; validator:string; amount:string; memo:string} | {kind:'explorer'; messages:ExplorerMessage[]; memo:string};
 type ManagementKind = Exclude<PqcOperation,TransferIntent['kind']>;
 export type PqcIntent = WalletIdentity & (TransferIntent | {kind:ManagementKind});
-export interface PqcAccount { owner: string; signingPublicKey: string; recoveryPublicKey: string; backupReady: boolean; replacementPublicKey?:string; }
-export type PqcPlan = WalletIdentity & (TransferIntent | {kind:Exclude<ManagementKind,'rotate'>}
-  | {kind:'rotate'; newKeyId:string; newSigningPublicKey:string}) & {
-  v: 1; chainId: string; networkId: string; accountNumber: string; sequence: string;
+export type PqcAlgorithm = 1 | 2;
+export interface PqcAccount { owner: string; signingPublicKey: string; recoveryPublicKey: string; backupReady: boolean; replacementPublicKey?:string; signingAlgorithm?:PqcAlgorithm; recoveryAlgorithm?:PqcAlgorithm; replacementAlgorithm?:PqcAlgorithm; }
+type PlanAction = TransferIntent | {kind:Exclude<ManagementKind,'rotate'>};
+type Rotation = {kind:'rotate'; newKeyId:string; newSigningPublicKey:string};
+export type PqcPlan = WalletIdentity & (
+  ({v:1} & (PlanAction | Rotation)) |
+  ({v:2; signingAlgorithm:PqcAlgorithm; recoveryAlgorithm:PqcAlgorithm} & (PlanAction | (Rotation & {newSigningAlgorithm:PqcAlgorithm})))
+) & {
+  chainId: string; networkId: string; accountNumber: string; sequence: string;
   keyId: string; policyVersion: string; timeoutHeight: string; gasLimit: string; feeAmount: string;
   memo: string; signingPublicKey: string; recoveryPublicKey: string;
 }
@@ -18,7 +23,7 @@ export interface ChromeRuntimeTransport {
 }
 export class PqcSignerClient {
   constructor(runtime?: ChromeRuntimeTransport);
-  request(method: 'ping', args?: Record<string,never>): Promise<{version: number; extensionVersion?: string; actions?: PqcOperation[]}>;
+  request(method: 'ping', args?: Record<string,never>): Promise<{version: number; extensionVersion?: string; actions?: PqcOperation[]; algorithms?: PqcAlgorithm[]}>;
   request(method: 'connect' | 'getAccount', args: WalletIdentity): Promise<PqcAccount>;
   request(method: 'sign', args: PqcIntent): Promise<PqcResult>;
   connect(wallet: WalletIdentity): Promise<PqcAccount>;

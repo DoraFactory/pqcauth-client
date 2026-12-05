@@ -1,0 +1,77 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { b64 } from '@dorafactory/pqcauth-core/bytes';
+import { wallet } from '../../../apps/signer/tests/fixtures.mjs';
+import { SIGNER_NETWORK as N, MEMOS } from '../src/signer-config.js';
+import { SignerChain, assertPlanState } from '../src/signer-chain.js';
+import { validatePlan, unsignedParts, transactionDocument, buildSignedParts, verifySignerResult } from '../src/signer-protocol.js';
+import { slh_dsa_sha2_128s } from '@noble/post-quantum/slh-dsa.js';
+
+const ml=b64(new Uint8Array(1952).fill(5));
+function plan(signingPublicKey) {
+  return {...wallet,v:2,kind:'transfer',chainId:N.chainId,networkId:N.networkId,accountNumber:'1',sequence:'2',
+    keyId:'3',policyVersion:'4',timeoutHeight:'150',gasLimit:'100000',feeAmount:String(100000n*BigInt(N.gasPrice)),
+    memo:MEMOS.transfer,signingPublicKey,recoveryPublicKey:ml,signingAlgorithm:2,recoveryAlgorithm:1};
+}
+test('mixed-algorithm plans use the active key for the transaction; v1 cannot encode an SLH key',()=>{
+  const keys=slh_dsa_sha2_128s.keygen(new Uint8Array(48).fill(9));
+  try{
+    const d=plan(b64(keys.publicKey));
+    const {signingAlgorithm,recoveryAlgorithm,...legacy}=d;
+    assert.throws(()=>validatePlan({...legacy,v:1}));
+    for(const id of [undefined,null,0,3,'2'])
+      assert.throws(()=>validatePlan({...d,signingAlgorithm:id}));
+    const intent={...wallet,kind:d.kind};
+    const account={owner:d.owner,signingPublicKey:d.signingPublicKey,recoveryPublicKey:ml,signingAlgorithm,recoveryAlgorithm};
+    const proofs={transaction:b64(slh_dsa_sha2_128s.sign(transactionDocument(d),keys.secretKey))};
+    const parts=buildSignedParts(d,proofs);
+    const result={plan:d,proofs,bodyBytes:b64(parts.body),authInfoBytes:b64(parts.auth)};
+    assert.deepEqual(verifySignerResult(intent,account,result).body,parts.body);
+    assert.throws(()=>verifySignerResult(intent,{...account,signingAlgorithm:1},result));
+    assert.throws(()=>buildSignedParts(d,{transaction:b64(new Uint8Array(3309))}));
+    assert.throws(()=>verifySignerResult(intent,account,{...result,authInfoBytes:'AA=='}));
+  }finally{keys.secretKey.fill(0);}
+});
+test('registration simulation reserves the full size of each role proof',()=>{
+  const d={...plan(b64(new Uint8Array(32).fill(1))),kind:'register',keyId:'1',policyVersion:'0',memo:MEMOS.register};
+  const unsigned=unsignedParts(d);
+  assert.deepEqual(unsigned.body,unsignedParts(d,{signing:b64(new Uint8Array(7856)),recovery:b64(new Uint8Array(3309))}).body);
+  assert.throws(()=>unsignedParts(d,{signing:b64(new Uint8Array(3309))}));
+  const state={info:{account_number:'1',sequence:'2'},height:'100',policy:null,params:{params:{}}};
+  assert.throws(()=>assertPlanState(d,state),/not enabled/);
+  state.params.params.slh_verification_gas_floor='1800';
+  assert.doesNotThrow(()=>assertPlanState(d,state));
+});
+test('height-pinned recovery record keeps its own algorithm and validates its public key length',async()=>{
+  const chain=new SignerChain(),pub=b64(new Uint8Array(32).fill(2));
+  const key={owner:wallet.owner,role:'KEY_ROLE_RECOVERY',key_id:'8',status:'KEY_STATUS_LIVE',algorithm:'ALGORITHM_SLH_DSA_SHA2_128S',public_key:pub};
+  chain.query=async(path,body,optional,height)=>{
+    assert.match(path,/\/keys\/8$/);assert.equal(height,'100');return {key};
+  };
+  assert.deepEqual(await chain.recoveryKeyRecordAtHeight(wallet.owner,'8','100'),{algorithm:2,publicKey:pub});
+  await assert.rejects(chain.recoveryKeyAtHeight(wallet.owner,'8','100'),/Update/);
+  key.algorithm='ALGORITHM_ML_DSA_65';
+  await assert.rejects(chain.recoveryKeyRecordAtHeight(wallet.owner,'8','100'));
+  key.algorithm='ALGORITHM_UNKNOWN';
+  await assert.rejects(chain.recoveryKeyRecordAtHeight(wallet.owner,'8','100'),/Update/);
+});
+test('a protected SLH account stops before an older extension can request approval',async()=>{
+  const {ExplorerCoordinator}=await import('../src/explorer.js');
+  const state={policy:{active_signing_key:{algorithm:'ALGORITHM_SLH_DSA_SHA2_128S'}}};
+  const calls=[];
+  const signer={request(method){calls.push(method);return {version:1};},getAccount(){assert.fail('must stop before requesting account');}};
+  const coordinator=new ExplorerCoordinator({chain:{},signer});
+  await assert.rejects(coordinator.hybrid({...wallet,kind:'transfer'},()=>{},undefined,state),{code:'SIGNER_UPDATE_REQUIRED'});
+  assert.deepEqual(calls,['ping']);
+});
+test('a plan with a stale recovery role is rejected even when the signing key still matches',()=>{
+  const d=plan(b64(new Uint8Array(32).fill(1)));
+  const snapshot={height:'100',params:{effective_enforcement_mode:'ENFORCEMENT_MODE_OPTIONAL',params:{slh_verification_gas_floor:'1800'}},
+    info:{account_number:d.accountNumber,sequence:d.sequence},
+    policy:{policy:{self_enforced:true,policy_version:d.policyVersion},active_signing_key:{
+      key_id:d.keyId,algorithm:'ALGORITHM_SLH_DSA_SHA2_128S',public_key:d.signingPublicKey}},
+    recoveryKey:{algorithm:1,publicKey:ml}};
+  assert.doesNotThrow(()=>assertPlanState(d,snapshot));
+  snapshot.recoveryKey={algorithm:2,publicKey:d.signingPublicKey};
+  assert.throws(()=>assertPlanState(d,snapshot),/recovery key/);
+});
