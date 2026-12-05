@@ -1100,5 +1100,7 @@
   "Replacement signing algorithm": "替换签名算法",
   "Unsupported key algorithm": "不支持的密钥算法",
   "This chain does not support SLH-DSA": "当前链不支持 SLH-DSA",
-  "Category {level}": "安全类别 {level}"
+  "Category {level}": "安全类别 {level}",
+  " (unavailable on this chain)": "（当前链不支持）",
+  "Backup algorithm does not match the account key": "备份算法与账户密钥不匹配"
 }

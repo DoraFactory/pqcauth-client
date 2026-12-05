@@ -16,8 +16,7 @@ const algorithms = new Map([
 export function algorithmLabel(id = 1, lang = 'en') {
   const spec = algorithms.get(id);
   if (!spec) throw Error(translate('Unsupported key algorithm', lang));
-  const name = id === 1 ? 'ML-DSA-65' : 'SLH-DSA-SHA2-128s';
-  return name + ' · ' + translate('Category ' + (id === 1 ? 3 : 1), lang);
+  return spec.name + ' · ' + translate('Category ' + spec.category, lang);
 }
 
 export function supportsSlh(state) {
@@ -44,7 +43,7 @@ export function renderAlgorithmChoices(get, state, rotation, busy, lang) {
     const locked = id === 'rotation-target' && !!rotation;
     get(id + '-label').textContent = translate(en, lang);
     get(id + '-ml').textContent = algorithmLabel(1, lang);
-    const unavailable = supportsSlh(state) ? '' : lang.startsWith('zh') ? '（当前链不支持）' : ' (unavailable on this chain)';
+    const unavailable = supportsSlh(state) ? '' : translate(' (unavailable on this chain)', lang);
     get(id + '-slh').textContent = algorithmLabel(2, lang) + unavailable;
     get(id + '-slh').disabled = !supportsSlh(state);
     if (locked) select.value = String(rotation.algorithm === undefined ? 1 : rotation.algorithm);

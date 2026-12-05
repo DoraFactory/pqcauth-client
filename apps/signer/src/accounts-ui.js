@@ -428,7 +428,7 @@ export function startAccounts(manager = false) {
       if(record.role!==check.role||record.owner!==check.owner||record.chain_id!==N.chainId||record.network_id!==N.networkId)throw Error('Backup format, network, account, or key role mismatch');
       const lang=document.documentElement.lang;
       if(algorithmLabel(record.algorithm,lang)!==algorithmLabel(check.algorithm,lang)){
-        throw Error(lang.startsWith('zh')?'备份算法与账户密钥不匹配':'Backup algorithm does not match the account key');
+        throw Error('Backup algorithm does not match the account key');
       }
       check.record=record;$('export-filename').textContent=file.name;$('export-verify').hidden=false;$('export-verify').focus();
     }catch(e){if(backupCheck===check&&check.selection===selection)message(e instanceof SyntaxError?'This is not a valid backup file. Choose the JSON file you downloaded.':e.message, true);}
