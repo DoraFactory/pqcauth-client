@@ -1,9 +1,9 @@
-import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
+import { algorithmInfo, generateKeyPair, REGISTER_CONTEXT, signProtocol, verifyProtocol } from '@dorafactory/pqcauth-core/protocol';
 import { assertStrongPassword } from '@dorafactory/pqcauth-core/password';
 import { b64, unb64, sha256 } from '@dorafactory/pqcauth-core/bytes';
-import { openSeed, makePlainBackup, readBackupSeed } from '@dorafactory/pqcauth-core/backup';
-import { binding, vaultKey, erase } from './vault.js';
-import { proofDocument } from '@dorafactory/pqcauth-sdk/signer-protocol';
+import { openSeed, makePlainBackup, readBackupSeed, isPlainBackup, backupAlgorithm } from '@dorafactory/pqcauth-core/backup';
+import { binding, vaultKey, erase, selectedAlgorithm, roleAlgorithm, sameRole, sameKeys } from './vault.js';
+import { registerDoc } from '@dorafactory/pqcauth-sdk/signer-protocol';
 
 import { nameKey, selectionKey } from './accounts.js';
 
@@ -21,7 +21,7 @@ function sameStoredValue(a,b){
 }
 const random = n => crypto.getRandomValues(new Uint8Array(n));
 const rootAAD = r => json(['Dora PQC keyring',r.v,r.id,r.salt,r.exportSalt,r.kdf]);
-const seedAAD = r => json(['Dora PQC local key',r.v,r.keyring,r.chain_id,r.network_id,r.owner,r.role,r.public_key_sha256]);
+const seedAAD = r => json(['Dora PQC local key',r.v,r.keyring,r.chain_id,r.network_id,r.owner,r.role,r.public_key_sha256,...(Object.hasOwn(r,'algorithm')?[selectedAlgorithm(r.algorithm)]:[])]);
 const KDF = 'PBKDF2-SHA256-600000';
 function savedKeyState(entries){
   const vaults=Object.entries(entries)
@@ -120,38 +120,42 @@ export class Keyring {
   async account(owner){return (await this.storage.get(vaultKey(owner)))[vaultKey(owner)]||null;}
   async accountView(owner){
     await this.status();const v=await this.account(owner);if(!v)return null;
-    return {...v,recoveryAvailable:!!this.session&&this.recoveryDrafts.has(owner)};
+    return {...v,signingAlgorithm:roleAlgorithm(v,'signing'),recoveryAlgorithm:roleAlgorithm(v,'recovery'),
+      ...(v.rotation?{rotation:{...v.rotation,algorithm:selectedAlgorithm(v.rotation.algorithm)}}:{}),recoveryAvailable:!!this.session&&this.recoveryDrafts.has(owner)};
   }
   recoveryProof(v,keys){
-    const doc=proofDocument(v,'recovery'),proof=ml_dsa65.sign(doc,keys.secretKey,{extraEntropy:false});
-    if(!ml_dsa65.verify(proof,doc,unb64(v.recoveryPublicKey)))throw Error('Recovery registration proof is invalid');
+    const id=roleAlgorithm(v,'recovery'),doc=registerDoc(v,'recovery'),proof=signProtocol(id,keys.secretKey,REGISTER_CONTEXT,doc);
+    if(!verifyProtocol(id,unb64(v.recoveryPublicKey),REGISTER_CONTEXT,doc,proof))throw Error('Recovery registration proof is invalid');
     return b64(proof);
   }
-  async seal(seed,owner,role,publicKey){
+  async seal(seed,owner,role,publicKey,algorithm=1){
+    const info=algorithmInfo(selectedAlgorithm(algorithm));
+    if(seed.length!==info.seedBytes||publicKey.length!==info.publicKeyBytes)throw Error("Invalid key size");
     const guard=this.capture(),s=this.check(),iv=random(12);
-    const r={v:3,keyring:s.header.id,...binding(owner,role),public_key_sha256:await sha256(publicKey)};
+    const r={v:3,...(algorithm===2?{algorithm}:{}),keyring:s.header.id,...binding(owner,role),public_key_sha256:await sha256(publicKey)};
     r.iv=b64(iv);r.ct=b64(await aes(s.key,seed,seedAAD(r),iv));guard();return r;
   }
   async seed(record,owner,role){
     const guard=this.capture(),s=this.check();
     if(record?.v!==3||record.keyring!==s.header.id||!['signing','recovery'].includes(role)||Object.entries(binding(owner,role)).some(([k,v])=>record[k]!==v)||!/^[a-f0-9]{64}$/.test(record.public_key_sha256||''))throw Error('This account needs conversion to the signer password.');
-    const seed=await aes(s.key,bytes(record.ct,48),seedAAD(record),bytes(record.iv,12),true);
-    try{guard();const pair=ml_dsa65.keygen(seed);try{if(await sha256(pair.publicKey)!==record.public_key_sha256)throw Error('Key fingerprint mismatch');guard();}finally{erase(pair);}return seed;}
+    const id=selectedAlgorithm(record.algorithm);
+    const seed=await aes(s.key,bytes(record.ct,algorithmInfo(id).seedBytes+16),seedAAD(record),bytes(record.iv,12),true);
+    try{guard();const pair=generateKeyPair(id,seed);try{if(await sha256(pair.publicKey)!==record.public_key_sha256)throw Error('Key fingerprint mismatch');guard();}finally{erase(pair);}return seed;}
     catch(e){seed.fill(0);throw e;}
   }
-  async keys(record,_password,owner,role){const seed=await this.seed(record,owner,role);try{return ml_dsa65.keygen(seed);}finally{seed.fill(0);}}
+  async keys(record,_password,owner,role){const seed=await this.seed(record,owner,role);try{return generateKeyPair(selectedAlgorithm(record.algorithm),seed);}finally{seed.fill(0);}}
   async save(owner,v,guard,beforeSave=async()=>{},name){
     if(v.records.recovery){const old=await this.account(owner);if(JSON.stringify(old?.records.recovery)!==JSON.stringify(v.records.recovery))throw Error('Persisting a new recovery key is not allowed');}
     await beforeSave();guard();const entries = {[vaultKey(owner)]:v};
     if (name !== undefined) entries[nameKey(owner)] = name;
     await this.storage.set(entries);guard();this.touch();return v;}
-  async newAccount(owner,guard,beforeSave,name){
-    const v={v:3,owner,recoveryIsolation:1,records:{},verified:{signing:false,recovery:false}};
+  async newAccount(owner,guard,beforeSave,name,algorithms){
+    const v={v:3,owner,signingAlgorithm:roleAlgorithm(algorithms,'signing'),recoveryAlgorithm:roleAlgorithm(algorithms,'recovery'),recoveryIsolation:1,records:{},verified:{signing:false,recovery:false}};
     let recoveryRecord;
     for(const role of ['signing','recovery']){
-      const seed=random(32),keys=ml_dsa65.keygen(seed);
+      const id=roleAlgorithm(v,role),seed=random(algorithmInfo(id).seedBytes),keys=generateKeyPair(id,seed);
       try{
-        const record=await this.seal(seed,owner,role,keys.publicKey);v[role+'PublicKey']=b64(keys.publicKey);
+        const record=await this.seal(seed,owner,role,keys.publicKey,id);v[role+'PublicKey']=b64(keys.publicKey);
         if(role==='signing')v.records.signing=record;
         else{recoveryRecord=record;v.recoveryProof=this.recoveryProof(v,keys);}
       }finally{seed.fill(0);erase(keys);}
@@ -160,9 +164,9 @@ export class Keyring {
     // Ciphertext is held only by this worker session, never by extension storage.
     this.recoveryDrafts.set(owner,recoveryRecord);return result;
   }
-  createAccount(owner,beforeSave=async()=>{},name){return this.serial(async()=>{
+  createAccount(owner,beforeSave=async()=>{},name,algorithms={}){return this.serial(async()=>{
     const guard=this.capture();if(await this.account(owner))throw Error('Keys already exist; overwrite refused');
-    return this.newAccount(owner,guard,beforeSave,name);
+    return this.newAccount(owner,guard,beforeSave,name,algorithms);
   });}
   removeAccount(owner, expectedSigningKey) {
     const guard = this.capture();
@@ -189,20 +193,22 @@ export class Keyring {
     if(Object.keys(entries).some(k=>entries[k]&&k.startsWith('grant:')&&k.endsWith(':'+owner)))throw Error('Connected accounts cannot be restarted.');
     await beforeRemove();guard();await this.storage.remove([vaultKey(owner),nameKey(owner)]);
   });}
-  restartDraft(owner,expectedSigningPublicKey,beforeSave){return this.serial(async()=>{
+  restartDraft(owner,expectedSigningPublicKey,beforeSave,algorithms={}){return this.serial(async()=>{
     const guard=this.capture(),v=await this.account(owner);
     if(!v||v.recoveryIsolation!==1||v.signingPublicKey!==expectedSigningPublicKey||v.verified.recovery||v.records.recovery||this.recoveryDrafts.has(owner))throw Error('This account cannot be restarted. Use its existing backups.');
     const entries=await this.storage.get(null);
     if(Object.keys(entries).some(k=>entries[k]&&k.startsWith('grant:')&&k.endsWith(':'+owner)))throw Error('Connected accounts cannot be restarted.');
-    return this.newAccount(owner,guard,beforeSave);
+    return this.newAccount(owner,guard,beforeSave,undefined,{signingAlgorithm:roleAlgorithm({...v,...algorithms},'signing'),recoveryAlgorithm:roleAlgorithm({...v,...algorithms},'recovery')});
   });}
   migrate(owner,password,recoveryPassword=password,beforeSave=async()=>{}){return this.serial(async()=>{
     const guard=this.capture(),v=await this.account(owner);if(!v)throw Error('Account key is not saved');
     if(v.records.signing?.v===3)return v;
     const next={...v,v:3,records:{}};
     for(const role of ['signing','recovery'])if(v.records[role]){
-      const seed=await openSeed(v.records[role],role==='signing'?password:recoveryPassword,binding(owner,role)),keys=ml_dsa65.keygen(seed);
-      try{if(b64(keys.publicKey)!==v[role+'PublicKey'])throw Error('Key fingerprint mismatch');if(role==='signing')next.records.signing=await this.seal(seed,owner,role,keys.publicKey);else{next.recoveryProof=this.recoveryProof(next,keys);if(!v.verified.recovery)next.records.recovery=v.records.recovery;}}finally{seed.fill(0);erase(keys);}
+      const id=backupAlgorithm(v.records[role]);
+      if(roleAlgorithm(v,role)!==id)throw Error('Backup algorithm mismatch');
+      const seed=await openSeed(v.records[role],role==='signing'?password:recoveryPassword,binding(owner,role)),keys=generateKeyPair(id,seed);
+      try{if(b64(keys.publicKey)!==v[role+'PublicKey'])throw Error('Key fingerprint mismatch');if(role==='signing')next.records.signing=await this.seal(seed,owner,role,keys.publicKey,id);else{next.recoveryProof=this.recoveryProof(next,keys);if(!v.verified.recovery)next.records.recovery=v.records.recovery;}}finally{seed.fill(0);erase(keys);}
     }
     // Stage ciphertext and validate persisted data before replacing the legacy entry.
     const stage='keyring:staged:'+vaultKey(owner);await beforeSave();guard();await this.storage.set({[stage]:{...next,records:{signing:next.records.signing}}});guard();
@@ -212,38 +218,41 @@ export class Keyring {
     if(next.records.recovery)staged.records.recovery=next.records.recovery;else staged.recoveryIsolation=1;
     const result=await this.save(owner,staged,guard,beforeSave);await this.storage.remove(stage);return result;
   });}
-  rotationBackup(owner, registered, beforeSave) {
+  rotationBackup(owner, registered, beforeSave, newSigningAlgorithm) {
     return this.serial(async () => {
       const guard=this.capture(), vault=await this.account(owner);
       if(!vault || vault.records.signing?.v!==3 || vault.records.recovery || !registered ||
-         vault.signingPublicKey!==registered.signingPublicKey || vault.recoveryPublicKey!==registered.recoveryPublicKey)
+         !sameKeys(vault,registered))
         throw Error('Reconnect this account and verify its registered signing key.');
       let draft=vault.rotation, seed;
+      const id=selectedAlgorithm(newSigningAlgorithm===undefined?
+        (draft?selectedAlgorithm(draft.algorithm):roleAlgorithm(vault,'signing')):newSigningAlgorithm);
+      if(draft && selectedAlgorithm(draft.algorithm)!==id)throw Error('Replacement algorithm differs from the saved draft');
       try {
         if(draft) seed=await this.seed(draft.record,owner,'signing');
         else {
-          seed=random(32);
-          const pair=ml_dsa65.keygen(seed);
+          seed=random(algorithmInfo(id).seedBytes);
+          const pair=generateKeyPair(id,seed);
           try {
-            draft={authorizedThrough:'0',publicKey:b64(pair.publicKey),record:await this.seal(seed,owner,'signing',pair.publicKey),verified:false};
+            draft={algorithm:id,authorizedThrough:'0',publicKey:b64(pair.publicKey),record:await this.seal(seed,owner,'signing',pair.publicKey,id),verified:false};
           } finally { erase(pair); }
           await this.save(owner,{...vault,rotation:draft},guard,beforeSave);
         }
         const peer=await sha256(unb64(vault.recoveryPublicKey));
         await beforeSave();guard();
-        return makePlainBackup(seed,binding(owner,'signing'),draft.record.public_key_sha256,peer);
+        return makePlainBackup(seed,binding(owner,'signing'),draft.record.public_key_sha256,peer,id);
       } finally { seed?.fill(0); }
     });
   }
   verifyRotationBackup(owner, record, beforeSave) {
     return this.serial(async()=>{
       const guard=this.capture(),vault=await this.account(owner), draft=vault?.rotation;
-      if(!draft || record?.v!==5 || record.public_key_sha256!==draft.record.public_key_sha256 ||
+      if(!draft || !isPlainBackup(record) || backupAlgorithm(record)!==selectedAlgorithm(draft.algorithm) || record.public_key_sha256!==draft.record.public_key_sha256 ||
          record.peer_sha256!==await sha256(unb64(vault.recoveryPublicKey)))
         throw Error('Choose the backup for the replacement signing key.');
       const seed=await readBackupSeed(record,undefined,binding(owner,'signing'));
       try {
-        const pair=ml_dsa65.keygen(seed);
+        const pair=generateKeyPair(backupAlgorithm(record),seed);
         try {
           if(b64(pair.publicKey)!==draft.publicKey)throw Error('Choose the backup for the replacement signing key.');
         } finally { erase(pair); }
@@ -254,7 +263,7 @@ export class Keyring {
   recordRotationAuthorization(owner,plan,beforeSave){
     return this.serial(async()=>{
       const guard=this.capture(),vault=await this.account(owner),draft=vault?.rotation;
-      if(!draft?.verified || draft.publicKey!==plan.newSigningPublicKey)throw Error('Choose the backup for the replacement signing key.');
+      if(!draft?.verified || draft.publicKey!==plan.newSigningPublicKey || selectedAlgorithm(draft.algorithm)!==selectedAlgorithm(plan.newSigningAlgorithm))throw Error('Choose the backup for the replacement signing key.');
       const until=BigInt(plan.timeoutHeight);
       // Legacy drafts may have an outstanding authorization, but every such signature
       // expires within 120 blocks of its preparation, as does this new plan.
@@ -266,8 +275,7 @@ export class Keyring {
     return this.serial(async()=>{
       const guard=this.capture(),vault=await this.account(owner),draft=vault?.rotation;
       const {state,keys}=review;
-      if(!draft || draft.publicKey!==publicKey || !keys || keys.signingPublicKey!==vault.signingPublicKey ||
-         keys.recoveryPublicKey!==vault.recoveryPublicKey || BigInt(state.policy.policy.pending_effective_height??0)!==0n)
+      if(!draft || draft.publicKey!==publicKey || !keys || !sameKeys(keys,vault) || BigInt(state.policy.policy.pending_effective_height??0)!==0n)
         throw Error('Registered keys changed. Verify the backup again.');
       const height=BigInt(state.height);
       if(draft.verified && draft.authorizedThrough===undefined){
@@ -287,8 +295,8 @@ export class Keyring {
   // Caller holds the keyring serialization lock.
   async applyActiveRotation(owner,vault,keys){
     const draft=vault?.rotation;
-    if(!draft?.verified || draft.publicKey!==keys?.signingPublicKey || keys.recoveryPublicKey!==vault.recoveryPublicKey)return vault;
-    const next={...vault,signingPublicKey:draft.publicKey,records:{signing:draft.record},verified:{...vault.verified,signing:true}};
+    if(!draft?.verified || draft.publicKey!==keys?.signingPublicKey || !sameRole(keys,vault,'recovery') || selectedAlgorithm(draft.algorithm)!==roleAlgorithm(keys,'signing'))return vault;
+    const next={...vault,signingAlgorithm:selectedAlgorithm(draft.algorithm),signingPublicKey:draft.publicKey,records:{signing:draft.record},verified:{...vault.verified,signing:true}};
     delete next.rotation;
     delete next.recoveryProof;
     delete next.expectedRecoveryHash;
@@ -305,44 +313,48 @@ export class Keyring {
       v=await this.applyActiveRotation(owner,v,keys);
       if(v.rotation?.verified && keys?.signingPublicKey===v.signingPublicKey)
         throw Error('A verified replacement is waiting. Finish or discard the rotation before exporting the active signing key.');
-      if(!keys || v.signingPublicKey!==keys.signingPublicKey || v.recoveryPublicKey!==keys.recoveryPublicKey)
+      if(!sameKeys(v,keys))
         throw Error('Saved keys differ from the chain. Reconnect this account and restore its registered signing backup.');
     }
     if(!['signing','recovery'].includes(role))throw Error('Invalid backup role');
     const record=v?.records[role]||(role==='recovery'?this.recoveryDrafts.get(owner):null);
     if(!record)throw Error('Recovery key is not stored here. Select your saved recovery backup.');
-    const seed=record.v===2?await readBackupSeed(record,password,binding(owner,role)):await this.seed(record,owner,role);
+    const local=record.v===3,id=local?selectedAlgorithm(record.algorithm):backupAlgorithm(record);
+    if(id!==roleAlgorithm(v,role))throw Error('Stored key algorithm mismatch');
+    const seed=!local?await readBackupSeed(record,password,binding(owner,role)):await this.seed(record,owner,role);
     try{
-      if(record.v===2){
-        const pair=ml_dsa65.keygen(seed);
+      if(!local){
+        const pair=generateKeyPair(id,seed);
         try{if(b64(pair.publicKey)!==v[role+'PublicKey']||await sha256(pair.publicKey)!==record.public_key_sha256)throw Error('Key fingerprint mismatch');}
         finally{erase(pair);}
       }
       const peer=v[role==='signing'?'recoveryPublicKey':'signingPublicKey'];
       const peerHash=peer?await sha256(unb64(peer)):v.expectedRecoveryHash;
       guard();this.touch();
-      return makePlainBackup(seed,binding(owner,role),record.public_key_sha256,peerHash);
+      return makePlainBackup(seed,binding(owner,role),record.public_key_sha256,peerHash,id);
     }finally{seed.fill(0);}
   });}
   verifyExport(owner,record,password){return this.serial(async()=>{
     const guard=this.capture(),v=await this.account(owner),role=record?.role;
     if(!v||!['signing','recovery'].includes(role))throw Error('Backup format, network, account, or key role mismatch');
     const seed=await readBackupSeed(record,password,binding(owner,role));
-    try{const pair=ml_dsa65.keygen(seed);try{
+    try{const id=backupAlgorithm(record);
+      if(id!==roleAlgorithm(v,role))throw Error('Backup algorithm mismatch');
+      const pair=generateKeyPair(id,seed);try{
       if(b64(pair.publicKey)!==v[role+'PublicKey']||await sha256(pair.publicKey)!==record.public_key_sha256)throw Error('This backup does not match the selected account.');
       guard();this.touch();return true;
     }finally{erase(pair);}}finally{seed.fill(0);}
   });}
-  importRestoredSeed(owner,seed,onChain,beforeSave=async()=>{},previous=null,expectedRecoveryHash=null,name){return this.serial(async()=>{
+  importRestoredSeed(owner,seed,onChain,beforeSave=async()=>{},previous=null,expectedRecoveryHash=null,name,id=1){return this.serial(async()=>{
     const guard=this.capture();
     const local=await this.account(owner);
-    if(JSON.stringify(local)!==JSON.stringify(previous))throw Error('Keys already exist; overwrite refused');
-    if(previous&&(!onChain||this.recoveryDrafts.has(owner)||(local.signingPublicKey===onChain.signingPublicKey&&local.recoveryPublicKey===onChain.recoveryPublicKey)))throw Error('Keys already exist; overwrite refused');
-    const pair=ml_dsa65.keygen(seed);
+    if(!sameStoredValue(local,previous))throw Error('Keys already exist; overwrite refused');
+    if(previous&&(!onChain||this.recoveryDrafts.has(owner)||sameKeys(local,onChain)))throw Error('Keys already exist; overwrite refused');
+    const pair=generateKeyPair(selectedAlgorithm(id),seed);
     try{
-      if(onChain&&(b64(pair.publicKey)!==onChain.signingPublicKey||!onChain.recoveryPublicKey))throw Error('This backup does not match the registered key');
-      const record=await this.seal(seed,owner,'signing',pair.publicKey);
-      const v={v:3,owner,signingPublicKey:b64(pair.publicKey),...(onChain?{recoveryPublicKey:onChain.recoveryPublicKey}:{}),records:{signing:record},verified:{signing:true,recovery:false}};
+      if(onChain&&(b64(pair.publicKey)!==onChain.signingPublicKey||id!==roleAlgorithm(onChain,'signing')||!onChain.recoveryPublicKey))throw Error('This backup does not match the registered key');
+      const record=await this.seal(seed,owner,'signing',pair.publicKey,id);
+      const v={v:3,owner,signingAlgorithm:id,signingPublicKey:b64(pair.publicKey),...(onChain?{recoveryPublicKey:onChain.recoveryPublicKey,recoveryAlgorithm:roleAlgorithm(onChain,'recovery')}:{}),records:{signing:record},verified:{signing:true,recovery:false}};
       if(!onChain&&expectedRecoveryHash)v.expectedRecoveryHash=expectedRecoveryHash;
       if(previous){
         // Clear old website permissions in the same write as the replacement.
@@ -359,28 +371,31 @@ export class Keyring {
     const guard=this.capture(),role=record?.role;
     if(!['signing','recovery'].includes(role))throw Error('Invalid backup role');
     const v=await this.account(owner);
-    if(v?.records.signing?.v===2)throw Error('Convert this account to the signer password first.');
-    const seed=await readBackupSeed(record,password,binding(owner,role)),keys=ml_dsa65.keygen(seed);
+    if(v?.records.signing && v.records.signing.v!==3)throw Error('Convert this account to the signer password first.');
+    const id=backupAlgorithm(record);
+    const seed=await readBackupSeed(record,password,binding(owner,role)),keys=generateKeyPair(id,seed);
     try{const pub=b64(keys.publicKey);if(await sha256(keys.publicKey)!==record.public_key_sha256)throw Error('Key fingerprint mismatch');
-      if(v?.[role+'PublicKey']&&v[role+'PublicKey']!==pub)throw Error('A different key is already saved; overwrite refused');
-      if(onChain?.[role+'PublicKey']&&onChain[role+'PublicKey']!==pub)throw Error('This backup does not match the registered key');
-      const next={...(v||{v:3,owner,records:{},verified:{signing:false,recovery:false},...onChain}),[role+'PublicKey']:pub,
+      if(v?.[role+'PublicKey']&&(v[role+'PublicKey']!==pub||id!==roleAlgorithm(v,role)))throw Error('A different key is already saved; overwrite refused');
+      if(onChain?.[role+'PublicKey']&&(onChain[role+'PublicKey']!==pub||id!==roleAlgorithm(onChain,role)))throw Error('This backup does not match the registered key');
+      const peerRole=role==='signing'?'recovery':'signing';
+      if(onChain&&v?.[peerRole+'PublicKey']&&!sameRole(v,onChain,peerRole))throw Error('Saved keys differ from the registered account');
+      const next={...onChain,...(v||{v:3,owner,records:{},verified:{signing:false,recovery:false}}),[role+'PublicKey']:pub,[role+'Algorithm']:id,
         records:{...v?.records},verified:{...v?.verified,[role]:true}};
       if(next.signingPublicKey===next.recoveryPublicKey)throw Error('Signing and recovery keys must differ');
       if(role==='signing'){
-        if(!onChain&&record.peer_sha256&&[4,5].includes(record.v)){
+        if(!onChain&&record.peer_sha256){
           if(next.recoveryPublicKey&&await sha256(unb64(next.recoveryPublicKey))!==record.peer_sha256)
             throw Error('These backups belong to different key pairs.');
           next.expectedRecoveryHash=record.peer_sha256;
         }
-        next.records.signing=await this.seal(seed,owner,role,keys.publicKey);
+        next.records.signing=await this.seal(seed,owner,role,keys.publicKey,id);
       }
       else{
         if(!next.records.signing)throw Error('Import the signing backup first.');
         if(!onChain){
           if((v.expectedRecoveryHash&&v.expectedRecoveryHash!==record.public_key_sha256)||
-             ([4,5].includes(record.v)&&record.peer_sha256!==await sha256(unb64(v.signingPublicKey))))throw Error('These backups belong to different key pairs.');
-          if(!v.recoveryPublicKey&&!v.expectedRecoveryHash&&record.v===2&&!confirmLegacyPair)throw Error('Confirm the two legacy fingerprints before continuing.');
+             (record.peer_sha256&&record.peer_sha256!==await sha256(unb64(v.signingPublicKey))))throw Error('These backups belong to different key pairs.');
+          if(!v.recoveryPublicKey&&!v.expectedRecoveryHash&&!record.peer_sha256&&!confirmLegacyPair)throw Error('Confirm the two legacy fingerprints before continuing.');
         }
         delete next.expectedRecoveryHash;
         next.recoveryProof=this.recoveryProof(next,keys);delete next.records.recovery;next.recoveryIsolation=1;

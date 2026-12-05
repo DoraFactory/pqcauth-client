@@ -1,15 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {RestoreSession} from '../src/restore.js';
 import {Keyring,KEYRING_KEY,IDLE_MS} from '../src/keyring.js';
 import {generateVault,vaultKey,binding,erase} from '../src/vault.js';
-import {openSeed} from '@dorafactory/pqcauth-core/backup';
-import {b64} from '@dorafactory/pqcauth-core/bytes';
+import {openSeed,sealSeed,backupAlgorithm,backupAAD} from '@dorafactory/pqcauth-core/backup';
+import {b64,unb64} from '@dorafactory/pqcauth-core/bytes';
 import {ml_dsa65} from '@noble/post-quantum/ml-dsa.js';
 import {verifySignerResult} from '@dorafactory/pqcauth-sdk/signer-protocol';
 import {prepare,approve} from '../src/engine.js';
 import { ExplorerCoordinator } from '@dorafactory/pqcauth-sdk/explorer';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
-import { directSignDoc } from '@dorafactory/pqcauth-core/protocol';
+import { directSignDoc, algorithmInfo } from '@dorafactory/pqcauth-core/protocol';
 import { sha256 } from '@dorafactory/pqcauth-core/bytes';
 import {wallet,fakeChain,address,oldPasswordVault,classicSeed,pub} from './fixtures.mjs';
 const password='fixture-master-R8mQ2vK9xT4pN7zF6bW3jH5c', nextPassword='fixture-new-master-A7fH3jK9pW2mV8rQ4xZ6nT5b';
@@ -335,7 +336,7 @@ test('rotation survives restart and switches only after the active signing and r
   await restarted.unlock(password);
   chain.state.height='101';
   chain.state.info.sequence='1';
-  chain.state.policy.active_signing_key={key_id:'14',public_key:candidate};
+  chain.state.policy.active_signing_key={algorithm:'ALGORITHM_ML_DSA_65',key_id:'14',public_key:candidate};
   Object.assign(chain.state.policy.policy,{policy_version:'2',self_enforced:true});
   chain.state.policy.next_key_id='15';
   let txhash;
@@ -394,3 +395,90 @@ test('discard only the selected inactive draft after all released signatures exp
   assert.equal((await keyring.account(owner)).rotation,undefined);
   assert.equal((await keyring.account(owner)).signingPublicKey,keys.signingPublicKey);
 });
+
+for(const signingAlgorithm of [1,2])for(const recoveryAlgorithm of [1,2]){
+  test(`registration and encrypted restore with signing ${signingAlgorithm}, recovery ${recoveryAlgorithm}`,async()=>{
+    const {keyring}=await fixture(), {owner}=wallet;
+    const source=await keyring.createAccount(owner,undefined,undefined,{signingAlgorithm,recoveryAlgorithm});
+    const {keyring:target,storage}=await fixture();
+    const restore=new RestoreSession(()=>100);
+    const guard=target.capture();
+    for(const [role,id] of [['signing',signingAlgorithm],['recovery',recoveryAlgorithm]]){
+      const backup=await keyring.exportBackup(owner,role);
+      assert.equal(backup.v,id===1?5:6);
+      assert.equal(backupAlgorithm(backup),id);
+      assert.equal(backup.algorithm,id===1?undefined:2);
+      assert.equal(unb64(backup.seed).length,algorithmInfo(id).seedBytes);
+      const record=await sealSeed(unb64(backup.seed),password,{...binding(owner,role),algorithm:id,
+        public_key_sha256:backup.public_key_sha256,peer_sha256:backup.peer_sha256});
+      assert.equal(record.v,7);
+      assert.equal(new TextDecoder().decode(backupAAD(record)),JSON.stringify([
+        7,backup.chain_id,backup.network_id,owner,role,backup.public_key_sha256,'PBKDF2-SHA256-600000',id,backup.peer_sha256,
+      ]));
+      assert.throws(()=>backupAlgorithm({...backup,algorithm:1}));
+      for(const change of [{algorithm:3-id},{algorithm:'2'},{peer_sha256:null},{role:role==='signing'?'recovery':'signing'}])
+        await assert.rejects(openSeed({...record,...change},password,binding(owner,role)));
+      if(role==='signing'){
+        const request={id:'restore',record,password,owner,expires:1000,guard};
+        await assert.rejects(restore.verify({...request,keys:{...source,signingAlgorithm:3-id}}),/registered key/);
+        await restore.verify({...request,keys:source});
+        await assert.rejects(restore.save('restore',owner,target,{...source,recoveryAlgorithm:3-recoveryAlgorithm},guard,false,'Imported'),/changed/);
+        await restore.verify({...request,keys:null});
+        await restore.save('restore',owner,target,null,guard,false,'Imported');
+      }else await target.importBackup(owner,record,password,null);
+      assert.ok(!JSON.stringify(storage.saved).includes(backup.seed));
+    }
+    await target.changePassword(password,nextPassword,nextPassword);
+    const reopened=new Keyring(storage);
+    await assert.rejects(reopened.unlock(password));
+    await reopened.unlock(nextPassword);
+    const v=await reopened.accountView(owner);
+    assert.deepEqual([v.signingAlgorithm,v.recoveryAlgorithm],[signingAlgorithm,recoveryAlgorithm]);
+    assert.deepEqual([v.signingPublicKey,v.recoveryPublicKey],[source.signingPublicKey,source.recoveryPublicKey]);
+    assert.equal(v.records.recovery,undefined);
+    assert.equal(v.records.signing.algorithm,signingAlgorithm===2?2:undefined);
+    await assert.rejects(reopened.seed({...v.records.signing,algorithm:3-signingAlgorithm},owner,'signing'));
+    const intent={...wallet,kind:'register'},chain=fakeChain(v);
+    chain.state.params.params={slh_verification_gas_floor:'1800'};
+    const prepared=await prepare(chain,intent,v,null,undefined,reopened.capture(),reopened.keys.bind(reopened));
+    const result=await approve(chain,prepared,reopened.capture());
+    assert.equal(result.plan.v,signingAlgorithm===1&&recoveryAlgorithm===1?1:2);
+    verifySignerResult(intent,v,result);
+    assert.equal(unb64(result.proofs.signing).length,algorithmInfo(signingAlgorithm).signatureBytes);
+    assert.equal(unb64(result.proofs.recovery).length,algorithmInfo(recoveryAlgorithm).signatureBytes);
+    assert.throws(()=>verifySignerResult(intent,{...v,signingAlgorithm:3-signingAlgorithm},result),/algorithm/);
+  });
+}
+
+for(const signingAlgorithm of [1,2]){
+  const targetAlgorithm=3-signingAlgorithm;
+  test(`rotate ${signingAlgorithm} to ${targetAlgorithm} with an independent recovery key`,async()=>{
+    const {keyring}=await fixture(), guard=keyring.capture(), {owner}=wallet;
+    const v=await keyring.createAccount(owner,undefined,undefined,{signingAlgorithm,recoveryAlgorithm:2});
+    const file=await keyring.rotationBackup(owner,v,guard,targetAlgorithm);
+    await assert.rejects(keyring.rotationBackup(owner,v,guard,signingAlgorithm),/saved draft/);
+    assert.deepEqual(await keyring.rotationBackup(owner,v,guard),file);
+    assert.equal(backupAlgorithm(file),targetAlgorithm);
+    await keyring.verifyRotationBackup(owner,file,guard);
+    const vault=await keyring.accountView(owner),chain=fakeChain(v,true),intent={...wallet,kind:'rotate'};
+    chain.state.policy.active_signing_key.algorithm=signingAlgorithm===1?'ALGORITHM_ML_DSA_65':'ALGORITHM_SLH_DSA_SHA2_128S';
+    chain.state.recoveryKey={publicKey:v.recoveryPublicKey,algorithm:2};
+    const build=()=>prepare(chain,intent,vault,null,undefined,guard,keyring.keys.bind(keyring));
+    await assert.rejects(build(),/not enabled/);
+    chain.state.params.params={slh_verification_gas_floor:'1800'};
+    const result=await approve(chain,await build(),guard);
+    assert.deepEqual([result.plan.signingAlgorithm,result.plan.newSigningAlgorithm],[signingAlgorithm,targetAlgorithm]);
+    verifySignerResult(intent,{...v,replacementPublicKey:vault.rotation.publicKey,replacementAlgorithm:targetAlgorithm},result);
+    assert.equal(unb64(result.proofs.replacement).length,algorithmInfo(targetAlgorithm).signatureBytes);
+    assert.equal(unb64(result.proofs.transaction).length,algorithmInfo(signingAlgorithm).signatureBytes);
+    const active={...v,signingPublicKey:vault.rotation.publicKey,signingAlgorithm:targetAlgorithm};
+    for(const patch of [{signingAlgorithm},{recoveryAlgorithm:1}]){
+      assert.equal((await keyring.activateRotation(owner,{...active,...patch})).signingPublicKey,v.signingPublicKey);
+    }
+    const promoted=await keyring.activateRotation(owner,active);
+    assert.equal(promoted.signingAlgorithm,targetAlgorithm);
+    assert.equal(promoted.signingPublicKey,active.signingPublicKey);
+    assert.equal(promoted.recoveryPublicKey,v.recoveryPublicKey);
+    assert.deepEqual(await keyring.exportBackup(owner,'signing'),file);
+  });
+}

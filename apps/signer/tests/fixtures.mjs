@@ -13,6 +13,7 @@ export const owner=address(ripemd160(sha256(pub))),wallet={owner,walletPublicKey
 export function fakeChain(vault,registered=false){
   let state={height:'100',info:{account_number:'12',sequence:'0',pub_key:{'@type':'/cosmos.crypto.secp256k1.PubKey',key:wallet.walletPublicKey}},params:{effective_enforcement_mode:'ENFORCEMENT_MODE_OPTIONAL'},policy:registered?{next_key_id:'3',active_signing_key:{algorithm:'ALGORITHM_ML_DSA_65',key_id:'1',public_key:vault.signingPublicKey},policy:{policy_version:'1',recovery_key_id:'2',self_enforced:true,pending_effective_height:'0'}}:null};
   return {get state(){return state;},set state(s){state=s;},snapshot:async()=>structuredClone(state),
+    async recoveryKeyRecordAtHeight(owner,id,height){return {algorithm:vault.recoveryAlgorithm??1,publicKey:await this.recoveryKeyAtHeight(owner,id,height)};},
     async recoveryKeyAtHeight(owner,id,height){return (await this.query(`/doravota/pqcauth/v1/accounts/${owner}/keys/${id}`,undefined,false,height)).key.public_key;},
     query:async path=>path.endsWith('/keys?pagination.reverse=true&pagination.limit=1')?{keys:[{owner,key_id:'2'}]}:path.includes('/keys/')?{key:{public_key:vault.recoveryPublicKey}}:{gas_info:{gas_used:'300000'}}};
 }

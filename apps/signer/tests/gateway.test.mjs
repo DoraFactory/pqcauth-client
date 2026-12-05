@@ -21,6 +21,7 @@ test('approval must originate from its exact extension page and window before ex
   const pending={id:'request',uiTabId:8,windowId:9,expires:Date.now()+10000};
   const own={id:'extension',documentId:'approval-doc',url:'chrome-extension://extension/approve.html#request',tab:{id:8,windowId:9},frameId:0};
   assert.ok(isApprovalSender(own,'extension',pending));
+  for(const documentLifecycle of ['cached','pending_deletion','prerender'])assert.equal(isApprovalSender({...own,documentLifecycle},'extension',pending),false);
   const withoutTab={...own};delete withoutTab.tab;delete withoutTab.frameId;assert.ok(isApprovalSender(withoutTab,'extension',pending));
   for(const patch of [{id:'evil'},{url:'chrome-extension://extension/manager.html'},{tab:{id:9,windowId:9}},{frameId:1},{documentId:''}])assert.equal(isApprovalSender({...own,...patch},'extension',pending),false);
   assert.equal(isApprovalSender(own,'extension',{...pending,expires:0}),false);

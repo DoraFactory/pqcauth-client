@@ -1,8 +1,8 @@
-import {ml_dsa65} from '@noble/post-quantum/ml-dsa.js';
-import {readBackupSeed} from '@dorafactory/pqcauth-core/backup';
+import {generateKeyPair} from '@dorafactory/pqcauth-core/protocol';
+import {readBackupSeed,backupAlgorithm} from '@dorafactory/pqcauth-core/backup';
 import {b64,sha256} from '@dorafactory/pqcauth-core/bytes';
 import {requiredAccountName} from './accounts.js';
-import {binding,erase} from './vault.js';
+import {binding,erase,roleAlgorithm,sameKeys} from './vault.js';
 
 // Request-bound, worker-memory-only restoration. Never return a seed or password to the UI.
 export class RestoreSession {
@@ -13,11 +13,11 @@ export class RestoreSession {
     try{
       if(record?.role!=='signing'||(keys&&(!keys.signingPublicKey||!keys.recoveryPublicKey)))throw Error('Import the signing backup for this account.');
       seed=await readBackupSeed(record,password,binding(owner,'signing'));
-      const pair=ml_dsa65.keygen(seed);
-      try{if((keys&&b64(pair.publicKey)!==keys.signingPublicKey)||await sha256(pair.publicKey)!==record.public_key_sha256)throw Error('This backup does not match the registered key');}finally{erase(pair);}
+      const signingAlgorithm=backupAlgorithm(record),pair=generateKeyPair(signingAlgorithm,seed);
+      try{if((keys&&(b64(pair.publicKey)!==keys.signingPublicKey||signingAlgorithm!==roleAlgorithm(keys,'signing')))||await sha256(pair.publicKey)!==record.public_key_sha256)throw Error('This backup does not match the registered key');}finally{erase(pair);}
       await guard();
       if(version!==this.version||this.now()>=expires)throw Error('Backup verification expired. Select the backup again.');
-      this.pending={id,owner,previous,expectedRecoveryHash:[4,5].includes(record.v)?record.peer_sha256:null,keys:keys?{...keys}:null,seed,expires};seed=null;return true;
+      this.pending={id,owner,previous,signingAlgorithm,expectedRecoveryHash:record.peer_sha256??null,keys:keys?{...keys}:null,seed,expires};seed=null;return true;
     }finally{seed?.fill(0);}
   }
   async save(id,owner,keyring,keys,guard,confirmReplacement=false,accountLabel){
@@ -30,9 +30,9 @@ export class RestoreSession {
         if(this.pending!==p||this.now()>=p.expires)throw Error('Backup verification expired. Select the backup again.');
       };
       await active();
-      if(!!keys!==!!p.keys||(keys&&(keys.signingPublicKey!==p.keys.signingPublicKey||keys.recoveryPublicKey!==p.keys.recoveryPublicKey)))throw Error('Registered keys changed. Verify the backup again.');
+      if(!!keys!==!!p.keys||(keys&&!sameKeys(keys,p.keys)))throw Error('Registered keys changed. Verify the backup again.');
       if(p.previous&&!confirmReplacement)throw Error('Confirm replacing the local key first.');
-      return await keyring.importRestoredSeed(owner,p.seed,keys,active,p.previous,p.expectedRecoveryHash,name);
+      return await keyring.importRestoredSeed(owner,p.seed,keys,active,p.previous,p.expectedRecoveryHash,name,p.signingAlgorithm);
     }finally{if(this.pending===p)this.clear();}
   }
 }

@@ -80,14 +80,14 @@ export function buildSignedParts(d, proofs) {
   const u=unsignedParts(d,proofs);
   return {...u,body:d.kind==='register'?u.body:p.txBody(u.messages,d.memo,[p.pqcExtension({signer:d.owner,keyId:d.keyId,policyVersion:d.policyVersion,algorithm:roleKey(d,'signing').id,signature:proofBytes(d,'signing',proofs.transaction)})],d.timeoutHeight)};
 }
-function rotationDoc(d) {
+export function rotationDoc(d) {
   return p.keyProofDocV1({networkId:unb64(N.networkId),chainId:N.chainId,owner:d.owner,proposedKeyId:d.newKeyId,
     algorithm:roleKey(d,'newSigning').id,publicKey:keyBytes(d,'newSigning'),role:1,purpose:'rotate-signing',currentPolicyVersion:d.policyVersion});
 }
 export function rotationProofDocument(d) {
   return p.domainSeparated(p.ROTATE_CONTEXT,rotationDoc(d));
 }
-function registerDoc(d,role) {
+export function registerDoc(d,role) {
   if(role!=='signing'&&role!=='recovery')throw Error('Invalid registration key role');
   return p.keyProofDocV1({networkId:unb64(N.networkId),chainId:N.chainId,owner:d.owner,
     proposedKeyId:role==='signing'?1:2,algorithm:roleKey(d,role).id,publicKey:keyBytes(d,role),role:role==='signing'?1:2,
@@ -96,7 +96,7 @@ function registerDoc(d,role) {
 export function proofDocument(d,role) {
   return p.domainSeparated(p.REGISTER_CONTEXT,registerDoc(d,role));
 }
-function txDoc(d,proofs) {
+export function txDoc(d,proofs) {
   const u=unsignedParts(d,proofs);
   return p.pqcSignDocV1({networkId:unb64(N.networkId),chainId:N.chainId,accountNumber:d.accountNumber,
     sequence:d.sequence,signer:d.owner,keyId:d.keyId,algorithm:roleKey(d,'signing').id,policyVersion:d.policyVersion,bodyWithoutPqcAuth:u.body,authInfo:u.auth});

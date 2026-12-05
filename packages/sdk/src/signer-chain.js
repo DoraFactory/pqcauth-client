@@ -15,7 +15,7 @@ function chainAlgorithm(name) {
     throw Error('Unsupported on-chain PQC algorithm. Update PQC Signer and Explorer.');
   return algorithmInfo(name);
 }
-function slhEnabled(params) {
+export function slhEnabled(params) {
   const floor=uint64(params?.params?.slh_verification_gas_floor??'0');
   return floor>=1800n && floor<=10000000n;
 }

@@ -18,7 +18,7 @@ export function validateExternal(message,sender){
   return message;
 }
 export function isApprovalSender(sender,extensionId,pending){
-  return !!pending&&sender.id===extensionId&&typeof sender.documentId==='string'&&!!sender.documentId&&(!sender.tab||(sender.tab.id===pending.uiTabId&&sender.tab.windowId===pending.windowId))&&(sender.frameId===undefined||sender.frameId===0)&&sender.url===`chrome-extension://${extensionId}/approve.html#${pending.id}`&&Date.now()<pending.expires;
+  return !!pending&&sender.id===extensionId&&(sender.documentLifecycle===undefined||sender.documentLifecycle==='active')&&typeof sender.documentId==='string'&&!!sender.documentId&&(!sender.tab||(sender.tab.id===pending.uiTabId&&sender.tab.windowId===pending.windowId))&&(sender.frameId===undefined||sender.frameId===0)&&sender.url===`chrome-extension://${extensionId}/approve.html#${pending.id}`&&Date.now()<pending.expires;
 }
 export const grantKey=(origin,owner)=>'grant:'+origin+':'+owner;
 export class PendingApproval {

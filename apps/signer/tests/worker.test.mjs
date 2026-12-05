@@ -307,7 +307,7 @@ test('manual rotation sync checks both chain keys and pending height before acti
   const draft={verified:true,publicKey:'replacement',record:{v:3}};
   const recoveryPublicKey=b64(new Uint8Array(1952).fill(1));
   saved[key]={owner,signingPublicKey:'current',recoveryPublicKey,records:{signing:{v:3}},rotation:draft};
-  const policy={active_signing_key:{public_key:'current'},policy:{recovery_key_id:'2',pending_effective_height:'0'}};
+  const policy={active_signing_key:{algorithm:'ALGORITHM_ML_DSA_65',public_key:'current'},policy:{recovery_key_id:'2',pending_effective_height:'0'}};
   let recovery=b64(new Uint8Array(1952).fill(2));
   SignerChain.prototype.snapshot=async()=>({height:'101',policy});
   SignerChain.prototype.query=async()=>({key:{owner,key_id:'2',role:'KEY_ROLE_RECOVERY',status:'KEY_STATUS_LIVE',algorithm:'ALGORITHM_ML_DSA_65',public_key:recovery}});
@@ -342,4 +342,113 @@ test('connection ticket is bound to the requesting document and returns its canc
   listeners.windowRemoved(windows.at(-1).id);
   assert.match((await call('connectionStatus',args)).error,/closed/);
   assert.match((await call('connectionStatus',{requestId:crypto.randomUUID()})).error,/Reconnect/);
+});
+
+test('trusted worker selects algorithms at a pinned height and withholds invalidated SLH signatures',async()=>{
+  const original=structuredClone(saved),snapshot=SignerChain.prototype.snapshot,now=Date.now;
+  const external=(method,args)=>new Promise(resolve=>listeners.external({channel:SIGNER_CHANNEL,method,args},from,resolve));
+  let win,pending,webResponse,barrier;
+  const begin=async(method,args)=>{
+    webResponse=undefined;
+    pending=external(method,args).then(result=>(webResponse=result));
+    await flush();win=windows.at(-1);
+  };
+  const invoke=(action,args={})=>internal('keyring',win,{action,args});
+  const must=async(action,args)=>{
+    const response=await invoke(action,args);assert.equal(response.ok,true,response.error);return response.result;
+  };
+  const {owner}=wallet,password='synthetic-master-R8mQ2vK9xT4pN7zF6bW3jH5c';
+  const reset=()=>{for(const k of Object.keys(saved))delete saved[k];};
+  try{
+    const ping=await external('ping',{});
+    assert.equal(ping.result.version,1);assert.deepEqual(ping.result.algorithms,[1,2]);
+    for(const field of ['signingAlgorithm','recoveryAlgorithm','newSigningAlgorithm','algorithm']){
+      assert.match((await external('sign',{...wallet,kind:'rotate',[field]:2})).error,/fields/);
+      assert.match((await external('connect',{...wallet,[field]:2})).error,/fields/);
+    }
+    await begin('connect',wallet);await must('lock');reset();
+    await must('setup',{password,confirm:password});
+    let state=fakeChain(null).state;
+    SignerChain.prototype.snapshot=async()=>structuredClone(state);
+    const selection={name:'Mixed',signingAlgorithm:2,recoveryAlgorithm:1};
+    assert.match((await invoke('create',selection)).error,/not enabled/);
+    assert.equal(saved[vaultKey(owner)],undefined);
+    state.params.params={slh_verification_gas_floor:'1800'};
+    assert.match((await invoke('create',{...selection,signingAlgorithm:'2'})).error,/algorithm/);
+    const first=await must('create',{name:'Draft',signingAlgorithm:1,recoveryAlgorithm:2});
+    await internal('reject',win);assert.equal((await pending).ok,false);
+    await begin('connect',wallet);
+    const restart={...selection,confirm:true,signingPublicKey:first.signingPublicKey};
+    state.params.params={};
+    assert.match((await invoke('restartDraft',restart)).error,/not enabled/);
+    assert.equal(saved[vaultKey(owner)].signingPublicKey,first.signingPublicKey);
+    state.params.params={slh_verification_gas_floor:'1800'};
+    const vault=await must('restartDraft',restart);
+    assert.deepEqual([vault.signingAlgorithm,vault.recoveryAlgorithm],[2,1]);
+    for(const role of ['signing','recovery'])await must('import',{record:await must('export',{role})});
+    await must('connect');
+    const account=(await pending).result;
+    assert.deepEqual([account.signingAlgorithm,account.recoveryAlgorithm],[2,1]);
+    assert.deepEqual((await external('getAccount',wallet)).result,account);
+    state=fakeChain(vault,true).state;
+    state.params.params={slh_verification_gas_floor:'1800'};
+    state.policy.active_signing_key.algorithm='ALGORITHM_SLH_DSA_SHA2_128S';
+    state.recoveryKey={publicKey:vault.recoveryPublicKey,algorithm:1};
+    const rotationIntent={...wallet,kind:'rotate'};
+    await begin('sign',rotationIntent);
+    delete state.params.params.slh_verification_gas_floor;
+    assert.match((await invoke('rotationBackup',{newSigningAlgorithm:2})).error,/not enabled/);
+    assert.equal(saved[vaultKey(owner)].rotation,undefined);
+    state.params.params.slh_verification_gas_floor='1800';
+    const replacement=await must('rotationBackup',{newSigningAlgorithm:1});
+    assert.match((await invoke('rotationBackup',{newSigningAlgorithm:2})).error,/saved draft/);
+    await must('verifyRotationBackup',{record:replacement});
+    assert.match((await invoke('prepare')).error,/Approve sharing/);
+    const rotation=(await must('prepare',{allowRotationProof:true})).plan;
+    assert.deepEqual([rotation.signingAlgorithm,rotation.newSigningAlgorithm],[2,1]);
+    await must('approve');
+    assert.equal((await pending).ok,true);
+    assert.equal(saved[vaultKey(owner)].rotation.authorizedThrough,rotation.timeoutHeight);
+    const intent={...wallet,kind:'transfer'};
+    for(const interruption of ['discard','lock','expire','approval reload','recovery changed','none']){
+      await begin('sign',intent);
+      await must('unlock',{password});
+      const plan=(await must('prepare')).plan;
+      assert.deepEqual([plan.signingAlgorithm,plan.recoveryAlgorithm],[2,1]);
+      let snapshots=0;
+      const reached=Promise.withResolvers();
+      barrier=Promise.withResolvers();
+      SignerChain.prototype.snapshot=async()=>{
+        if(++snapshots===2){reached.resolve();await barrier.promise;}
+        return structuredClone(state);
+      };
+      const approval=invoke('approve');
+      await Promise.race([reached.promise,approval.then(r=>assert.fail(r.error||'Signature returned without final state check'))]);
+      assert.equal(webResponse,undefined);
+      if(interruption==='discard'||interruption==='lock')await must(interruption);
+      if(interruption==='approval reload')listeners.tabUpdated(win.id+100,{status:'loading'});
+      if(interruption==='expire'){
+        const {expires}=(await internal('context',win)).result;
+        Date.now=()=>expires;
+      }
+      if(interruption==='recovery changed')state.recoveryKey.algorithm=2;
+      barrier.resolve();
+      const completed=await approval;
+      Date.now=now;state.recoveryKey.algorithm=1;
+      SignerChain.prototype.snapshot=async()=>structuredClone(state);
+      if(interruption==='none'){
+        assert.equal(completed.ok,true,completed.error);
+        const result=(await pending).result;
+        (await import('@dorafactory/pqcauth-sdk/signer-protocol')).verifySignerResult(intent,account,result);
+      }else{
+        assert.equal(completed.ok,false,interruption);
+        assert.notEqual(webResponse?.ok,true);
+        await internal('reject',win);assert.equal((await pending).ok,false);
+      }
+    }
+  }finally{
+    barrier?.resolve();Date.now=now;SignerChain.prototype.snapshot=snapshot;
+    if(win){await invoke('lock');await internal('reject',win);}
+    reset();Object.assign(saved,original);
+  }
 });
