@@ -4,7 +4,7 @@ import * as p from '../src/protocol.js';
 
 const max = (1n << 64n) - 1n;
 const empty = new Uint8Array();
-const doc = { networkId: empty, chainId: 'test', accountNumber: '42', sequence: '7', signer: 'owner',
+const doc = { networkId: new Uint8Array(32), chainId: 'test', accountNumber: '42', sequence: '7', signer: 'owner',
   keyId: '1', policyVersion: '1', bodyWithoutPqcAuth: empty, authInfo: empty };
 
 test('uint64 preserves exact decimal/bigint values and canonical protobuf boundaries', () => {
@@ -34,25 +34,25 @@ test('all public uint64 encoding paths enforce the same range', () => {
   assert.throws(() => p.txBody([], '', [], invalid), /uint64/);
   const auth = { pubkey: empty, sequence: 0, denom: 'peaka', feeAmount: '1', gasLimit: 1 };
   for (const field of ['sequence', 'gasLimit']) assert.throws(() => p.authInfo({ ...auth, [field]: invalid }), /uint64/);
-  const proof = { networkId: empty, chainId: 'test', owner: 'owner', proposedKeyId: 1,
-    publicKey: empty, role: 1, purpose: 'register-signing', currentPolicyVersion: 0 };
+  const proof = { networkId: new Uint8Array(32), chainId: 'test', owner: 'owner', proposedKeyId: 1,
+    publicKey: new Uint8Array(1952), role: 1, purpose: 'register-signing', currentPolicyVersion: 0 };
   for (const field of ['proposedKeyId', 'currentPolicyVersion']) {
     assert.throws(() => p.keyProofDocV1({ ...proof, [field]: invalid }), /uint64/);
   }
   assert.throws(() => p.msgRegisterKey({ owner: 'owner', expectedSigningKeyId: invalid }), /uint64/);
   for (const field of ['keyId', 'policyVersion']) {
-    assert.throws(() => p.pqcExtension({ signer: 'owner', keyId: 1, policyVersion: 1, signature: empty, [field]: invalid }), /uint64/);
+    assert.throws(() => p.pqcExtension({ signer: 'owner', keyId: 1, policyVersion: 1, signature: new Uint8Array(3309), [field]: invalid }), /uint64/);
   }
 });
 
 test('signer indices use uint32 rather than the wider uint64 range', () => {
   for (const signerIndex of [0, '4294967295']) {
     assert.doesNotThrow(() => p.pqcSignDocV1({ ...doc, signerIndex }));
-    assert.doesNotThrow(() => p.pqcExtension({ ...doc, signerIndex, signature: empty }));
+    assert.doesNotThrow(() => p.pqcExtension({ ...doc, signerIndex, signature: new Uint8Array(3309) }));
   }
   for (const signerIndex of [4294967296n, -1, 1.5]) {
     assert.throws(() => p.pqcSignDocV1({ ...doc, signerIndex }));
-    assert.throws(() => p.pqcExtension({ ...doc, signerIndex, signature: empty }));
+    assert.throws(() => p.pqcExtension({ ...doc, signerIndex, signature: new Uint8Array(3309) }));
   }
 });
 
@@ -61,8 +61,8 @@ test('invalid signing input is rejected before invoking the PQC signer', () => {
   const signer = { sign() { calls++; throw new Error('must not sign'); } };
   assert.throws(() => p.attachPqcSignature(signer, { ...doc, accountNumber: max + 1n,
     messages: [], memo: '', auth: empty }), /uint64/);
-  assert.throws(() => p.makeKeyProof(signer, { networkId: empty, chainId: 'test', owner: 'owner',
-    keyId: max + 1n, publicKey: empty, role: 1, purpose: 'register-signing' }), /uint64/);
+  assert.throws(() => p.makeKeyProof(signer, { networkId: new Uint8Array(32), chainId: 'test', owner: 'owner',
+    keyId: max + 1n, publicKey: new Uint8Array(1952), role: 1, purpose: 'register-signing' }), /uint64/);
   assert.equal(calls, 0);
 });
 

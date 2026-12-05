@@ -1,14 +1,17 @@
-// Minimal browser-side PQCAuth v1 client: canonical protobuf for the docs and
-// transactions x/pqcauth verifies. Mirrors v1.1.0 (commit 7cd976b):
-//   x/pqcauth/types/signing.go, canonical_tx.go, crypto/mldsa65.go.
-// The ML-DSA implementation is injected (noble ml_dsa65) so this file has no deps.
+import { ALGORITHM_ML_DSA_65, algorithmInfo, bytes, domainSeparated, signProtocol } from './algorithms.js';
+import { bytesEqual } from './bytes.js';
+export { ALGORITHM_ML_DSA_65, ALGORITHM_SLH_DSA_SHA2_128S, algorithmInfo,
+  domainSeparated, generateKeyPair, signProtocol, verifyProtocol } from './algorithms.js';
 
-export const ALGORITHM_ML_DSA_65 = 1;
 export const KEY_ROLE_SIGNING = 1;
 export const KEY_ROLE_RECOVERY = 2;
 export const FORMAT_VERSION_V1 = 1;
 export const TX_CONTEXT = "doravota/pqcauth/tx/v1";
 export const REGISTER_CONTEXT = "doravota/pqcauth/register/v1";
+export const ROTATE_CONTEXT = "doravota/pqcauth/rotate/v1";
+export const ROTATE_RECOVERY_CONTEXT = "doravota/pqcauth/rotate-recovery/v1";
+export const RECOVERY_KEY_PROOF_CONTEXT = "doravota/pqcauth/recover-key-proof/v1";
+export const RECOVERY_CONTEXT = "doravota/pqcauth/recovery/v1";
 export const EXTENSION_TYPE_URL = "/doravota.pqcauth.v1.ExtensionPQCAuth";
 
 const te = new TextEncoder();
@@ -64,30 +67,71 @@ function ld(no, data) {
   return b.length === 0 ? new Uint8Array() : concat(tag(no, 2), uvarint(b.length), b);
 }
 
-// ---------- domain separation (crypto/mldsa65.go domainSeparatedMessage) ----------
-// The chain verifies ML-DSA over 0x00 || len(ctx) || ctx || message with an EMPTY
-// FIPS 204 context, so sign this exact byte string with context left empty.
-export function domainSeparated(context, message) {
-  const c = te.encode(context);
-  if (c.length > 255) throw new Error("context too large");
-  return concat(Uint8Array.of(0, c.length), c, message);
+function wireAlgorithm(value = ALGORITHM_ML_DSA_65) {
+  return algorithmInfo(value);
 }
 
-// ---------- signing documents ----------
+function positiveUint64(value) {
+  const n = uint64(value);
+  if (n === 0n) throw new RangeError('Expected positive uint64');
+  return n;
+}
+
+function requiredText(value, label) {
+  if (typeof value !== 'string' || !value.length) throw new Error(`${label} must be a nonempty string`);
+  return value;
+}
+
+function nonemptyBytes(value, label) {
+  bytes(value, label);
+  if (!value.length) throw new Error(`${label} must not be empty`);
+  return value;
+}
+
+export function proofContext(role, purpose) {
+  switch (purpose) {
+    case 'register-signing': if (role === KEY_ROLE_SIGNING) return REGISTER_CONTEXT; break;
+    case 'register-recovery': if (role === KEY_ROLE_RECOVERY) return REGISTER_CONTEXT; break;
+    case 'rotate-signing': if (role === KEY_ROLE_SIGNING) return ROTATE_CONTEXT; break;
+    case 'rotate-recovery': if (role === KEY_ROLE_RECOVERY) return ROTATE_RECOVERY_CONTEXT; break;
+    case 'recover-signing': if (role === KEY_ROLE_SIGNING) return RECOVERY_KEY_PROOF_CONTEXT; break;
+  }
+  throw new Error('Invalid key proof role or purpose');
+}
 
 export function keyProofDocV1(d) {
+  const id = positiveUint64(d.proposedKeyId);
+  const info = wireAlgorithm(d.algorithm);
+  proofContext(d.role, d.purpose);
   return concat(
-    vi(1, FORMAT_VERSION_V1), ld(2, d.networkId), ld(3, d.chainId), ld(4, d.owner),
-    vi(5, d.proposedKeyId), vi(6, ALGORITHM_ML_DSA_65), ld(7, d.publicKey), vi(8, d.role),
+    vi(1, FORMAT_VERSION_V1), ld(2, nonemptyBytes(d.networkId, 'networkId')),
+    ld(3, requiredText(d.chainId, 'chainId')), ld(4, requiredText(d.owner, 'owner')),
+    vi(5, id), vi(6, info.id), ld(7, bytes(d.publicKey, 'publicKey', info.publicKeyBytes)), vi(8, d.role),
     ld(9, d.purpose), vi(10, d.currentPolicyVersion ?? 0),
   );
 }
 
 export function pqcSignDocV1(d) {
   return concat(
-    vi(1, FORMAT_VERSION_V1), ld(2, d.networkId), ld(3, d.chainId), vi(4, d.accountNumber),
-    vi(5, d.sequence), vi(6, uint32(d.signerIndex ?? 0)), ld(7, d.signer), vi(8, d.keyId),
-    vi(9, ALGORITHM_ML_DSA_65), vi(10, d.policyVersion), ld(11, d.bodyWithoutPqcAuth), ld(12, d.authInfo),
+    vi(1, FORMAT_VERSION_V1), ld(2, nonemptyBytes(d.networkId, 'networkId')),
+    ld(3, requiredText(d.chainId, 'chainId')), vi(4, d.accountNumber), vi(5, d.sequence),
+    vi(6, uint32(d.signerIndex ?? 0)), ld(7, requiredText(d.signer, 'signer')), vi(8, positiveUint64(d.keyId)),
+    vi(9, wireAlgorithm(d.algorithm).id), vi(10, d.policyVersion),
+    ld(11, bytes(d.bodyWithoutPqcAuth, 'bodyWithoutPqcAuth')), ld(12, bytes(d.authInfo, 'authInfo')),
+  );
+}
+
+export function recoverySignDocV1(d) {
+  const proposed = algorithmInfo(d.proposedAlgorithm);
+  return concat(
+    vi(1, FORMAT_VERSION_V1), ld(2, nonemptyBytes(d.networkId, 'networkId')),
+    ld(3, requiredText(d.chainId, 'chainId')), ld(4, requiredText(d.owner, 'owner')),
+    vi(5, positiveUint64(d.recoveryKeyId)), vi(6, positiveUint64(d.proposedSigningKeyId)), vi(7, proposed.id),
+    ld(8, bytes(d.proposedPublicKey, 'proposedPublicKey', proposed.publicKeyBytes)), vi(9, d.currentPolicyVersion),
+    vi(10, d.accountNumber), vi(11, d.sequence), vi(12, uint32(d.signerIndex ?? 0)),
+    ld(13, requiredText(d.signer, 'signer')),
+    ld(14, nonemptyBytes(d.bodyWithoutRecoverySignature, 'bodyWithoutRecoverySignature')),
+    ld(15, nonemptyBytes(d.authInfo, 'authInfo')),
   );
 }
 
@@ -110,17 +154,53 @@ export function msgSetProtection(owner, enabled) {
   return any('/doravota.pqcauth.v1.MsgSetProtection', concat(ld(1, owner), vi(2, enabled ? 1 : 0)));
 }
 
-export function msgRotateKey(owner, newKeyId, newPublicKey, proof) {
-  return any('/doravota.pqcauth.v1.MsgRotateKey', concat(ld(1, owner), vi(2, newKeyId),
-    vi(3, ALGORITHM_ML_DSA_65), ld(4, newPublicKey), ld(5, proof)));
+function rotation(type, owner, newKeyId, publicKey, proof, algorithm) {
+  const info = wireAlgorithm(algorithm);
+  return any(type, concat(ld(1, requiredText(owner, 'owner')), vi(2, positiveUint64(newKeyId)), vi(3, info.id),
+    ld(4, bytes(publicKey, 'newPublicKey', info.publicKeyBytes)), ld(5, bytes(proof, 'newKeyProof', info.signatureBytes))));
+}
+
+export function msgRotateKey(owner, newKeyId, newPublicKey, proof, algorithm) {
+  return rotation('/doravota.pqcauth.v1.MsgRotateKey', owner, newKeyId, newPublicKey, proof, algorithm);
+}
+
+export function msgRotateRecoveryKey(owner, newKeyId, newPublicKey, proof, algorithm) {
+  return rotation('/doravota.pqcauth.v1.MsgRotateRecoveryKey', owner, newKeyId, newPublicKey, proof, algorithm);
 }
 
 export function msgRegisterKey(m) {
-  return any("/doravota.pqcauth.v1.MsgRegisterKey", concat(
-    ld(1, m.owner), vi(2, m.expectedSigningKeyId), vi(3, ALGORITHM_ML_DSA_65), ld(4, m.signingPublicKey),
-    ld(5, m.signingKeyProof), vi(6, 1 /* self_enforce must be true in v1 */), vi(7, ALGORITHM_ML_DSA_65),
-    ld(8, m.recoveryPublicKey), ld(9, m.recoveryKeyProof),
+  const id = positiveUint64(m.expectedSigningKeyId);
+  const signing = wireAlgorithm(m.signingAlgorithm), recovery = wireAlgorithm(m.recoveryAlgorithm);
+  bytes(m.signingPublicKey, 'signingPublicKey', signing.publicKeyBytes);
+  bytes(m.recoveryPublicKey, 'recoveryPublicKey', recovery.publicKeyBytes);
+  if (signing === recovery && bytesEqual(m.signingPublicKey, m.recoveryPublicKey)) throw new Error('Signing and recovery keys must differ');
+  return any('/doravota.pqcauth.v1.MsgRegisterKey', concat(
+    ld(1, requiredText(m.owner, 'owner')), vi(2, id), vi(3, signing.id), ld(4, m.signingPublicKey),
+    ld(5, bytes(m.signingKeyProof, 'signingKeyProof', signing.signatureBytes)), vi(6, 1),
+    vi(7, recovery.id), ld(8, m.recoveryPublicKey), ld(9, bytes(m.recoveryKeyProof, 'recoveryKeyProof', recovery.signatureBytes)),
   ));
+}
+
+function encodeRecoverKey(m, signature) {
+  const proposed = algorithmInfo(m.newSigningAlgorithm);
+  const delay = uint64(m.expectedRecoveryDelayBlocks);
+  if (delay < 2n || delay > 2000000n) throw new RangeError('Invalid recovery delay');
+  return any('/doravota.pqcauth.v1.MsgRecoverKey', concat(
+    ld(1, requiredText(m.owner, 'owner')), vi(2, positiveUint64(m.recoveryKeyId)), ld(3, signature),
+    vi(4, positiveUint64(m.expectedNewSigningKeyId)), vi(5, proposed.id),
+    ld(6, bytes(m.newSigningPublicKey, 'newSigningPublicKey', proposed.publicKeyBytes)),
+    ld(7, bytes(m.newSigningKeyProof, 'newSigningKeyProof', proposed.signatureBytes)), vi(8, delay),
+  ));
+}
+
+export function msgRecoverKey(m) {
+  const recovery = algorithmInfo(m.recoveryAlgorithm);
+  return encodeRecoverKey(m, bytes(m.recoverySignature, 'recoverySignature', recovery.signatureBytes));
+}
+
+export function msgCancelRecovery(owner, pendingSigningKeyId, pendingPolicyVersion) {
+  return any('/doravota.pqcauth.v1.MsgCancelRecovery', concat(
+    ld(1, requiredText(owner, 'owner')), vi(2, positiveUint64(pendingSigningKeyId)), vi(3, positiveUint64(pendingPolicyVersion))));
 }
 
 // ---------- transaction parts ----------
@@ -139,10 +219,22 @@ export function authInfo({ pubkey, sequence, denom, feeAmount, gasLimit }) {
   return concat(ld(1, signerInfo), ld(2, fee));
 }
 
-export function pqcExtension(s) {
-  const entry = concat(ld(1, s.signer), vi(2, uint32(s.signerIndex ?? 0)), vi(3, s.keyId),
-    vi(4, ALGORITHM_ML_DSA_65), vi(5, s.policyVersion), ld(6, s.signature));
-  return any(EXTENSION_TYPE_URL, concat(vi(1, FORMAT_VERSION_V1), ld(2, entry)));
+export function pqcExtension(signers) {
+  const entries = Array.isArray(signers) ? signers : [signers];
+  if (!entries.length || entries.length > 8) throw new RangeError('Expected 1 to 8 PQC signers');
+  let previous = -1n;
+  const encoded = entries.map(s => {
+    const index = uint32(s.signerIndex ?? 0);
+    if (index <= previous) throw new Error('PQC signer indices must be strictly increasing');
+    previous = index;
+    const info = wireAlgorithm(s.algorithm);
+    const entry = concat(ld(1, requiredText(s.signer, 'signer')), vi(2, index), vi(3, positiveUint64(s.keyId)),
+      vi(4, info.id), vi(5, positiveUint64(s.policyVersion)), ld(6, bytes(s.signature, 'signature', info.signatureBytes)));
+    return ld(2, entry);
+  });
+  const extension = concat(vi(1, FORMAT_VERSION_V1), ...encoded);
+  if (extension.length > 65536) throw new RangeError('PQC extension exceeds 64 KiB');
+  return any(EXTENSION_TYPE_URL, extension);
 }
 
 export const txRaw = (body, auth, sig) => concat(ld(1, body), ld(2, auth), ld(3, sig));
@@ -152,22 +244,47 @@ export const directSignDoc = (body, auth, chainId, accountNumber) =>
 
 // ---------- high-level helpers ----------
 
-// Proof that the browser holds a new key, bound to owner/key id/role/purpose/network.
-export function makeKeyProof(mldsa, { secretKey, publicKey, networkId, chainId, owner, keyId, role, purpose, policyVersion }) {
-  const doc = keyProofDocV1({ networkId, chainId, owner, proposedKeyId: keyId, publicKey, role, purpose,
-    currentPolicyVersion: policyVersion });
-  return mldsa.sign(domainSeparated(REGISTER_CONTEXT, doc), secretKey, { extraEntropy: false });
+// Keep the original (ml_dsa65, options) form for ML-only callers.
+function signWith(options, legacy, context, doc) {
+  const info = wireAlgorithm(options.algorithm);
+  if (legacy === undefined) return signProtocol(info.id, options.secretKey, context, doc);
+  if (info.id !== ALGORITHM_ML_DSA_65) throw new Error('Injected signer is supported only for ML-DSA-65');
+  const key = bytes(options.secretKey, 'secretKey', info.secretKeyBytes);
+  return bytes(legacy.sign(domainSeparated(context, doc), key, { extraEntropy: false }), 'signature', info.signatureBytes);
 }
 
-// Sign the transaction intent and return the body that carries the extension.
-export function attachPqcSignature(mldsa, { secretKey, networkId, chainId, accountNumber, sequence, signer,
-  keyId, policyVersion, messages, memo, auth, timeoutHeight = 0 }) {
-  const bodyWithoutPqcAuth = txBody(messages, memo, [], timeoutHeight);
-  const doc = pqcSignDocV1({ networkId, chainId, accountNumber, sequence, signer, keyId, policyVersion,
-    bodyWithoutPqcAuth, authInfo: auth });
-  const signature = mldsa.sign(domainSeparated(TX_CONTEXT, doc), secretKey, { extraEntropy: false });
-  const ext = pqcExtension({ signer, keyId, policyVersion, signature });
-  return { body: txBody(messages, memo, [ext], timeoutHeight), bodyWithoutPqcAuth, signDoc: doc, signature };
+export function makeKeyProof(first, second) {
+  const d = second === undefined ? first : second;
+  const doc = keyProofDocV1({ ...d, proposedKeyId: d.keyId, currentPolicyVersion: d.policyVersion });
+  return signWith(d, second === undefined ? undefined : first, proofContext(d.role, d.purpose), doc);
+}
+
+export function attachPqcSignature(first, second) {
+  const d = second === undefined ? first : second;
+  const bodyWithoutPqcAuth = txBody(d.messages, d.memo, [], d.timeoutHeight);
+  const doc = pqcSignDocV1({ ...d, bodyWithoutPqcAuth, authInfo: d.auth });
+  const signature = signWith(d, second === undefined ? undefined : first, TX_CONTEXT, doc);
+  const ext = pqcExtension({ ...d, signature });
+  return { body: txBody(d.messages, d.memo, [ext], d.timeoutHeight), bodyWithoutPqcAuth, signDoc: doc, signature };
+}
+
+export function prepareRecoveryAuthorization(d) {
+  const m = d.message;
+  algorithmInfo(m.recoveryAlgorithm);
+  if (d.signer !== m.owner) throw new Error('Recovery signer must be the owner');
+  const bodyWithoutRecoverySignature = txBody([encodeRecoverKey(m, new Uint8Array())], d.memo, [], d.timeoutHeight);
+  const signDoc = recoverySignDocV1({ ...d, owner: m.owner, recoveryKeyId: m.recoveryKeyId,
+    proposedSigningKeyId: m.expectedNewSigningKeyId, proposedAlgorithm: m.newSigningAlgorithm,
+    proposedPublicKey: m.newSigningPublicKey, currentPolicyVersion: d.policyVersion,
+    bodyWithoutRecoverySignature, authInfo: d.auth });
+  return { signDoc, bodyWithoutRecoverySignature };
+}
+
+export function makeRecoveryAuthorization(d) {
+  const intent = prepareRecoveryAuthorization(d);
+  const recovery = algorithmInfo(d.message.recoveryAlgorithm);
+  const signature = signProtocol(recovery.id, d.secretKey, RECOVERY_CONTEXT, intent.signDoc);
+  return { ...intent, signature, message: msgRecoverKey({ ...d.message, recoverySignature: signature }) };
 }
 
 // Canonical messages reviewed by the explicit Explorer allowlist in the SDK.
