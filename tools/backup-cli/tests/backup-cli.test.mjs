@@ -50,3 +50,25 @@ test('offline replacement JSON imports as the same signing key used for the CLI 
     assert.ok(ml_dsa65.verify(ml_dsa65.sign(msg,await readFile(binary)),msg,Buffer.from(pub,'base64')));
   }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('SLH offline replacement uses an encrypted backup and restores the 64-byte packed key',async()=>{
+  const {slh_dsa_sha2_128s}=await import('@noble/post-quantum/slh-dsa.js');
+  const dir=await mkdtemp(join(tmpdir(),'pqc-slh-replacement-'));
+  const password='Local-fixture-Password-42!';
+  try{
+    const json=join(dir,'signing.json'),raw=join(dir,'signing.key');
+    await assert.rejects(createReplacementBackup(owner,json,2));
+    const pub=await createReplacementBackup(owner,json,2,password);
+    const record=JSON.parse(await readFile(json,'utf8'));
+    assert.equal(record.v,7);assert.equal(record.algorithm,2);assert.equal(record.seed,undefined);
+    assert.equal((await stat(json)).mode & 0o777,0o600);
+    await assert.rejects(exportLegacyKey(record,'incorrect',raw));
+    await exportLegacyKey(record,password,raw);
+    const packed=await readFile(raw);
+    try{
+      assert.equal(packed.length,64);
+      assert.deepEqual(Buffer.from(slh_dsa_sha2_128s.getPublicKey(packed)),Buffer.from(pub,'base64'));
+    }finally{packed.fill(0);}
+    await assert.rejects(exportLegacyKey(record,password,raw),{code:'EEXIST'});
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
