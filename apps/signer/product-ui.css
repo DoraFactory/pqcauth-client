@@ -297,3 +297,14 @@ html.signer-manager-document{min-width:320px;background:#060609}
   .signer-approval main{padding:14px 14px 18px}
   .signer-approval .actions{padding:10px 14px}
 }
+
+.signer-approval .key-summary,
+.signer-approval #import-key-info,
+.signer-approval #verified-import-info {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.signer-approval select {
+  max-width: 100%;
+  font: inherit;
+}

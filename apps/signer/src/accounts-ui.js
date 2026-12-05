@@ -1,3 +1,4 @@
+import {algorithmLabel} from './algorithm-ui.js';
 import { downloadBackup } from './download.js';
 import { setupSignerLanguage } from './language.js';
 import { keyringCall } from './keyring-client.js';
@@ -172,7 +173,7 @@ export function startAccounts(manager = false) {
           const file=new Blob([JSON.stringify(record)],{type:'application/json'});
           const digest=await sha256(await file.arrayBuffer());guard();
           downloadBackup(file, `pqcauth-${role}-${current.owner}.json`);
-          backupCheck={owner:current.owner,role,digest,fingerprint:record.public_key_sha256,record:null};$('export-file').value='';$('export-check').hidden=false;$('export-verify').hidden=true;$('export-filename').textContent='';
+          backupCheck={owner:current.owner,role,digest,algorithm:current.vault[role+'Algorithm'],fingerprint:record.public_key_sha256,record:null};$('export-file').value='';$('export-check').hidden=false;$('export-verify').hidden=true;$('export-filename').textContent='';
           message('Select the downloaded file to verify its key.');
         } catch (e) { if (exportToken === exportRevision && !closed) message(e.message, true); await gate.refresh(); }
         finally { $('legacy-export-password').value='';button.disabled = false; }
@@ -190,19 +191,19 @@ export function startAccounts(manager = false) {
   function renderFingerprints(current, token) {
     $('fingerprints').replaceChildren();
     const entries=[
-      ['Signing key fingerprint',current.vault.signingPublicKey],
-      ['Recovery key fingerprint',current.vault.recoveryPublicKey],
+      ['Signing key fingerprint',current.vault.signingPublicKey,current.vault.signingAlgorithm],
+      ['Recovery key fingerprint',current.vault.recoveryPublicKey,current.vault.recoveryAlgorithm],
     ];
     if(current.vault.rotation)entries.push([current.vault.rotation.verified
-      ? 'Verified replacement key fingerprint' : 'Unverified replacement key fingerprint',current.vault.rotation.publicKey]);
-    for (const [label,pub] of entries) {
+      ? 'Verified replacement key fingerprint' : 'Unverified replacement key fingerprint',current.vault.rotation.publicKey,current.vault.rotation.algorithm]);
+    for (const [label,pub,algorithm] of entries) {
       const row = el('div', undefined, 'fingerprint-row');
       const header = el('div', undefined, 'profile-line');
       const value = el('code', pub ? '…' : tr('Fingerprint unavailable'));
       const copy = el('button', tr('Copy'));
       copy.type = 'button';
       copy.hidden = true;
-      const title = tr(label);
+      const title = tr(label) + ' · ' + algorithmLabel(algorithm,document.documentElement.lang);
       copy.setAttribute('aria-label', tr('Copy') + ' · ' + title);
       header.append(el('strong', title), copy);
       row.append(header, value);
@@ -425,6 +426,10 @@ export function startAccounts(manager = false) {
       const record=JSON.parse(new TextDecoder().decode(bytes));
       if(backupCheck!==check||check.selection!==selection)return;
       if(record.role!==check.role||record.owner!==check.owner||record.chain_id!==N.chainId||record.network_id!==N.networkId)throw Error('Backup format, network, account, or key role mismatch');
+      const lang=document.documentElement.lang;
+      if(algorithmLabel(record.algorithm,lang)!==algorithmLabel(check.algorithm,lang)){
+        throw Error(lang.startsWith('zh')?'备份算法与账户密钥不匹配':'Backup algorithm does not match the account key');
+      }
       check.record=record;$('export-filename').textContent=file.name;$('export-verify').hidden=false;$('export-verify').focus();
     }catch(e){if(backupCheck===check&&check.selection===selection)message(e instanceof SyntaxError?'This is not a valid backup file. Choose the JSON file you downloaded.':e.message, true);}
   };

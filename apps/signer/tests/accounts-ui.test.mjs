@@ -1,3 +1,4 @@
+import * as algorithmUi from '../src/algorithm-ui.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -18,7 +19,7 @@ function fixture(manager=true, supplied={},failRead=false,hash='') {
   const node=id=>nodes.get(id)||null;
   const flush=()=>new Promise(r=>setTimeout(r,5));
   const set=async values=>{Object.assign(saved,structuredClone(values));writes.push(structuredClone(values));for(const cb of changes)cb(Object.fromEntries(Object.keys(values).map(k=>[k,{}])),'local');};
-  const ctx=vm.createContext({...model,assessPassword,N,console,Blob,TextDecoder,URL:{createObjectURL:()=> 'blob:fixture',revokeObjectURL(){}},setTimeout(){},
+  const ctx=vm.createContext({...algorithmUi,...model,assessPassword,N,console,Blob,TextDecoder,URL:{createObjectURL:()=> 'blob:fixture',revokeObjectURL(){}},setTimeout(){},
     sha256:async()=> 'fingerprint',unb64:s=>s,
     mountKeyring:(_host,cb)=>{gateCallback=cb;Promise.resolve().then(()=>cb(gateState));return {state:()=>gateState,refresh:async()=>{},render(){}};},
     keyringCall:async(action,args)=>{calls.push({action,args});if(action==='focusRequest')return false;if(action==='syncRotation'||action==='verifyExport')return true;if(action==='changePassword'){if(passwordError)throw Error(passwordError);return true;}return new Promise((resolve,reject)=>{pendingExport=(error)=>error?reject(Error(error)):resolve({public_key_sha256:'new-fingerprint',role:'signing',owner:a,chain_id:N.chainId,network_id:N.networkId});});},generateStrongPassword:()=> 'synthetic',

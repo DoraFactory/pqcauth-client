@@ -1,3 +1,5 @@
+import { translate } from '../../playground/i18n.js';
+import * as algorithmUi from '../src/algorithm-ui.js';
 import * as portable from '@dorafactory/pqcauth-core/backup';
 import {translate} from '../../playground/i18n.js';
 import { accountName, nameKey, requiredAccountName } from '../src/accounts.js';
@@ -28,13 +30,13 @@ function fixture(initial,registered=false,waitForSnapshot=false,withoutSaved=fal
   const keyringCall=async(action,args={})=>{await serviceReady;sent.push({action,args});
     if(action==='reviewAccount')return engine.readReviewAccount(chain,wallet.owner,async()=>{});
     if(action==='discardRotation')return keyring.discardRotation(wallet.owner,args.publicKey,{state:await chain.snapshot(),keys:initial},async()=>{});
-    if(action==='rotationBackup')return keyring.rotationBackup(wallet.owner,initial,async()=>{});
+    if(action==='rotationBackup')return keyring.rotationBackup(wallet.owner,initial,async()=>{},args.newSigningAlgorithm);
     if(action==='verifyRotationBackup')return keyring.verifyRotationBackup(wallet.owner,args.record,async()=>{});
     if(action==='verifyRestore')return restoreSession.verify({id:'request',owner:wallet.owner,record:args.record,password:args.password,keys:registered?{signingPublicKey:initial.signingPublicKey,recoveryPublicKey:initial.recoveryPublicKey}:null,expires:Date.now()+300000,guard:async()=>{}});
     if(action==='saveRestore')return restoreSession.save('request',wallet.owner,keyring,registered?{signingPublicKey:initial.signingPublicKey,recoveryPublicKey:initial.recoveryPublicKey}:null,async()=>{},args.confirmReplacement,args.name);
     if(action==='accountView')return keyring.accountView(wallet.owner);
-    if(action==='create'){await keyring.createAccount(wallet.owner,undefined,requiredAccountName(args.name));return keyring.accountView(wallet.owner);}
-    if(action==='restartDraft'){if(registered)throw Error('Account is already registered. Import its backup.');await keyring.restartDraft(wallet.owner,args.signingPublicKey,async()=>{});return keyring.accountView(wallet.owner);}
+    if(action==='create'){await keyring.createAccount(wallet.owner,undefined,requiredAccountName(args.name),args);return keyring.accountView(wallet.owner);}
+    if(action==='restartDraft'){if(registered)throw Error('Account is already registered. Import its backup.');await keyring.restartDraft(wallet.owner,args.signingPublicKey,async()=>{},args);return keyring.accountView(wallet.owner);}
     if(action==='export')return keyring.exportBackup(wallet.owner,args.role,args.password);
     if(action==='import'){await keyring.importBackup(wallet.owner,args.record,args.password,registered?{signingPublicKey:initial.signingPublicKey,recoveryPublicKey:initial.recoveryPublicKey}:null,undefined,args.confirmLegacyPair);return keyring.accountView(wallet.owner);}
     if(action==='migrate')return keyring.migrate(wallet.owner,args.password,args.recoveryPassword||args.password);
@@ -43,7 +45,7 @@ function fixture(initial,registered=false,waitForSnapshot=false,withoutSaved=fal
     if(action==='connect')return true;
     throw Error('Unexpected action '+action);
   };
-  const ctx=vm.createContext({downloadBackup:file=>{downloaded=file;},keyringCall,mountKeyring:(_host,cb)=>{gateCallback=cb;return {state:()=>({unlocked,exists:!!saved[KEYRING_KEY],loading:false}),refresh:async()=>{},render(){},setAccountState(value){sent.push({gateState:value});}};},accountName,nameKey,requiredAccountName,...passwordTools,...portable,...bytes,...vaultTools,...engine,renderExplorerReview,renderOperationReview,reviewMessages,formatDora,N,Uint8Array,crypto,Blob,TextDecoder,URL:FixtureURL,setTimeout,clearInterval(){},setInterval(fn,ms){if(ms===20000)heartbeat=fn;return 1;},
+  const ctx=vm.createContext({...algorithmUi,downloadBackup:file=>{downloaded=file;},keyringCall,mountKeyring:(_host,cb)=>{gateCallback=cb;return {state:()=>({unlocked,exists:!!saved[KEYRING_KEY],loading:false}),refresh:async()=>{},render(){},setAccountState(value){sent.push({gateState:value});}};},accountName,nameKey,requiredAccountName,...passwordTools,...portable,...bytes,...vaultTools,...engine,renderExplorerReview,renderOperationReview,reviewMessages,formatDora,N,Uint8Array,crypto,Blob,TextDecoder,URL:FixtureURL,setTimeout,clearInterval(){},setInterval(fn,ms){if(ms===20000)heartbeat=fn;return 1;},
     SignerChain:class{constructor(){return chain;}},location:{hash:'#request'},
     setupSignerLanguage(_doc,_store,_preferred,cb){languageChange=cb;},translate,uiText:(id,s)=>node(id).textContent=s,localStorage:{},
     document:{documentElement:{lang:'en'},getElementById:node,querySelectorAll:()=>[...nodes.values()],createElement:element},
@@ -340,7 +342,12 @@ test('interrupted recovery offers file import and explicit restart, never silent
   const f=fixture(undefined,false,false,false,undefined,false,first.saved);await f.ready();
   assert.equal(f.node('interrupted-recovery').hidden,false);assert.equal(f.node('restart-draft').disabled,true);
   await f.node('restart-draft').onclick();assert.equal(f.saved[vaultTools.vaultKey(wallet.owner)].signingPublicKey,original.signingPublicKey);
+  f.run("state.params.params={slh_verification_gas_floor:'1800'}");
+  f.node('restart-recovery').value='2';
   f.node('restart-confirm').checked=true;f.node('restart-confirm').onchange();await f.node('restart-draft').onclick();
+  const restarted=f.saved[vaultTools.vaultKey(wallet.owner)];
+  assert.equal(restarted.signingAlgorithm,1);
+  assert.equal(restarted.recoveryAlgorithm,2);
   assert.notEqual(f.saved[vaultTools.vaultKey(wallet.owner)].signingPublicKey,original.signingPublicKey);assert.equal(f.node('interrupted-recovery').hidden,true);assert.equal(f.node('backups').hidden,false);
 });
 
@@ -352,6 +359,10 @@ test('rotation approval requires a verified replacement backup before fee simula
   assert.equal(f.node('prepare').hidden,true);
   await f.node('rotation-download').onclick();
   assert.equal(f.node('rotation-select').hidden,false);
+  assert.equal(f.node('rotation-target').disabled,true);
+  f.languageChange('zh-CN');
+  assert.equal(f.node('rotation-target').value,'1');
+  f.languageChange('en');
   await f.chooseDownload('rotation-file');
   assert.equal(f.node('rotation-backup').hidden,false);
   assert.equal(f.node('rotation-select').hidden,true);
@@ -375,4 +386,26 @@ test('rotation draft is discarded only after the inline confirmation',async()=>{
  f.node('rotation-discard').onclick();await f.node('confirm-discard').onclick();
  assert.equal((await f.keyring.account(wallet.owner)).rotation,undefined);
  assert.equal(f.node('discard-confirmation').hidden,true);
+});
+
+test('trusted draft choices survive a language change and reach only the internal create action',async()=>{
+  const f=fixture();await f.ready();
+  f.run("state.params.params={slh_verification_gas_floor:'1800'}");
+  await f.node('choose-create').onclick();
+  enterName(f,'Mixed account');
+  f.node('create-signing').value='2';
+  f.languageChange('zh-CN');
+  assert.equal(f.node('create-signing-slh').textContent,'SLH-DSA-SHA2-128s · '+translate('Category 1','zh-CN'));
+  assert.equal(f.node('create-signing').value,'2');
+  await f.node('create-key').onclick();
+  const args=f.sent.find(message=>message.action==='create').args;
+  assert.equal(args.signingAlgorithm,2);
+  assert.equal(args.recoveryAlgorithm,1);
+  assert.equal(f.node('create-algorithms').hidden,true);
+});
+
+test('old-chain SLH selection and unknown algorithm identifiers fail closed',()=>{
+  assert.throws(()=>algorithmUi.readAlgorithm({value:'2'},{},'en'),/does not support/);
+  for(const id of [null,0,3,'2'])assert.throws(()=>algorithmUi.algorithmLabel(id));
+  assert.equal(algorithmUi.algorithmLabel(undefined),'ML-DSA-65 · Category 3');
 });
