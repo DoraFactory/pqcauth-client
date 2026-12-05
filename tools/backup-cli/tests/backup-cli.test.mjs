@@ -7,7 +7,7 @@ import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { sealSeed } from '@dorafactory/pqcauth-core/backup';
 import { sha256 } from '@dorafactory/pqcauth-core/bytes';
 import { owner } from '../../../apps/signer/tests/fixtures.mjs';
-import { createReplacementBackup, exportLegacyKey } from '../backup-cli.mjs';
+import { createReplacementBackup, exportFactorKey, exportLegacyKey } from '../backup-cli.mjs';
 
 test('offline encrypted backup exports exact expanded key with 0600 permissions and refuses overwrite', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'pqc-synthetic-backup-'));
