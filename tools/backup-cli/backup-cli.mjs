@@ -1,22 +1,47 @@
 // Offline escape hatch for signer backups. Never connects to a node.
 import { readFile, writeFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { argon2idAsync } from '@noble/hashes/argon2.js';
+import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
+import { assertStrongPassword } from '@dorafactory/pqcauth-core/password';
 import { algorithmInfo, generateKeyPair } from '@dorafactory/pqcauth-core/protocol';
 import { backupAlgorithm, makePlainBackup, isPlainBackup, readBackupSeed, sealSeed } from '@dorafactory/pqcauth-core/backup';
 import { decodeAddress } from '@dorafactory/pqcauth-sdk';
 import { SIGNER_NETWORK } from '@dorafactory/pqcauth-sdk/signer-config';
 import { b64, sha256 } from '@dorafactory/pqcauth-core/bytes';
 
-export async function exportLegacyKey(record, password, destination) {
-  const seed = await readBackupSeed(record, password, { chain_id: SIGNER_NETWORK.chainId,
-    network_id: SIGNER_NETWORK.networkId, owner: record.owner, role: record.role });
+async function withBackupKey(record,password,write){
+  const algo=algorithmInfo(backupAlgorithm(record));
+  const seed=await readBackupSeed(record,password,{chain_id:SIGNER_NETWORK.chainId,
+    network_id:SIGNER_NETWORK.networkId,owner:record.owner,role:record.role});
   let keys;
   try {
-    const algorithm = algorithmInfo(backupAlgorithm(record));
-    keys = generateKeyPair(algorithm.id, seed);
-    if (await sha256(keys.publicKey) !== record.public_key_sha256 || keys.secretKey.length !== algorithm.secretKeyBytes) throw new Error('Key fingerprint or length mismatch');
-    await writeFile(destination, keys.secretKey, { mode: 0o600, flag: 'wx' });
-  } finally { seed.fill(0); keys?.secretKey.fill(0); }
+    keys=generateKeyPair(algo.id,seed);
+    if(await sha256(keys.publicKey)!==record.public_key_sha256)throw Error('Key fingerprint mismatch');
+    return await write(algo,seed,keys);
+  } finally {seed.fill(0);keys?.secretKey.fill(0);}
+}
+export async function exportLegacyKey(record,password,destination){
+  if(backupAlgorithm(record)!==1)throw Error('For SLH keys, use export-factor to write an encrypted dorad factor file.');
+  return withBackupKey(record,password,(_algo,_seed,keys)=>writeFile(destination,keys.secretKey,{mode:0o600,flag:'wx'}));
+}
+export async function exportFactorKey(record,password,destination,factorPassword){
+  decodeAddress(record.owner);
+  assertStrongPassword(factorPassword,record.owner);
+  return withBackupKey(record,password,async(algo,seed,keys)=>{
+    // Key order matches Go factorIdentity's authenticated JSON serialization.
+    const identity={format:'doravota/pqcauth/keygen-material/v1',algorithm:algo.name,owner:record.owner,
+      role:record.role,chain_id:record.chain_id,network_id:record.network_id,public_key_base64:b64(keys.publicKey)};
+    const aad=new TextEncoder().encode(JSON.stringify(identity));
+    const salt=crypto.getRandomValues(new Uint8Array(16)),nonce=crypto.getRandomValues(new Uint8Array(24));
+    const pass=new TextEncoder().encode(factorPassword);
+    let key;
+    try{
+      key=await argon2idAsync(pass,salt,{t:1,m:65536,p:4,dkLen:32});
+      const encrypted=xchacha20poly1305(key,nonce,aad).encrypt(seed);
+      await writeFile(destination,JSON.stringify({identity,salt:b64(salt),nonce:b64(nonce),ciphertext:b64(encrypted)}),{mode:0o600,flag:'wx'});
+    }finally{pass.fill(0);key?.fill(0);}
+  });
 }
 // Produce a portable seed first. The existing export command derives the CLI key from it.
 export async function createReplacementBackup(owner,destination,algorithm=1,password) {
@@ -71,11 +96,22 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const publicKey=await createReplacementBackup(owner,destination,algorithm.id,password);
       console.error('Replacement signing public key SHA-256: '+await sha256(Buffer.from(publicKey,'base64')));
       console.log(publicKey);
+    } else if(process.argv[2]==='export-factor'){
+      const [source,destination]=process.argv.slice(3);
+      if(!source || !destination || process.argv.length!==5)throw Error('Usage: export-factor BACKUP.json NEW-FACTOR.json');
+      if((await stat(source)).size>8192)throw Error('Backup file is too large');
+      const record=JSON.parse(await readFile(source,'utf8'));
+      const backupPassword=isPlainBackup(record)?undefined:await hiddenPassword('Existing backup password (hidden): ');
+      const factorPassword=await hiddenPassword('New dorad factor password (hidden): ');
+      if(await hiddenPassword('Confirm dorad factor password (hidden): ')!==factorPassword)throw Error('Passwords do not match');
+      await exportFactorKey(record,backupPassword,destination,factorPassword);
+      console.log('Wrote the encrypted dorad factor file.');
     } else {
       const [source, destination] = process.argv.slice(2);
       if (!source || !destination || process.argv.length !== 4) throw new Error('Usage: node backup-cli.mjs backup.json new-output.key');
       if ((await stat(source)).size > 8192) throw new Error('Backup file is too large');
       const record = JSON.parse(await readFile(source, 'utf8'));
+      if(backupAlgorithm(record)!==1)throw Error('Use export-factor for this SLH backup.');
       console.log(`Offline export of ${record.role} key. Output is a plaintext binary private key with 0600 permissions, for emergency CLI use only.`);
       console.log(`Account: ${record.owner}\nPublic key fingerprint: ${record.public_key_sha256}`);
       await exportLegacyKey(record, isPlainBackup(record) ? undefined : await hiddenPassword(), destination);

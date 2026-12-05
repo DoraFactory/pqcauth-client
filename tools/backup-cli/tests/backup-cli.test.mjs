@@ -51,8 +51,7 @@ test('offline replacement JSON imports as the same signing key used for the CLI 
   }finally{await rm(dir,{recursive:true,force:true});}
 });
 
-test('SLH offline replacement uses an encrypted backup and restores the 64-byte packed key',async()=>{
-  const {slh_dsa_sha2_128s}=await import('@noble/post-quantum/slh-dsa.js');
+test('SLH replacement converts to an encrypted dorad factor with its account and key bindings',async()=>{
   const dir=await mkdtemp(join(tmpdir(),'pqc-slh-replacement-'));
   const password='Local-fixture-Password-42!';
   try{
@@ -62,13 +61,16 @@ test('SLH offline replacement uses an encrypted backup and restores the 64-byte 
     const record=JSON.parse(await readFile(json,'utf8'));
     assert.equal(record.v,7);assert.equal(record.algorithm,2);assert.equal(record.seed,undefined);
     assert.equal((await stat(json)).mode & 0o777,0o600);
-    await assert.rejects(exportLegacyKey(record,'incorrect',raw));
-    await exportLegacyKey(record,password,raw);
-    const packed=await readFile(raw);
-    try{
-      assert.equal(packed.length,64);
-      assert.deepEqual(Buffer.from(slh_dsa_sha2_128s.getPublicKey(packed)),Buffer.from(pub,'base64'));
-    }finally{packed.fill(0);}
-    await assert.rejects(exportLegacyKey(record,password,raw),{code:'EEXIST'});
+    await assert.rejects(exportLegacyKey(record,password,raw),/export-factor/);
+    await assert.rejects(exportFactorKey(record,'incorrect',raw,password));
+    await exportFactorKey(record,password,raw,password);
+    const factor=JSON.parse(await readFile(raw,'utf8'));
+    assert.equal(factor.identity.algorithm,'SLH-DSA-SHA2-128s');
+    assert.equal(factor.identity.public_key_base64,pub);
+    assert.equal(factor.identity.owner,owner);
+    assert.equal(factor.identity.role,'signing');
+    assert.equal(Buffer.from(factor.ciphertext,'base64').length,64);
+    assert.equal((await stat(raw)).mode & 0o777,0o600);
+    await assert.rejects(exportFactorKey(record,password,raw,password),{code:'EEXIST'});
   }finally{await rm(dir,{recursive:true,force:true});}
 });

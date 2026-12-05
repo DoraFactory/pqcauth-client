@@ -10,6 +10,8 @@
   "dependencies": {
     "@dorafactory/pqcauth-core": "0.1.0",
     "@dorafactory/pqcauth-sdk": "0.1.0",
+    "@noble/ciphers": "2.4.0",
+    "@noble/hashes": "2.4.0",
     "@noble/post-quantum": "0.7.1"
   }
 }
