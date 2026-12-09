@@ -14,20 +14,46 @@
 <section id="import-backup" hidden><p id="verification-step" hidden></p><h2 id="import-heading" tabindex="-1"></h2><p id="import-description" data-i18n>Select a backup file. Older encrypted files require their original password.</p><button id="verify" hidden data-i18n>Choose backup file</button><button id="import-select" data-i18n>Select saved file to check</button><p id="import-filename" hidden></p><code id="import-key-info"></code><div id="password-wrap" hidden><label id="backup-password-label" for="password" data-i18n>Original backup password</label><input id="password" type="password" autocomplete="off"><button id="reveal-backup-password" type="button" data-i18n>Show password</button></div><button id="backup-back" hidden data-i18n>Back to download</button></section>
 <section id="legacy-pair" hidden><p data-i18n>These older backups have no pair identifier. Check both fingerprints against your saved records before registration.</p><code id="pair-fingerprints"></code><label><input type="checkbox" id="confirm-pair"><span data-i18n>I confirm this signing and recovery key combination.</span></label></section>
 <details id="partial-import" hidden><summary data-i18n>Missing the recovery backup?</summary><p data-i18n>You can remove this unfinished import from this device and start again. Keep your original signing backup.</p><label><input type="checkbox" id="confirm-abandon"><span data-i18n>Remove this unfinished local import.</span></label><button id="abandon-import" data-i18n>Discard partial import</button></details>
-<section id="interrupted-recovery" hidden><h2 data-i18n>Recovery backup interrupted</h2><p data-i18n>The temporary recovery key is no longer available. If you saved its file, select it in the recovery backup step. Otherwise, you can restart only while this account is still unregistered and has no website connections.</p><details><summary data-i18n>I did not save the recovery file.</summary><label><input id="restart-confirm" type="checkbox"><span data-i18n>I did not save the recovery file. Discard this unfinished key pair and its old backups.</span></label><label for="restart-signing" id="restart-signing-label"></label><select id="restart-signing"><option value="1" id="restart-signing-ml" selected></option><option value="2" id="restart-signing-slh"></option></select><label for="restart-recovery" id="restart-recovery-label"></label><select id="restart-recovery"><option value="1" id="restart-recovery-ml" selected></option><option value="2" id="restart-recovery-slh"></option></select><button id="restart-draft" data-i18n>Restart unfinished setup</button></details></section>
-<section id="restore-save" hidden><h2 data-i18n>Backup verified</h2><p data-i18n>Your backup is verified. Save this existing signing key encrypted on this device to continue. Unregistered accounts must also import their recovery backup.</p><code id="verified-import-info"></code><details id="replacement-details" hidden><summary data-i18n>Compare key fingerprints</summary><div class="fingerprint-row"><small data-i18n>Currently saved on this device</small><code id="local-key-fingerprints"></code></div><div class="fingerprint-row"><small data-i18n>Registered on chain</small><code id="registered-key-fingerprints"></code></div></details><label id="replacement-warning" hidden><input type="checkbox" id="confirm-replacement"> <span data-i18n>I have saved the old keys I need. Replace the local keys for this account and disconnect its websites.</span></label></section>
+<section id="interrupted-recovery" hidden><h2 data-i18n>Recovery backup interrupted</h2><p data-i18n>The temporary recovery key is no longer available. If you saved its file, select it in the recovery backup step. Otherwise, you can restart only while this account is still unregistered and has no website connections.</p><details><summary data-i18n>I did not save the recovery file.</summary><label><input id="restart-confirm" type="checkbox"><span data-i18n>I did not save the recovery file. Discard this unfinished key pair and its old backups.</span></label><div class="algorithm-field"><label for="restart-signing" id="restart-signing-label" class="algorithm-label"></label><span class="algorithm-select-wrap"><select id="restart-signing" class="algorithm-select"><option value="1" id="restart-signing-ml" selected></option><option value="2" id="restart-signing-slh"></option></select></span></div><div class="algorithm-field"><label for="restart-recovery" id="restart-recovery-label" class="algorithm-label"></label><span class="algorithm-select-wrap"><select id="restart-recovery" class="algorithm-select"><option value="1" id="restart-recovery-ml" selected></option><option value="2" id="restart-recovery-slh"></option></select></span></div><button id="restart-draft" data-i18n>Restart unfinished setup</button></details></section>
+<section id="restore-save" hidden>
+  <h2 id="restore-heading" data-i18n>Backup verified</h2>
+  <p id="restore-help" data-i18n>Your backup is verified. Save this existing signing key encrypted on this device to continue. Unregistered accounts must also import their recovery backup.</p>
+  <code id="verified-import-info"></code>
+  <details id="replacement-details" hidden>
+    <summary data-i18n>Compare key fingerprints</summary>
+    <div class="fingerprint-row"><small data-i18n>Currently saved on this device</small><code id="local-key-fingerprints"></code></div>
+    <div class="fingerprint-row"><small data-i18n>Registered on chain</small><code id="registered-key-fingerprints"></code></div>
+  </details>
+  <label id="replacement-warning" hidden><input type="checkbox" id="confirm-replacement"> <span data-i18n>I have backed up the old keys I need.</span></label>
+</section>
 <section id="account-naming" hidden>
-  <div id="create-algorithms" hidden><label for="create-signing" id="create-signing-label"></label><select id="create-signing"><option value="1" id="create-signing-ml" selected></option><option value="2" id="create-signing-slh"></option></select><label for="create-recovery" id="create-recovery-label"></label><select id="create-recovery"><option value="1" id="create-recovery-ml" selected></option><option value="2" id="create-recovery-slh"></option></select></div>
   <label for="setup-account-name" data-i18n>Account name</label>
   <input id="setup-account-name" type="text" autocomplete="off" required aria-describedby="account-naming-help account-naming-error">
   <small id="account-naming-help" data-i18n>Use up to 32 characters. You can rename this account later in Settings.</small>
   <p id="account-naming-error" class="validation-error" aria-live="polite" hidden></p>
+  <div id="create-algorithms" class="create-algorithms" hidden>
+    <div class="algorithm-field">
+      <label for="create-signing" id="create-signing-label" class="algorithm-label"></label>
+      <span class="algorithm-select-wrap"><select id="create-signing" class="algorithm-select" aria-describedby="create-recovery-note"><option value="1" id="create-signing-ml" selected></option><option value="2" id="create-signing-slh"></option></select></span>
+      <small id="create-recovery-note" class="algorithm-help" data-i18n>A separate recovery key is generated using the signing algorithm by default.</small>
+    </div>
+    <button id="customize-recovery" type="button" class="algorithm-toggle" aria-expanded="false" aria-controls="create-recovery-wrap"><span class="algorithm-toggle-track" aria-hidden="true"></span><span id="customize-recovery-label" data-i18n>Customize recovery algorithm</span></button>
+    <div id="create-recovery-wrap" class="algorithm-recovery-panel" hidden>
+      <div class="algorithm-field">
+        <label for="create-recovery" id="create-recovery-label" class="algorithm-label"></label>
+        <span class="algorithm-select-wrap"><select id="create-recovery" class="algorithm-select"><option value="1" id="create-recovery-ml" selected></option><option value="2" id="create-recovery-slh"></option></select></span>
+      </div>
+    </div>
+  </div>
 </section>
 <section id="backups" hidden><p id="backup-step"></p><h2 id="backup-heading" tabindex="-1"></h2><p id="backup-purpose"></p><p id="backup-password-note" data-i18n>This file contains an unencrypted private key. Anyone with the file can use the key.</p><label id="legacy-export-wrap" hidden><span data-i18n>Password for the older encrypted recovery key</span><input id="legacy-export-password" type="password" autocomplete="off"></label><button id="download" data-i18n>Download private key file</button></section>
 <section id="connection-review" hidden><h2 data-i18n>Connection permissions</h2><ul><li data-i18n>View this account address and public PQC keys.</li><li data-i18n>Request signatures that you review and approve.</li></ul><p data-i18n>The website receives no private keys or passwords. Your recovery backup stays with you.</p></section>
 <section id="rotation-backup" class="account-backup wallet-panel" hidden>
   <h2 data-i18n>Back up your replacement signing key</h2>
-  <label for="rotation-target" id="rotation-target-label"></label><select id="rotation-target"><option value="1" id="rotation-target-ml" selected></option><option value="2" id="rotation-target-slh"></option></select>
+  <div class="algorithm-field">
+    <label for="rotation-target" id="rotation-target-label" class="algorithm-label"></label>
+    <span class="algorithm-select-wrap"><select id="rotation-target" class="algorithm-select"><option value="1" id="rotation-target-ml" selected></option><option value="2" id="rotation-target-slh"></option></select></span>
+  </div>
   <p id="rotation-help" data-i18n>Save the new signing file, then select it here to verify it. Anyone with this file can use the key.</p>
   <button id="rotation-download" type="button" class="primary" data-i18n>Download replacement signing backup</button>
   <button id="rotation-select" type="button" class="primary" hidden data-i18n>Choose replacement backup to verify</button>

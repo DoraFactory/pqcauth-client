@@ -38,15 +38,41 @@ export function readAlgorithm(select, state, lang) {
   return assertChainAlgorithm(id, state, lang);
 }
 
+export function readCreateAlgorithms(get, customRecovery, state, lang) {
+  const signingAlgorithm = readAlgorithm(get('create-signing'), state, lang);
+  const recoveryAlgorithm = customRecovery
+    ? readAlgorithm(get('create-recovery'), state, lang)
+    : signingAlgorithm;
+  return { signingAlgorithm, recoveryAlgorithm };
+}
+
+export function syncCreateRecovery(get, state, customRecovery, busy) {
+  const toggle = get('customize-recovery');
+  const panel = get('create-recovery-wrap');
+  const signing = get('create-signing');
+  const recovery = get('create-recovery');
+  const available = supportsSlh(state);
+  if (toggle) {
+    toggle.disabled = busy;
+    toggle.setAttribute?.('aria-expanded', String(!!customRecovery));
+  }
+  if (panel) panel.hidden = !customRecovery;
+  if (!customRecovery && signing && recovery) {
+    const value = signing.value === '2' && (!state || available) ? '2' : '1';
+    if (signing.value === '1' || signing.value === '2') recovery.value = value;
+  }
+}
+
 export function renderAlgorithmChoices(get, state, rotation, busy, lang) {
   const available=supportsSlh(state);
   for (const [id, en] of choices) {
     const select = get(id);
     const locked = id === 'rotation-target' && !!rotation;
     get(id + '-label').textContent = translate(en, lang);
-    get(id + '-ml').textContent = algorithmLabel(1, lang);
+    const creating = id === 'create-signing' || id === 'create-recovery';
+    get(id + '-ml').textContent = creating ? algorithms.get(1).name : algorithmLabel(1, lang);
     const unavailable = !state || available ? '' : translate(' (unavailable on this chain)', lang);
-    get(id + '-slh').textContent = algorithmLabel(2, lang) + unavailable;
+    get(id + '-slh').textContent = (creating ? algorithms.get(2).name : algorithmLabel(2, lang)) + unavailable;
     get(id + '-slh').disabled = !available;
     if (locked) select.value = String(rotation.algorithm === undefined ? 1 : rotation.algorithm);
     else if (!select.value || (state && !available && select.value==='2')) select.value='1';

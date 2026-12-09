@@ -18,7 +18,7 @@ function fixture(initial,registered=false,waitForSnapshot=false,withoutSaved=fal
   class FixtureURL extends URL { static createObjectURL(blob){downloaded=blob;return URL.createObjectURL(blob);} }
   const element=()=>({children:[],append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;},click(){}});
   const nodes=new Map(),saved=structuredClone(resume||{}),sent=[],chain=fakeChain(initial,registered);
-  const node=id=>{if(!nodes.has(id))nodes.set(id,{...element(),textContent:'',value:'',hidden:false,disabled:false,files:[],focus(){this.focused=true;},click(){return this.onclick?.();}});return nodes.get(id);};
+  const node=id=>{if(!nodes.has(id))nodes.set(id,{...element(),textContent:'',value:'',hidden:false,disabled:false,files:[],setAttribute(k,v){this[k]=v;},focus(){this.focused=true;},click(){return this.onclick?.();}});return nodes.get(id);};
 
   const context={id:'request',origin:N.origin,request:request||{method:'connect',args:wallet}};
   if(initial&&!withoutSaved)saved[vaultTools.vaultKey(wallet.owner)]=structuredClone(initial);
@@ -398,11 +398,23 @@ test('trusted draft choices survive a language change and reach only the interna
   const f=fixture();await f.ready();
   f.run("state.params.params={slh_verification_gas_floor:'1800'}");
   await f.node('choose-create').onclick();
+  assert.equal(f.node('create-recovery-wrap').hidden,true);
+  assert.equal(f.node('customize-recovery')['aria-expanded'],'false');
   enterName(f,'Mixed account');
   f.node('create-signing').value='2';
+  f.node('create-signing').onchange();
+  f.node('customize-recovery').onclick();
+  assert.equal(f.node('create-recovery-wrap').hidden,false);
+  assert.equal(f.node('customize-recovery')['aria-expanded'],'true');
+  assert.equal(f.node('create-recovery').value,'2');
+  f.node('create-recovery').value='1';
   f.languageChange('zh-CN');
-  assert.equal(f.node('create-signing-slh').textContent,'SLH-DSA-SHA2-128s · '+translate('Category 1','zh-CN'));
+  for (const role of ['create-signing', 'create-recovery']) {
+    assert.equal(f.node(role+'-ml').textContent,'ML-DSA-65');
+    assert.equal(f.node(role+'-slh').textContent,'SLH-DSA-SHA2-128s');
+  }
   assert.equal(f.node('create-signing').value,'2');
+  assert.equal(f.node('create-recovery').value,'1');
   await f.node('create-key').onclick();
   const args=f.sent.find(message=>message.action==='create').args;
   assert.equal(args.signingAlgorithm,2);
@@ -410,10 +422,58 @@ test('trusted draft choices survive a language change and reach only the interna
   assert.equal(f.node('create-algorithms').hidden,true);
 });
 
+test('create flow derives recovery from signing by default and supports toggling all four combinations',async()=>{
+  for(const [signingAlgorithm,recoveryAlgorithm,customize] of [[1,1,false],[2,2,false],[1,2,true],[2,1,true],[2,2,true]]){
+    const f=fixture();await f.ready();
+    f.run("state.params.params={slh_verification_gas_floor:'1800'}");
+    await f.node('choose-create').onclick();
+    enterName(f,'Combo '+signingAlgorithm+recoveryAlgorithm);
+    f.node('create-signing').value=String(signingAlgorithm);
+    f.node('create-signing').onchange();
+    if(customize){
+      f.node('customize-recovery').onclick();
+      assert.equal(f.node('create-recovery').value,String(signingAlgorithm));
+      f.node('create-recovery').value=String(recoveryAlgorithm);
+      // Preserves independent recovery selection across re-renders and signing edits.
+      enterName(f,'Combo '+signingAlgorithm+recoveryAlgorithm+' edited');
+      assert.equal(f.node('create-recovery').value,String(recoveryAlgorithm));
+    }else{
+      // Stale or tampered DOM recovery value is ignored when customization is off.
+      f.node('create-recovery').value='invalid';
+    }
+    await f.node('create-key').onclick();
+    const args=f.sent.find(message=>message.action==='create').args;
+    assert.deepEqual([args.signingAlgorithm,args.recoveryAlgorithm],[signingAlgorithm,recoveryAlgorithm]);
+  }
+  // Toggling off restores following signing, and toggling on again starts from the latest signing value.
+  const f=fixture();await f.ready();
+  f.run("state.params.params={slh_verification_gas_floor:'1800'}");
+  await f.node('choose-create').onclick();
+  f.node('customize-recovery').onclick();
+  f.node('create-recovery').value='2';
+  f.node('customize-recovery').onclick();
+  assert.equal(f.node('create-recovery-wrap').hidden,true);
+  assert.equal(f.node('customize-recovery')['aria-expanded'],'false');
+  assert.equal(f.node('create-recovery').value,'1');
+  f.node('create-signing').value='2';
+  f.node('create-signing').onchange();
+  assert.equal(f.node('create-recovery').value,'2');
+  f.node('customize-recovery').onclick();
+  assert.equal(f.node('create-recovery-wrap').hidden,false);
+  assert.equal(f.node('create-recovery').value,'2');
+});
+
 test('old-chain SLH selection and unknown algorithm identifiers fail closed',()=>{
   assert.throws(()=>algorithmUi.readAlgorithm({value:'2'},{},'en'),/does not support/);
   for(const id of [null,0,3,'2'])assert.throws(()=>algorithmUi.algorithmLabel(id));
   assert.equal(algorithmUi.algorithmLabel(undefined),'ML-DSA-65 · Category 3');
+  const enabled={height:'100',params:{params:{slh_verification_gas_floor:'1800'}}};
+  const map=vals=>id=>({value:vals[id]});
+  assert.deepEqual(algorithmUi.readCreateAlgorithms(map({'create-signing':'2','create-recovery':'99'}),false,enabled,'en'),{signingAlgorithm:2,recoveryAlgorithm:2});
+  assert.throws(()=>algorithmUi.readCreateAlgorithms(map({'create-signing':'99','create-recovery':'1'}),false,enabled,'en'),/Unsupported/);
+  assert.throws(()=>algorithmUi.readCreateAlgorithms(map({'create-signing':'1','create-recovery':'99'}),true,enabled,'en'),/Unsupported/);
+  assert.throws(()=>algorithmUi.readCreateAlgorithms(map({'create-signing':'2','create-recovery':'1'}),false,{height:'100',params:{}},'en'),/does not support/);
+  assert.throws(()=>algorithmUi.readCreateAlgorithms(map({'create-signing':'1','create-recovery':'2'}),true,{height:'100',params:{}},'en'),/does not support/);
 });
 
 test('algorithm selectors preserve user choice during loading and lock a saved SLH draft on an old chain',()=>{

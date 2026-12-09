@@ -304,7 +304,277 @@ html.signer-manager-document{min-width:320px;background:#060609}
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.signer-approval select {
+.signer-approval .create-algorithms {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.signer-approval .algorithm-field {
+  display: block;
+  min-width: 0;
+}
+.signer-approval .algorithm-field + .algorithm-field,
+.signer-approval #interrupted-recovery .algorithm-field {
+  margin-top: 10px;
+}
+.signer-approval .algorithm-label,
+.signer-approval #interrupted-recovery .algorithm-label {
+  display: block;
+  margin: 0 0 6px;
+  font: 600 12.5px/18px var(--font-copy);
+  color: var(--ink-2);
+}
+.signer-approval .algorithm-help {
+  display: block;
+  margin-top: 7px;
+  font: 400 12px/18px var(--font-copy);
+  color: var(--muted);
+}
+.signer-approval .algorithm-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  margin-top: 10px;
+  padding: 4px 10px 4px 4px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-2);
+  font: 500 12px/18px var(--font-copy);
+  text-align: start;
+}
+.signer-approval .algorithm-toggle:hover:not(:disabled) {
+  background: var(--ghost-bg);
+  border-color: var(--line);
+  color: var(--ink);
+}
+.signer-approval .algorithm-toggle[aria-expanded="true"] {
+  background: var(--orange-soft);
+  border-color: var(--orange-line);
+  color: var(--orange-text);
+}
+.signer-approval .algorithm-toggle-track {
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  transition: background-color .15s ease, border-color .15s ease;
+}
+.signer-approval .algorithm-toggle-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform .15s ease, background-color .15s ease, box-shadow .15s ease;
+}
+.signer-approval .algorithm-toggle[aria-expanded="true"] .algorithm-toggle-track {
+  background: rgba(255, 138, 0, .24);
+  border-color: var(--orange);
+}
+.signer-approval .algorithm-toggle[aria-expanded="true"] .algorithm-toggle-track::after {
+  transform: translateX(12px);
+  background: var(--orange-text);
+  box-shadow: 0 0 8px rgba(255, 138, 0, .55);
+}
+.signer-approval .algorithm-recovery-panel {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--orange-line);
+  border-radius: var(--radius);
+  background: linear-gradient(160deg, rgba(255, 138, 0, .06) 0%, var(--surface-2) 55%);
+}
+.signer-approval .algorithm-select-wrap {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+.signer-approval .algorithm-select-wrap::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 14px;
+  width: 7px;
+  height: 7px;
+  border: solid var(--orange-text);
+  border-width: 0 1.75px 1.75px 0;
+  transform: translateY(-65%) rotate(45deg);
+  pointer-events: none;
+  transition: transform .15s ease, border-color .15s ease, opacity .15s ease;
+}
+.signer-approval .algorithm-select-wrap:has(select:disabled)::after {
+  border-color: var(--muted);
+  opacity: .45;
+}
+.signer-approval select.algorithm-select {
+  appearance: none;
+  color-scheme: dark;
+  display: block;
+  width: 100%;
   max-width: 100%;
-  font: inherit;
+  min-height: 44px;
+  margin: 0;
+  padding: 10px 38px 10px 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, #191922 0%, #14141c 100%);
+  color: var(--ink);
+  font: 500 13.5px/20px var(--font-copy);
+  text-align: start;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05);
+  transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease, color .15s ease;
+}
+.signer-approval select.algorithm-select:hover:not(:disabled) {
+  border-color: var(--orange-line);
+  background: linear-gradient(180deg, #1d1d27 0%, #171720 100%);
+}
+.signer-approval select.algorithm-select:focus,
+.signer-approval select.algorithm-select:focus-visible {
+  outline: 0;
+  border-color: var(--orange);
+  background: #181822;
+  box-shadow: 0 0 0 3px var(--orange-ring);
+}
+.signer-approval select.algorithm-select:disabled {
+  opacity: .56;
+  cursor: not-allowed;
+  background: #121218;
+  border-color: var(--line);
+  color: var(--ink-2);
+  box-shadow: none;
+}
+.signer-approval select.algorithm-select option {
+  background-color: #15151d;
+  color: var(--ink);
+  font: 500 13.5px/20px var(--font-copy);
+}
+.signer-approval select.algorithm-select option:checked {
+  background-color: #2c2012;
+  color: var(--orange-text);
+  font-weight: 600;
+}
+.signer-approval select.algorithm-select option:disabled {
+  color: var(--faint);
+  background-color: #121218;
+}
+@supports (appearance: base-select) {
+  .signer-approval select.algorithm-select,
+  .signer-approval select.algorithm-select::picker(select) {
+    appearance: base-select;
+  }
+  .signer-approval select.algorithm-select {
+    display: flex;
+    align-items: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .signer-approval select.algorithm-select::picker-icon {
+    display: none;
+  }
+  .signer-approval select.algorithm-select:open {
+    border-color: var(--orange);
+    background: #181822;
+    box-shadow: 0 0 0 3px var(--orange-ring);
+  }
+  .signer-approval .algorithm-select-wrap:has(select.algorithm-select:open)::after {
+    transform: translateY(-30%) rotate(225deg);
+  }
+  .signer-approval select.algorithm-select::picker(select) {
+    box-sizing: border-box;
+    min-width: anchor-size(width);
+    max-width: min(anchor-size(width), calc(100vw - 24px));
+    margin: 6px 0;
+    padding: 5px;
+    border: 1px solid var(--orange-line);
+    border-radius: 14px;
+    background: linear-gradient(180deg, #1b1b24 0%, #13131a 100%);
+    color: var(--ink);
+    box-shadow: 0 20px 44px -10px rgba(0, 0, 0, .82), 0 0 0 1px rgba(255, 255, 255, .04), inset 0 1px 0 rgba(255, 255, 255, .08);
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: opacity .15s ease, transform .15s ease, overlay .15s allow-discrete, display .15s allow-discrete;
+  }
+  .signer-approval select.algorithm-select::picker(select):popover-open {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  @starting-style {
+    .signer-approval select.algorithm-select::picker(select):popover-open {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+  .signer-approval select.algorithm-select option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ink);
+    font: 500 13px/19px var(--font-copy);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    transition: background-color .12s ease, border-color .12s ease, color .12s ease;
+  }
+  .signer-approval select.algorithm-select option + option {
+    margin-top: 3px;
+  }
+  .signer-approval select.algorithm-select option:hover:not(:disabled) {
+    background: rgba(255, 255, 255, .06);
+    color: #fff;
+  }
+  .signer-approval select.algorithm-select option:focus-visible {
+    outline: 2px solid var(--orange);
+    outline-offset: -2px;
+    background: rgba(255, 138, 0, .14);
+  }
+  .signer-approval select.algorithm-select option:checked {
+    background: var(--orange-soft);
+    border-color: var(--orange-line);
+    color: var(--orange-text);
+    font-weight: 600;
+  }
+  .signer-approval select.algorithm-select option:checked:hover:not(:disabled) {
+    background: rgba(255, 138, 0, .18);
+  }
+  .signer-approval select.algorithm-select option:disabled {
+    color: var(--muted);
+    opacity: .55;
+    cursor: not-allowed;
+    background: transparent;
+  }
+  .signer-approval select.algorithm-select option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+    color: var(--orange-text);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .signer-approval select.algorithm-select::picker(select) {
+      transition: none;
+    }
+  }
+}
+@media (max-width: 359px) {
+  .signer-approval select.algorithm-select {
+    font-size: 12.5px;
+    padding: 9px 34px 9px 11px;
+  }
+  .signer-approval .algorithm-recovery-panel {
+    padding: 10px;
+  }
 }

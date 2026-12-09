@@ -1,4 +1,10 @@
 {
+  "Replace the key on this device?": "替换本机签名密钥？",
+  "Your backup matches the signing key registered on chain.": "备份与链上登记的签名密钥一致。",
+  "The keys on this device differ from the registered keys. Choose the signing backup for this account.": "本机密钥与链上记录不同。请选择此账户的签名密钥备份。",
+  "What changes on this device": "替换后的变化",
+  "This replaces the saved keys for this account and disconnects its websites.": "此账户的本机密钥将被替换，已连接的网站需要重新授权。",
+  "I have backed up the old keys I need.": "我已备份仍需保留的旧密钥。",
   "New key files open without a password. Older encrypted backups need the password used when they were saved.": "新版明文密钥文件无需密码。旧版加密备份需要导出时使用的密码。",
   "Open a new Chrome profile and install PQC Signer there. Keep your current profile intact.": "新建一个 Chrome 个人资料，在其中安装 PQC Signer。保留当前个人资料。",
   "In Explorer, connect the same Keplr account. Open PQCAuth, connect PQC Signer and select your signing key file.": "在 Explorer 连接原来的 Keplr 账户。打开 PQCAuth，连接 PQC Signer，选择签名密钥文件（Signing Key）。",
@@ -1119,5 +1125,7 @@
   "Unsupported signing plan version. Update PQC Signer and Explorer.": "不支持此签名计划版本。请更新 PQC Signer 和 Explorer。",
   "This page supports encrypted ML-DSA-65 backups only. Import SLH backups in PQC Signer.": "此页面仅支持 ML-DSA-65 加密备份。请在 PQC Signer 中导入 SLH 备份。",
   "This account uses SLH-DSA-SHA2-128s. Update PQC Signer before approving a transaction.": "此账户使用 SLH-DSA-SHA2-128s。请在审批交易前更新 PQC Signer。",
-  "Invalid transaction byte envelope": "交易的编码长度无效"
+  "Invalid transaction byte envelope": "交易的编码长度无效",
+  "A separate recovery key is generated using the signing algorithm by default.": "系统会另行生成独立的恢复密钥，默认使用所选签名算法。",
+  "Customize recovery algorithm": "自定义恢复算法"
 }
