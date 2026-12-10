@@ -1,3 +1,4 @@
+import {acceptsBackup} from '../src/backup.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -45,5 +46,13 @@ test('policy accepts compliant passwords regardless of heuristic score, includin
     assert.equal(assessPassword(password,binding.owner).ok,true);
     const seed=new Uint8Array(32).fill(6);
     assert.deepEqual(await openSeed(await sealSeed(seed,password,binding),password,binding),seed);
+  }
+});
+
+test('legacy v2 backup selection rejects incompatible peer metadata before asking for a password', ()=>{
+  const record=JSON.parse(readFileSync(new URL('./legacy-backup.json',import.meta.url)));
+  assert.equal(acceptsBackup(record,{}),true);
+  for(const peer of [null,'','f'.repeat(64)]){
+    assert.equal(acceptsBackup({...record,peer_sha256:peer},{}),false);
   }
 });

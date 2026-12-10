@@ -102,9 +102,14 @@ function render(){
   $('create-algorithms').hidden=!creating||!!vault||restoreVerified;
   $('saved-algorithms').hidden=!accountChecked||!unlocked||!vault||!!prepared||(mismatch&&restoreVerified);
   if(!$('saved-algorithms').hidden) renderSavedKeys(vault);
-  $('import-key-info').textContent=stagedBackup?(stagedBackup.record.armor?tr('This key also controls its native ML-DSA account.'):backupIdentity(stagedBackup.record)):'';
-  $('verified-import-info').hidden=mismatch;
-  $('verified-import-info').textContent=restoreVerified&&verifiedImport&&!mismatch?backupIdentity(verifiedImport):'';
+  $('import-key-info').textContent=stagedBackup?(stagedBackup.record.armor?tr('Encrypted SDK key file'):backupIdentity(stagedBackup.record)):'';
+  const verifiedInfo=[];
+  if(restoreVerified&&verifiedImport){
+    if(!mismatch)verifiedInfo.push(backupIdentity(verifiedImport));
+    if(verifiedImport.nativeArmor)verifiedInfo.push(tr('This key also controls its native ML-DSA account.'));
+  }
+  $('verified-import-info').hidden=!verifiedInfo.length;
+  $('verified-import-info').textContent=verifiedInfo.join(' · ');
   const registration=!connecting&&ctx.request.args.kind==='register';
   const rotating=!connecting&&ctx.request.args.kind==='rotate';
   const needsRotationFile=rotating&&!vault?.rotation?.verified;
@@ -304,7 +309,7 @@ $('import-confirm').onclick=()=>run(async()=>{
     status('Checking your backup…');
     await call('verifyRestore',{record:stagedBackup.record,password:$('password').value,replaceMismatch:mismatch,expectedLocalSigning:vault?.signingPublicKey,expectedLocalRecovery:vault?.recoveryPublicKey,expectedRegistered:mismatch?onChain:undefined});await guard();
     const {role,algorithm,public_key_sha256}=stagedBackup.record;
-    verifiedImport={role,algorithm,public_key_sha256};
+    verifiedImport={role,algorithm,public_key_sha256,nativeArmor:!!stagedBackup.record.armor};
     $('confirm-replacement').checked=false;$('replacement-details').open=false;clearInputs();stagedBackup=null;restoreVerified=true;gate.setAccountState('restore-verified');
     status(mismatch?'':'Backup verified. Finish device setup to save this key.');return;
   }
