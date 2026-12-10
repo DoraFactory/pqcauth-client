@@ -13,6 +13,7 @@ async function fixture() {
   const values={}, storage={
     get:async k=>structuredClone(k===null?values:{[k]:values[k]}),
     set:async entries=>Object.assign(values,structuredClone(entries)),
+    remove:async key=>{delete values[key];},
   };
   const keyring=new Keyring(storage), session=new RestoreSession();
   const signing=generateKeyPair(1), recovery=generateKeyPair(1);
