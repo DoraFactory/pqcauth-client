@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPair, signProtocol, verifyProtocol} from '@dorafactory/pqcauth-core/protocol';
-import {makeExpandedBackup, sealSeed} from '@dorafactory/pqcauth-core/backup';
+import {makeExpandedBackup, makePlainBackup, sealSeed} from '@dorafactory/pqcauth-core/backup';
 import {b64, sha256} from '@dorafactory/pqcauth-core/bytes';
 import {Keyring} from '../src/keyring.js';
 import {RestoreSession} from '../src/restore.js';
@@ -67,3 +67,31 @@ test('independently generated encrypted SLH backups require explicit pairing bef
   assert.equal(account.recoveryPublicKey,b64(other.publicKey));
   assert.equal(account.records.recovery,undefined);
 });
+
+for (const [signingId, recoveryId] of [[1,2], [2,1]]) {
+  test(`independent plaintext keys ${signingId}/${recoveryId} require confirmed pairing and encrypt signing material on import`, async()=>{
+    const {keyring,session,args}=await fixture();
+    function independent(role,id) {
+      const seed=crypto.getRandomValues(new Uint8Array(id===1?32:48)), pair=generateKeyPair(id,seed);
+      return sha256(pair.publicKey).then(hash=>makePlainBackup(seed,binding(owner,role),hash,null,id));
+    }
+    const signing=await independent('signing',signingId), recovery=await independent('recovery',recoveryId);
+    await session.verify({...args,record:signing,keys:null});
+    await keyring.create(password,password);
+    await session.save(args.id,owner,keyring,null,args.guard,false,'Restored');
+    await assert.rejects(keyring.importBackup(owner,recovery,null,null),/fingerprints/);
+    const missingPeer={...recovery};
+    delete missingPeer.peer_sha256;
+    await assert.rejects(keyring.importBackup(owner,missingPeer,null,null,args.guard,true));
+    const account=await keyring.importBackup(owner,recovery,null,null,args.guard,true);
+    assert.equal(account.signingAlgorithm,signingId);
+    assert.equal(account.recoveryAlgorithm,recoveryId);
+    assert.ok(account.records.signing.ct);
+    assert.equal(account.records.recovery,undefined);
+    const persisted=JSON.stringify(await keyring.storage.get(null));
+    assert.ok(!persisted.includes(signing.seed) && !persisted.includes(recovery.seed));
+    keyring.lock();
+    await keyring.unlock(password);
+    assert.equal(b64(await keyring.seed(account.records.signing,owner,'signing')),signing.seed);
+  });
+}

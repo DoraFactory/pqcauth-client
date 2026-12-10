@@ -102,7 +102,7 @@ export function acceptsBackup(record, binding) {
     typeof record.private_key === 'string' && /^[A-Za-z0-9+/]{5376}$/.test(record.private_key);
   if (!isPlainBackup(record)) return [2,4,7].includes(record.v) && record.kdf === 'PBKDF2-SHA256-600000';
   return record.format === info.name+'-plaintext-seed' && fingerprint(record.public_key_sha256) &&
-    (fingerprint(record.peer_sha256) || (record.role === 'signing' && record.peer_sha256 === null)) &&
+    (fingerprint(record.peer_sha256) || record.peer_sha256 === null) &&
     typeof record.seed === 'string' && (info.id===1?/^[A-Za-z0-9+/]{43}=$/:/^[A-Za-z0-9+/]{64}$/).test(record.seed);
 }
 
