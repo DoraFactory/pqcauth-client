@@ -1,7 +1,7 @@
-import { algorithmInfo, generateKeyPair, REGISTER_CONTEXT, signProtocol, verifyProtocol } from '@dorafactory/pqcauth-core/protocol';
+import { algorithmInfo, expandedMLKeyPair, generateKeyPair, REGISTER_CONTEXT, signProtocol, verifyProtocol } from '@dorafactory/pqcauth-core/protocol';
 import { assertStrongPassword } from '@dorafactory/pqcauth-core/password';
 import { b64, unb64, sha256 } from '@dorafactory/pqcauth-core/bytes';
-import { openSeed, makePlainBackup, readBackupSeed, isPlainBackup, backupAlgorithm } from '@dorafactory/pqcauth-core/backup';
+import { expandedMLFormat, isExpandedBackup, makeExpandedBackup, readExpandedBackup, openSeed, makePlainBackup, readBackupSeed, isPlainBackup, backupAlgorithm } from '@dorafactory/pqcauth-core/backup';
 import { binding, vaultKey, erase, selectedAlgorithm, roleAlgorithm, sameRole, sameKeys } from './vault.js';
 import { registerDoc } from '@dorafactory/pqcauth-sdk/signer-protocol';
 
@@ -21,7 +21,7 @@ function sameStoredValue(a,b){
 }
 const random = n => crypto.getRandomValues(new Uint8Array(n));
 const rootAAD = r => json(['Dora PQC keyring',r.v,r.id,r.salt,r.exportSalt,r.kdf]);
-const seedAAD = r => json(['Dora PQC local key',r.v,r.keyring,r.chain_id,r.network_id,r.owner,r.role,r.public_key_sha256,...(Object.hasOwn(r,'algorithm')?[selectedAlgorithm(r.algorithm)]:[])]);
+const seedAAD = r => json(['Dora PQC local key',r.v,r.keyring,r.chain_id,r.network_id,r.owner,r.role,r.public_key_sha256,...(Object.hasOwn(r,'algorithm')?[selectedAlgorithm(r.algorithm)]:[]),...(Object.hasOwn(r,'material_format')?[r.material_format]:[])]);
 const KDF = 'PBKDF2-SHA256-600000';
 function savedKeyState(entries){
   const vaults=Object.entries(entries)
@@ -128,22 +128,28 @@ export class Keyring {
     if(!verifyProtocol(id,unb64(v.recoveryPublicKey),REGISTER_CONTEXT,doc,proof))throw Error('Recovery registration proof is invalid');
     return b64(proof);
   }
-  async seal(seed,owner,role,publicKey,algorithm=1){
+  async seal(seed,owner,role,publicKey,algorithm=1,materialFormat){
     const info=algorithmInfo(selectedAlgorithm(algorithm));
-    if(seed.length!==info.seedBytes||publicKey.length!==info.publicKeyBytes)throw Error("Invalid key size");
+    const expanded=materialFormat===expandedMLFormat && algorithm===1 && role==='signing';
+    if(materialFormat!==undefined&&!expanded)throw Error('Invalid key format');
+    if(seed.length!==(expanded?info.secretKeyBytes:info.seedBytes)||publicKey.length!==info.publicKeyBytes)throw Error("Invalid key size");
     const guard=this.capture(),s=this.check(),iv=random(12);
     const r={v:3,...(algorithm===2?{algorithm}:{}),keyring:s.header.id,...binding(owner,role),public_key_sha256:await sha256(publicKey)};
+    if(expanded)r.material_format=expandedMLFormat;
     r.iv=b64(iv);r.ct=b64(await aes(s.key,seed,seedAAD(r),iv));guard();return r;
   }
   async seed(record,owner,role){
     const guard=this.capture(),s=this.check();
     if(record?.v!==3||record.keyring!==s.header.id||!['signing','recovery'].includes(role)||Object.entries(binding(owner,role)).some(([k,v])=>record[k]!==v)||!/^[a-f0-9]{64}$/.test(record.public_key_sha256||''))throw Error('This account needs conversion to the signer password.');
     const id=selectedAlgorithm(record.algorithm);
-    const seed=await aes(s.key,bytes(record.ct,algorithmInfo(id).seedBytes+16),seedAAD(record),bytes(record.iv,12),true);
-    try{guard();const pair=generateKeyPair(id,seed);try{if(await sha256(pair.publicKey)!==record.public_key_sha256)throw Error('Key fingerprint mismatch');guard();}finally{erase(pair);}return seed;}
+    const expanded=record.material_format===expandedMLFormat && id===1 && role==='signing';
+    if(Object.hasOwn(record,'material_format')&&!expanded)throw Error('Invalid key format');
+    const size=expanded?algorithmInfo(id).secretKeyBytes:algorithmInfo(id).seedBytes;
+    const seed=await aes(s.key,bytes(record.ct,size+16),seedAAD(record),bytes(record.iv,12),true);
+    try{guard();const pair=expanded?expandedMLKeyPair(seed):generateKeyPair(id,seed);try{if(await sha256(pair.publicKey)!==record.public_key_sha256)throw Error('Key fingerprint mismatch');guard();}finally{erase(pair);}return seed;}
     catch(e){seed.fill(0);throw e;}
   }
-  async keys(record,_password,owner,role){const seed=await this.seed(record,owner,role);try{return generateKeyPair(selectedAlgorithm(record.algorithm),seed);}finally{seed.fill(0);}}
+  async keys(record,_password,owner,role){const seed=await this.seed(record,owner,role);try{return record.material_format===expandedMLFormat?expandedMLKeyPair(seed):generateKeyPair(selectedAlgorithm(record.algorithm),seed);}finally{seed.fill(0);}}
   async save(owner,v,guard,beforeSave=async()=>{},name){
     if(v.records.recovery){const old=await this.account(owner);if(JSON.stringify(old?.records.recovery)!==JSON.stringify(v.records.recovery))throw Error('Persisting a new recovery key is not allowed');}
     await beforeSave();guard();const entries = {[vaultKey(owner)]:v};
@@ -332,29 +338,33 @@ export class Keyring {
       const peer=v[role==='signing'?'recoveryPublicKey':'signingPublicKey'];
       const peerHash=peer?await sha256(unb64(peer)):v.expectedRecoveryHash;
       guard();this.touch();
+      if(record.material_format===expandedMLFormat)return makeExpandedBackup(seed,binding(owner,role),record.public_key_sha256,peerHash);
       return makePlainBackup(seed,binding(owner,role),record.public_key_sha256,peerHash,id);
     }finally{seed.fill(0);}
   });}
   verifyExport(owner,record,password){return this.serial(async()=>{
     const guard=this.capture(),v=await this.account(owner),role=record?.role;
     if(!v||!['signing','recovery'].includes(role))throw Error('Backup format, network, account, or key role mismatch');
-    const seed=await readBackupSeed(record,password,binding(owner,role));
+    const expanded=isExpandedBackup(record);
+    const seed=expanded?readExpandedBackup(record,binding(owner,role)):await readBackupSeed(record,password,binding(owner,role));
     try{const id=backupAlgorithm(record);
       if(id!==roleAlgorithm(v,role))throw Error('Backup algorithm mismatch');
-      const pair=generateKeyPair(id,seed);try{
+      const pair=expanded?expandedMLKeyPair(seed):generateKeyPair(id,seed);try{
       if(b64(pair.publicKey)!==v[role+'PublicKey']||await sha256(pair.publicKey)!==record.public_key_sha256)throw Error('This backup does not match the selected account.');
       guard();this.touch();return true;
     }finally{erase(pair);}}finally{seed.fill(0);}
   });}
-  importRestoredSeed(owner,seed,onChain,beforeSave=async()=>{},previous=null,expectedRecoveryHash=null,name,id=1){return this.serial(async()=>{
+  importRestoredSeed(owner,seed,onChain,beforeSave=async()=>{},previous=null,expectedRecoveryHash=null,name,id=1,materialFormat){return this.serial(async()=>{
     const guard=this.capture();
     const local=await this.account(owner);
     if(!sameStoredValue(local,previous))throw Error('Keys already exist; overwrite refused');
     if(previous&&(!onChain||this.recoveryDrafts.has(owner)||sameKeys(local,onChain)))throw Error('Keys already exist; overwrite refused');
-    const pair=generateKeyPair(selectedAlgorithm(id),seed);
+    const expanded=materialFormat===expandedMLFormat;
+    if(expanded&&(!onChain||id!==1))throw Error('Registered ML-DSA-65 signing key required');
+    const pair=expanded?expandedMLKeyPair(seed):generateKeyPair(selectedAlgorithm(id),seed);
     try{
       if(onChain&&(b64(pair.publicKey)!==onChain.signingPublicKey||id!==roleAlgorithm(onChain,'signing')||!onChain.recoveryPublicKey))throw Error('This backup does not match the registered key');
-      const record=await this.seal(seed,owner,'signing',pair.publicKey,id);
+      const record=await this.seal(seed,owner,'signing',pair.publicKey,id,materialFormat);
       const v={v:3,owner,signingAlgorithm:id,signingPublicKey:b64(pair.publicKey),...(onChain?{recoveryPublicKey:onChain.recoveryPublicKey,recoveryAlgorithm:roleAlgorithm(onChain,'recovery')}:{}),records:{signing:record},verified:{signing:true,recovery:false}};
       if(!onChain&&expectedRecoveryHash)v.expectedRecoveryHash=expectedRecoveryHash;
       if(previous){

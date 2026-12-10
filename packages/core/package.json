@@ -8,13 +8,16 @@
     "./protocol": "./src/protocol.js",
     "./bytes": "./src/bytes.js",
     "./backup": "./src/backup.js",
-    "./password": "./src/password.js"
+    "./password": "./src/password.js",
+    "./native-armor": "./src/native-armor.js"
   },
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "check:vectors": "node tests/check-vectors.mjs"
   },
   "dependencies": {
+    "@noble/ciphers": "2.4.0",
+    "@noble/hashes": "2.4.0",
     "@noble/post-quantum": "0.7.1"
   }
 }

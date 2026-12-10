@@ -44,6 +44,13 @@ export function generateKeyPair(algorithm, seed) {
   return implementation(info).keygen(seed);
 }
 
+// SDK keyring exports retain the FIPS 204 expanded private key, not its keygen seed.
+export function expandedMLKeyPair(material) {
+  bytes(material, 'ML-DSA-65 private key', ml.secretKeyBytes);
+  const publicKey = ml_dsa65.getPublicKey(material);
+  return { publicKey, secretKey: material.slice() };
+}
+
 const encoder = new TextEncoder();
 
 // The protocol envelope is inside the pure FIPS message. Noble's own context stays empty.

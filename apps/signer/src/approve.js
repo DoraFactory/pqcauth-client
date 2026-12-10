@@ -45,7 +45,7 @@ function partialImport(){
   return accountChecked&&ctx?.request.method==='connect'&&!onChain&&!!vault?.records.signing&&vault.verified.signing&&!vault.recoveryPublicKey;
 }
 function legacyPair(){
-  return partialImport()&&!vault.expectedRecoveryHash&&stagedBackup?.record.role==='recovery'&&stagedBackup.record.v===2;
+  return partialImport()&&!vault.expectedRecoveryHash&&stagedBackup?.record.role==='recovery'&&!stagedBackup.record.peer_sha256;
 }
 const labelAlgorithm = id => algorithmLabel(id, document.documentElement.lang);
 const chosen = id => readAlgorithm($(id), state, document.documentElement.lang);
@@ -102,7 +102,7 @@ function render(){
   $('create-algorithms').hidden=!creating||!!vault||restoreVerified;
   $('saved-algorithms').hidden=!accountChecked||!unlocked||!vault||!!prepared||(mismatch&&restoreVerified);
   if(!$('saved-algorithms').hidden) renderSavedKeys(vault);
-  $('import-key-info').textContent=stagedBackup?backupIdentity(stagedBackup.record):'';
+  $('import-key-info').textContent=stagedBackup?(stagedBackup.record.armor?tr('This key also controls its native ML-DSA account.'):backupIdentity(stagedBackup.record)):'';
   $('verified-import-info').hidden=mismatch;
   $('verified-import-info').textContent=restoreVerified&&verifiedImport&&!mismatch?backupIdentity(verifiedImport):'';
   const registration=!connecting&&ctx.request.args.kind==='register';
@@ -158,7 +158,7 @@ function render(){
   $('setup-choice').hidden=!choose;$('import-backup').hidden=(!importing()&&!checking)||restoreVerified;$('backups').hidden=!backup||checking;
   $('import-select').hidden=checking;$('verify').hidden=!checking;$('backup-back').hidden=!checking;
   $('verification-step').hidden=!checking;
-  uiText('import-description',checking?'Select the file you just downloaded to verify its key.':'Select a backup file. Older encrypted files require their original password.');
+  uiText('import-description',checking?'Select the file you just downloaded to verify its key.':restoreFirst()&&onChain?.signingAlgorithm===1?'Select a Signer backup or an encrypted ML-DSA-65 key exported by dorad.':'Select a backup file. Older encrypted files require their original password.');
   $('password-wrap').hidden=!needsFilePassword();
   $('import-filename').hidden=!stagedBackup;$('import-filename').textContent=stagedBackup?.name||'';
   uiText('import-heading',checking?(backupRole()==='signing'?'Check your signing backup':'Check your recovery backup'):(backupRole()==='signing'?'1. Select your signing backup':'1. Select your recovery backup'));
@@ -285,8 +285,15 @@ $('file').onchange=()=>run(async()=>{
     if(await sha256(bytes)!==downloadDigest)throw Error('Choose the exact file from this download.');
     contents=new TextDecoder().decode(bytes);
   }else contents=await file.text();
-  let record;try{record=JSON.parse(contents);}catch{throw Error('This is not a valid backup file. Choose the JSON file you downloaded.');}await guard();
-  if(!acceptsBackup(record,{owner:ctx.request.args.owner,chain_id:N.chainId,network_id:N.networkId,role:backupRole()}))throw Error('Backup format, network, account, or key role mismatch');
+  let record;
+  if(contents.startsWith('-----BEGIN TENDERMINT PRIVATE KEY-----')){
+    if(!restoreFirst()||!onChain||onChain.signingAlgorithm!==1)throw Error('Registered ML-DSA-65 signing key required');
+    record={armor:contents,algorithm:1,role:'signing',public_key_sha256:await sha256(unb64(onChain.signingPublicKey))};
+  }else{
+    try{record=JSON.parse(contents);}catch{throw Error('This is not a valid backup file. Choose the JSON file you downloaded.');}
+    if(Object.hasOwn(record??{},'armor')||!acceptsBackup(record,{owner:ctx.request.args.owner,chain_id:N.chainId,network_id:N.networkId,role:backupRole()}))throw Error('Backup format, network, account, or key role mismatch');
+  }
+  await guard();
   assertChainAlgorithm(record.algorithm,state,document.documentElement.lang);
   $('confirm-pair').checked=false;stagedBackup={record,name:file.name};$('file').value='';status(needsFilePassword()?'Enter the password used for this backup to continue.':'File selected. Verify your backup to continue.');render();$(needsFilePassword()?'password':'import-confirm').focus();
 });

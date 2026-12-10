@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {generateKeyPair, signProtocol, verifyProtocol} from '@dorafactory/pqcauth-core/protocol';
+import {makeExpandedBackup, sealSeed} from '@dorafactory/pqcauth-core/backup';
+import {b64, sha256} from '@dorafactory/pqcauth-core/bytes';
+import {Keyring} from '../src/keyring.js';
+import {RestoreSession} from '../src/restore.js';
+import {binding} from '../src/vault.js';
+import {wallet} from './fixtures.mjs';
+
+const owner=wallet.owner, password='q7!Rm2@Vx9#Lp4z';
+async function fixture() {
+  const values={}, storage={
+    get:async k=>structuredClone(k===null?values:{[k]:values[k]}),
+    set:async entries=>Object.assign(values,structuredClone(entries)),
+  };
+  const keyring=new Keyring(storage), session=new RestoreSession();
+  const signing=generateKeyPair(1), recovery=generateKeyPair(1);
+  const keys={signingAlgorithm:1,signingPublicKey:b64(signing.publicKey),recoveryAlgorithm:1,recoveryPublicKey:b64(recovery.publicKey)};
+  const backup=makeExpandedBackup(signing.secretKey,binding(owner,'signing'),await sha256(signing.publicKey),await sha256(recovery.publicKey));
+  const args={id:'restore',record:backup,owner,keys,expires:Date.now()+60000,guard:async()=>{}};
+  return {keyring,session,args,signing,recovery};
+}
+test('registered expanded ML key restores, signs after password change, and exports the same material', async()=>{
+  const {keyring,session,args,signing}=await fixture();
+  await session.verify(args);
+  await keyring.create(password,password);
+  const account=await session.save(args.id,owner,keyring,args.keys,args.guard,false,'Restored');
+  await keyring.changePassword(password,password+'x',password+'x');
+  keyring.lock();await keyring.unlock(password+'x');
+  const pair=await keyring.keys(account.records.signing,null,owner,'signing');
+  const challenge=crypto.getRandomValues(new Uint8Array(32));
+  assert.ok(verifyProtocol(1,signing.publicKey,'test',challenge,signProtocol(1,pair.secretKey,'test',challenge)));
+  const exported=await keyring.exportBackup(owner,'signing');
+  assert.deepEqual(exported,args.record);
+  assert.equal(await keyring.verifyExport(owner,exported),true);
+  await assert.rejects(keyring.keys({...account.records.signing,material_format:undefined},null,owner,'signing'));
+});
+test('expanded signing backup requires the registered ML key and correct private material', async()=>{
+  const {session,args,signing}=await fixture();
+  const damaged=signing.secretKey.slice();
+  damaged[64]^=1; // Stored public-key hash; public-key reconstruction alone would miss this.
+  for(const changed of [
+    {keys:null}, {keys:{...args.keys,signingAlgorithm:2}}, {keys:{...args.keys,signingPublicKey:args.keys.recoveryPublicKey}},
+    {record:{...args.record,owner:'different'}}, {record:{...args.record,role:'recovery'}},
+    {record:{...args.record,private_key:b64(damaged)}}, {record:{...args.record,private_key:'short'}},
+  ]){
+    await assert.rejects(session.verify({...args,...changed}));
+    assert.equal(session.pending,null);
+  }
+});
+test('independently generated encrypted SLH backups require explicit pairing before registration', async()=>{
+  const {keyring,session,args}=await fixture();
+  const seed=crypto.getRandomValues(new Uint8Array(48)),pair=generateKeyPair(2,seed);
+  const record=await sealSeed(seed,password,{...binding(owner,'signing'),algorithm:2,public_key_sha256:await sha256(pair.publicKey)});
+  await session.verify({...args,record,password,keys:null});
+  await keyring.create(password,password);
+  await session.save(args.id,owner,keyring,null,args.guard,false,'SLH');
+  const otherSeed=crypto.getRandomValues(new Uint8Array(48)),other=generateKeyPair(2,otherSeed);
+  const recovery=await sealSeed(otherSeed,password,{...binding(owner,'recovery'),algorithm:2,public_key_sha256:await sha256(other.publicKey)});
+  await assert.rejects(keyring.importBackup(owner,recovery,password,null),/fingerprints/);
+  const account=await keyring.importBackup(owner,recovery,password,null,args.guard,true);
+  assert.equal(account.recoveryPublicKey,b64(other.publicKey));
+  assert.equal(account.records.recovery,undefined);
+});

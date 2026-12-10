@@ -4,19 +4,20 @@ import { fileURLToPath } from 'node:url';
 import { argon2idAsync } from '@noble/hashes/argon2.js';
 import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
 import { assertStrongPassword } from '@dorafactory/pqcauth-core/password';
-import { algorithmInfo, generateKeyPair } from '@dorafactory/pqcauth-core/protocol';
-import { acceptsBackup, backupAAD, backupAlgorithm, makePlainBackup, isPlainBackup, readBackupSeed, sealSeed } from '@dorafactory/pqcauth-core/backup';
+import { algorithmInfo, expandedMLKeyPair, generateKeyPair } from '@dorafactory/pqcauth-core/protocol';
+import { readExpandedBackup, isExpandedBackup, acceptsBackup, backupAAD, backupAlgorithm, makePlainBackup, isPlainBackup, readBackupSeed, sealSeed } from '@dorafactory/pqcauth-core/backup';
 import { decodeAddress } from '@dorafactory/pqcauth-sdk';
 import { SIGNER_NETWORK } from '@dorafactory/pqcauth-sdk/signer-config';
 import { b64, unb64, sha256 } from '@dorafactory/pqcauth-core/bytes';
 
 async function withBackupKey(record,password,write){
   const algo=algorithmInfo(backupAlgorithm(record));
-  const seed=await readBackupSeed(record,password,{chain_id:SIGNER_NETWORK.chainId,
-    network_id:SIGNER_NETWORK.networkId,owner:record.owner,role:record.role});
+  const binding={chain_id:SIGNER_NETWORK.chainId,network_id:SIGNER_NETWORK.networkId,owner:record.owner,role:record.role};
+  const expanded=isExpandedBackup(record);
+  const seed=expanded?readExpandedBackup(record,binding):await readBackupSeed(record,password,binding);
   let keys;
   try {
-    keys=generateKeyPair(algo.id,seed);
+    keys=expanded?expandedMLKeyPair(seed):generateKeyPair(algo.id,seed);
     if(await sha256(keys.publicKey)!==record.public_key_sha256)throw Error('Key fingerprint mismatch');
     return await write(algo,seed,keys);
   } finally {seed.fill(0);keys?.secretKey.fill(0);}
@@ -26,6 +27,7 @@ export async function exportLegacyKey(record,password,destination){
   return withBackupKey(record,password,(_algo,_seed,keys)=>writeFile(destination,keys.secretKey,{mode:0o600,flag:'wx'}));
 }
 export async function exportFactorKey(record,password,destination,factorPassword){
+  if(isExpandedBackup(record))throw Error('This SDK key has no keygen seed. Use the ML-DSA raw key export.');
   decodeAddress(record.owner);
   assertStrongPassword(factorPassword,record.owner);
   return withBackupKey(record,password,async(algo,seed,keys)=>{

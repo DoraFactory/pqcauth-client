@@ -4,7 +4,12 @@ import { assertStrongPassword } from './password.js';
 
 const encoder = new TextEncoder();
 const fingerprint = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+export const expandedMLFormat = 'ML-DSA-65-expanded';
+export function isExpandedBackup(record) {
+  return record?.v === 8 && record.algorithm === 1 && record.format === expandedMLFormat && record.role === 'signing';
+}
 export function backupAlgorithm(record) {
+  if (isExpandedBackup(record)) return 1;
   if ([2,4,5].includes(record?.v) && !Object.hasOwn(record,'algorithm')) return 1;
   if ((record?.v===6 && record.algorithm===2) ||
       (record?.v===7 && [1,2].includes(record.algorithm))) return record.algorithm;
@@ -66,7 +71,7 @@ export async function saveNewSeed({ session, storage, chain, seed, password, bin
   return record;
 }
 
-export const isPlainBackup = record => record?.v === 5 || record?.v === 6;
+export const isPlainBackup = record => record?.v === 5 || record?.v === 6 || isExpandedBackup(record);
 
 export function makePlainBackup(seed, binding, publicHash, peerHash, id = Object.hasOwn(binding,'algorithm') ? binding.algorithm : 1) {
   if (![1,2].includes(id) || (Object.hasOwn(binding,'algorithm') && binding.algorithm !== id)) throw Error('Invalid backup algorithm');
@@ -78,10 +83,23 @@ export function makePlainBackup(seed, binding, publicHash, peerHash, id = Object
   return record;
 }
 
+export function makeExpandedBackup(material, binding, publicHash, peerHash) {
+  bytes(material, 'ML-DSA-65 private key', algorithmInfo(1).secretKeyBytes);
+  return {...binding, v:8, algorithm:1, format:expandedMLFormat, private_key:b64(material),
+    public_key_sha256:publicHash, peer_sha256:peerHash};
+}
+
+export function readExpandedBackup(record, binding) {
+  if (!isExpandedBackup(record) || !acceptsBackup(record, binding)) throw Error('Invalid expanded signing backup');
+  return unb64(record.private_key);
+}
+
 export function acceptsBackup(record, binding) {
   if (!record || !['signing','recovery'].includes(record.role) || typeof record.owner !== 'string' || !record.owner || Object.entries(binding).some(([k,v]) => record[k] !== v)) return false;
   let info;
   try { info=algorithmInfo(backupAlgorithm(record)); } catch { return false; }
+  if (isExpandedBackup(record)) return fingerprint(record.public_key_sha256) && fingerprint(record.peer_sha256) &&
+    typeof record.private_key === 'string' && /^[A-Za-z0-9+/]{5376}$/.test(record.private_key);
   if (!isPlainBackup(record)) return [2,4,7].includes(record.v) && record.kdf === 'PBKDF2-SHA256-600000';
   return record.format === info.name+'-plaintext-seed' && fingerprint(record.public_key_sha256) &&
     (fingerprint(record.peer_sha256) || (record.role === 'signing' && record.peer_sha256 === null)) &&
@@ -89,7 +107,7 @@ export function acceptsBackup(record, binding) {
 }
 
 export async function readBackupSeed(record, password, binding) {
-  if (!acceptsBackup(record, binding)) throw Error('Backup format, network, account, or key role mismatch');
+  if (isExpandedBackup(record) || !acceptsBackup(record, binding)) throw Error('Backup format, network, account, or key role mismatch');
   if (!isPlainBackup(record)) {
     if (!password) throw Error('Enter the original password for this backup.');
     return openSeed(record, password, binding);
