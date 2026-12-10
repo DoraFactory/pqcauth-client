@@ -14,10 +14,14 @@ const algorithms = new Map([
   [2, {name:'SLH-DSA-SHA2-128s', category:1}],
 ]);
 
-export function algorithmLabel(id = 1, lang = 'en') {
+export function algorithmName(id = 1, lang = 'en') {
   const spec = algorithms.get(id);
   if (!spec) throw Error(translate('Unsupported key algorithm', lang));
-  return spec.name + ' · ' + translate('Category ' + spec.category, lang);
+  return spec.name;
+}
+
+export function algorithmLabel(id = 1, lang = 'en') {
+  return algorithmName(id, lang) + ' · ' + translate('Category ' + algorithms.get(id).category, lang);
 }
 
 export function supportsSlh(state) {

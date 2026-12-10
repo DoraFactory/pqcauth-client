@@ -1,4 +1,4 @@
-import {algorithmLabel, supportsSlh, readAlgorithm, readCreateAlgorithms, syncCreateRecovery, renderAlgorithmChoices, assertChainAlgorithm} from './algorithm-ui.js';
+import {algorithmName, algorithmLabel, supportsSlh, readAlgorithm, readCreateAlgorithms, syncCreateRecovery, renderAlgorithmChoices, assertChainAlgorithm} from './algorithm-ui.js';
 import { downloadBackup } from './download.js';
 import { acceptsBackup,isPlainBackup } from '@dorafactory/pqcauth-core/backup';
 import { setupSignerLanguage } from './language.js';
@@ -59,19 +59,38 @@ function backupIdentity(record) {
 // Cache only public fingerprints. Ignore stale completions after account or language changes.
 let summaryVersion=0;
 const keyHashes=new Map();
-async function renderSavedKeys(account){
-  const version=++summaryVersion;
-  const entries=[
-    ['Signing key fingerprint',account.signingAlgorithm,account.signingPublicKey],
-    ['Recovery key fingerprint',account.recoveryAlgorithm,account.recoveryPublicKey],
+let displayedKeys;
+function keyRow(label, value) {
+  const row = document.createElement('div');
+  const role = document.createElement('dt');
+  const info = document.createElement('dd');
+  role.textContent = tr(label);
+  info.textContent = value;
+  row.append(role, info);
+  return row;
+}
+async function renderSavedKeys(account) {
+  const version = ++summaryVersion;
+  const entries = [
+    ['Signing key', account.signingAlgorithm, account.signingPublicKey],
+    ['Recovery key', account.recoveryAlgorithm, account.recoveryPublicKey],
   ];
-  if(account.rotation)entries.push(['Replacement signing key fingerprint',account.rotation.algorithm,account.rotation.publicKey]);
-  const rows=await Promise.all(entries.filter(([, ,key])=>key).map(async ([title,algorithm,key])=>{
-    if(!keyHashes.has(key))keyHashes.set(key,Promise.resolve().then(()=>sha256(unb64(key))).catch(()=>null));
-    const hash=await keyHashes.get(key);
-    return tr(title)+' · '+labelAlgorithm(algorithm)+' · '+(hash||tr('Fingerprint unavailable'));
+  if (account.rotation) entries.push(['Replacement signing key', account.rotation.algorithm, account.rotation.publicKey]);
+  const keys = entries.filter(([, ,key]) => key);
+  const identity = JSON.stringify([ctx.request.args.owner, keys]);
+  if (identity !== displayedKeys) {
+    $('saved-key-details').open = false;
+    $('saved-key-hashes').replaceChildren();
+    displayedKeys = identity;
+  }
+  $('saved-key-roles').replaceChildren(...keys.map(([label, algorithm]) =>
+    keyRow(label, algorithmName(algorithm, document.documentElement.lang))));
+  const rows = await Promise.all(keys.map(async ([label, ,key]) => {
+    if (!keyHashes.has(key)) keyHashes.set(key, Promise.resolve().then(() => sha256(unb64(key))).catch(() => null));
+    const hash = await keyHashes.get(key);
+    return keyRow(label, hash || tr('Fingerprint unavailable'));
   }));
-  if(version===summaryVersion&&vault===account)$('saved-algorithms').textContent=rows.join('\n');
+  if (version === summaryVersion && vault === account) $('saved-key-hashes').replaceChildren(...rows);
 }
 let verifiedImport;
 function render(){
@@ -101,7 +120,14 @@ function render(){
   syncCreateRecovery($, state, customRecovery, busy);
   $('create-algorithms').hidden=!creating||!!vault||restoreVerified;
   $('saved-algorithms').hidden=!accountChecked||!unlocked||!vault||!!prepared||(mismatch&&restoreVerified);
-  if(!$('saved-algorithms').hidden) renderSavedKeys(vault);
+  if (!$('saved-algorithms').hidden) renderSavedKeys(vault);
+  else if (displayedKeys !== undefined) {
+    ++summaryVersion;
+    displayedKeys = undefined;
+    $('saved-key-details').open = false;
+    $('saved-key-roles').replaceChildren();
+    $('saved-key-hashes').replaceChildren();
+  }
   $('import-key-info').textContent=stagedBackup?(stagedBackup.record.armor?tr('Encrypted SDK key file'):backupIdentity(stagedBackup.record)):'';
   const verifiedInfo=[];
   if(restoreVerified&&verifiedImport){

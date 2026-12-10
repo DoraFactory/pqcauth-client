@@ -481,6 +481,8 @@
   "Save backup file": "保存备份文件",
   "Select saved file to check": "选择保存的文件进行检查",
   "Use at least 12 characters for new keys. Never enter your Keplr mnemonic.": "创建新密钥时请设置至少 12 个字符的密码。不要输入 Keplr 助记词。",
+  "Signing key": "签名密钥",
+  "Recovery key": "恢复密钥",
   "Public key fingerprints": "公钥指纹",
   "Approve connection": "确认连接",
   "Unlock and review": "输入密码后核对操作",

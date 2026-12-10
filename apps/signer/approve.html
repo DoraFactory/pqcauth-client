@@ -6,7 +6,13 @@
 <div id="feedback" tabindex="-1" class="request-feedback" hidden><span id="status-spinner" class="request-spinner" hidden></span><div><strong id="feedback-title"></strong><p id="status" role="status" aria-live="polite"></p></div></div>
 <button id="retry-load" hidden data-i18n>Retry account check</button>
 <div id="flow-wrap" hidden>
-<pre id="saved-algorithms" class="key-summary" hidden></pre>
+<div id="saved-algorithms" class="saved-keys" hidden>
+  <dl id="saved-key-roles"></dl>
+  <details id="saved-key-details">
+    <summary data-i18n>Public key fingerprints</summary>
+    <dl id="saved-key-hashes"></dl>
+  </details>
+</div>
 
 
 <section id="legacy-conversion" hidden><h2 data-i18n>Use your signer password for this account</h2><p data-i18n>Enter this account's old password once. Its key stays the same; future use only needs your signer password.</p><label for="legacy-password" data-i18n>Old account password</label><input id="legacy-password" type="password" autocomplete="off"><div id="legacy-recovery-wrap" hidden><label for="legacy-recovery-password" data-i18n>Old recovery password (if different)</label><input id="legacy-recovery-password" type="password" autocomplete="off"></div></section>
