@@ -51,6 +51,14 @@ export function expandedMLKeyPair(material) {
   return { publicKey, secretKey: material.slice() };
 }
 
+// A reconstructed ML public key does not cover every byte of the expanded secret.
+export function checkExpandedSigningKey(pair) {
+  const challenge = crypto.getRandomValues(new Uint8Array(32));
+  const domain = 'Dora PQC local import check';
+  const proof = signProtocol(1, pair.secretKey, domain, challenge);
+  if (!verifyProtocol(1, pair.publicKey, domain, challenge, proof)) throw Error('Invalid expanded signing key');
+}
+
 const encoder = new TextEncoder();
 
 // The protocol envelope is inside the pure FIPS message. Noble's own context stays empty.

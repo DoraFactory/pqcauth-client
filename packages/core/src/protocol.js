@@ -1,7 +1,7 @@
 import { ALGORITHM_ML_DSA_65, algorithmInfo, bytes, domainSeparated, signProtocol } from './algorithms.js';
 import { bytesEqual } from './bytes.js';
 export { ALGORITHM_ML_DSA_65, ALGORITHM_SLH_DSA_SHA2_128S, algorithmInfo,
-  domainSeparated, expandedMLKeyPair, generateKeyPair, signProtocol, verifyProtocol } from './algorithms.js';
+  domainSeparated, checkExpandedSigningKey, expandedMLKeyPair, generateKeyPair, signProtocol, verifyProtocol } from './algorithms.js';
 
 export const KEY_ROLE_SIGNING = 1;
 export const KEY_ROLE_RECOVERY = 2;

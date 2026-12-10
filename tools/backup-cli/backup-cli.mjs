@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { argon2idAsync } from '@noble/hashes/argon2.js';
 import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
 import { assertStrongPassword } from '@dorafactory/pqcauth-core/password';
-import { algorithmInfo, expandedMLKeyPair, generateKeyPair } from '@dorafactory/pqcauth-core/protocol';
+import { algorithmInfo, checkExpandedSigningKey, expandedMLKeyPair, generateKeyPair } from '@dorafactory/pqcauth-core/protocol';
 import { readExpandedBackup, isExpandedBackup, acceptsBackup, backupAAD, backupAlgorithm, makePlainBackup, isPlainBackup, readBackupSeed, sealSeed } from '@dorafactory/pqcauth-core/backup';
 import { decodeAddress } from '@dorafactory/pqcauth-sdk';
 import { SIGNER_NETWORK } from '@dorafactory/pqcauth-sdk/signer-config';
@@ -19,6 +19,7 @@ async function withBackupKey(record,password,write){
   try {
     keys=expanded?expandedMLKeyPair(seed):generateKeyPair(algo.id,seed);
     if(await sha256(keys.publicKey)!==record.public_key_sha256)throw Error('Key fingerprint mismatch');
+    if(expanded)checkExpandedSigningKey(keys);
     return await write(algo,seed,keys);
   } finally {seed.fill(0);keys?.secretKey.fill(0);}
 }
@@ -70,6 +71,7 @@ async function checkNewDestination(destination){
 export async function exportFactorFromFile(source,destination,prompt){
   if((await stat(source)).size>8192)throw Error('Backup file is too large');
   const record=JSON.parse(await readFile(source,'utf8'));
+  if(isExpandedBackup(record))throw Error('This SDK key has no keygen seed. Use the ML-DSA raw key export.');
   const info=algorithmInfo(backupAlgorithm(record));
   decodeAddress(record.owner);
   const binding={chain_id:SIGNER_NETWORK.chainId,network_id:SIGNER_NETWORK.networkId};

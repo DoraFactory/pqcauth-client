@@ -34,6 +34,9 @@ test('registered expanded ML key restores, signs after password change, and expo
   const exported=await keyring.exportBackup(owner,'signing');
   assert.deepEqual(exported,args.record);
   assert.equal(await keyring.verifyExport(owner,exported),true);
+  const damaged=pair.secretKey.slice();
+  damaged[64]^=1;
+  await assert.rejects(keyring.verifyExport(owner,{...exported,private_key:b64(damaged)}),/Invalid expanded signing key/);
   await assert.rejects(keyring.keys({...account.records.signing,material_format:undefined},null,owner,'signing'));
 });
 test('expanded signing backup requires the registered ML key and correct private material', async()=>{
