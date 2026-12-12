@@ -32,18 +32,48 @@ const guide = await readFile('../../docs/offline-signing-key-recovery.md', 'utf8
 const translations = JSON.parse(await readFile('../playground/locales/zh-CN.json', 'utf8'));
 // Both offline guides use the same commands and the existing translations.
 const escapeText = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-for (const language of ['en', 'zh-CN']) {
-  const lines = guide.trimEnd().split('\n').map(line => language === 'zh-CN' ? translations[line] ?? line : line);
-  const title = escapeText(lines.shift().replace(/^# /, ''));
-  const blocks = lines.join('\n').trim().split(/\n\s*\n/).map(block => {
+const [intro, ...steps] = guide.trim().split(/\n\s*\n(?=\d+\. )/);
+const [heading, ...introduction] = intro.split(/\n\s*\n/);
+function renderStep(step, translate) {
+  const [first, ...blocks] = step.split(/\n\s*\n/);
+  // Use the source to select a colour and keep the translated first sentence as the heading.
+  const mode = first.match(/^\d+\. (Online|Offline), /)[1].toLowerCase();
+  const [, number, device, action, detail] = translate(first).match(/^(\d+\.) (\w+|\p{Script=Han}{2})(.*?(?:\.(?= |$)|\u3002))\s*(.*)$/u);
+  const body = blocks.map(block => {
     if (/^ {4}/.test(block)) {
       const commands = block.split('\n').map(line => line.trimStart()).join('\n');
       return '<pre><code>' + escapeText(commands) + '</code></pre>';
     }
-    return '<p>' + escapeText(block) + '</p>';
+    return '<p>' + escapeText(translate(block)) + '</p>';
   });
+  return `<section class="${mode}">
+    <h2><span class="number">${number}</span> <span><strong>${escapeText(device)}</strong>${escapeText(action)}</span></h2>
+    <p>${escapeText(detail)}</p>
+    ${body.join('\n')}
+  </section>`;
+}
+for (const language of ['en', 'zh-CN']) {
+  const translate = line => language === 'zh-CN' ? translations[line] ?? line : line;
+  const title = escapeText(translate(heading).replace(/^# /, ''));
   const file = 'offline-signing-key-recovery' + (language === 'zh-CN' ? '-zh' : '');
-  await writeFile(outdir + '/' + file + '.html', '<!doctype html><html lang="' + language + '"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + title + '</title><link rel="stylesheet" href="recovery-guide.css"><main><h1>' + title + '</h1>' + blocks.join('\n') + '</main></html>\n');
+  await writeFile(outdir + '/' + file + '.html', `<!doctype html>
+<html lang="${language}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${title}</title>
+  <link rel="stylesheet" href="typography.css">
+  <link rel="stylesheet" href="recovery-guide.css">
+</head>
+<body>
+  <header><img src="assets/icons/signer.svg" alt="" width="34" height="34"><div>PQC Signer<small>Dora Factory</small></div></header>
+  <main>
+    <h1>${title}</h1>
+    ${introduction.map(text => '<p>' + escapeText(translate(text)) + '</p>').join('\n')}
+    ${steps.map(step => renderStep(step, translate)).join('\n')}
+  </main>
+</body>
+</html>\n`);
 }
 await copyFile('recovery-guide.css', outdir + '/recovery-guide.css');
 for (const dir of ['fonts', 'icons']) {

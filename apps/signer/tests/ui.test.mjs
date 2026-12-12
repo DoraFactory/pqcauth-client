@@ -15,6 +15,9 @@ import {Keyring,KEYRING_KEY} from '../src/keyring.js';
 const master='fixture-master-R8mQ2vK9xT4pN7zF6bW3jH5c';
 const plainExport={plaintext:true,confirmPlaintext:true,backupPassword:master};
 const source=readFileSync(new URL('../src/approve.js',import.meta.url),'utf8').replace(/^import[\s\S]*?;\n/gm,'');
+function visibleText(el) {
+  return [el.textContent || '', ...el.children.map(visibleText)].join('\n');
+}
 function fixture(initial,registered=false,waitForSnapshot=false,withoutSaved=false,request,legacy=false,resume,withoutRoot=false){
   let downloaded;
   class FixtureURL extends URL { static createObjectURL(blob){downloaded=blob;return URL.createObjectURL(blob);} }
@@ -352,8 +355,14 @@ test('changing review language preserves prepared transaction fields, key finger
  const password=master,created=await vaultTools.generateVault(wallet.owner,password);created.testPassword=password;
  const validator='doravaloper16yazemxnx6kk9gcv9wpujk6e27v78ttsjraq0z';
  const f=fixture(created,true,false,false,{testPassword:password,method:'sign',args:{...wallet,kind:'delegate',validator,amount:'11000000000000000000',memo:'Unchanged memo'}});await f.ready();await f.node('prepare').onclick();
- const before=f.run('JSON.stringify(prepared.plan)'),hashes=f.node('fingerprints').textContent.match(/[a-f0-9]{64}/g),text=n=>[n.textContent||'',...(n.children||[]).map(text)].join('\n');
- for(const lang of ['zh-CN','en']){f.languageChange(lang);assert.equal(f.run('JSON.stringify(prepared.plan)'),before);assert.deepEqual(f.node('fingerprints').textContent.match(/[a-f0-9]{64}/g),hashes);assert.ok(f.node('fingerprints').textContent.includes(translate('Signing key fingerprint',lang)));assert.ok(text(f.node('explorer-review')).includes(validator));assert.ok(text(f.node('explorer-review')).includes('11 DORA'));assert.ok(text(f.node('explorer-review')).includes('Unchanged memo'));assert.equal(f.node('approve').hidden,false);}
+ const before=f.run('JSON.stringify(prepared.plan)'),hashes=visibleText(f.node('fingerprints')).match(/[a-f0-9]{64}/g),text=n=>[n.textContent||'',...(n.children||[]).map(text)].join('\n');
+ assert.equal(hashes.length,2);
+ for(const row of f.node('fingerprints').children) {
+   assert.equal(row.className,'key-print');
+   assert.match(row.children[2].textContent,/^[a-f0-9]{64}$/);
+   assert.doesNotMatch(visibleText(row),/Category/);
+ }
+ for(const lang of ['zh-CN','en']){f.languageChange(lang);assert.equal(f.run('JSON.stringify(prepared.plan)'),before);assert.deepEqual(visibleText(f.node('fingerprints')).match(/[a-f0-9]{64}/g),hashes);assert.ok(visibleText(f.node('fingerprints')).includes(translate('Signing key fingerprint',lang)));assert.ok(text(f.node('explorer-review')).includes(validator));assert.ok(text(f.node('explorer-review')).includes('11 DORA'));assert.ok(text(f.node('explorer-review')).includes('Unchanged memo'));assert.equal(f.node('approve').hidden,false);}
  assert.equal(f.sent.some(m=>m.action==='approve'),false);
 });
 
@@ -412,6 +421,14 @@ test('rotation approval requires a verified replacement backup before fee simula
   assert.equal(f.node('rotation-verify-wrap').hidden,true);
   f.node('rotation-password').value=master;await f.node('rotation-download').onclick();
   assert.equal(f.node('rotation-select').hidden,false);
+  assert.equal(f.node('rotation-again').hidden,false);
+  assert.equal(f.node('rotation-export').open,false);
+  f.node('rotation-export').open=true; f.node('rotation-export').ontoggle();
+  f.node('rotation-password').value=master;
+  f.node('rotation-plain').open=true;f.node('rotation-confirm').checked=true;
+  f.node('rotation-export').open=false; f.node('rotation-export').ontoggle();
+  assert.equal(f.node('rotation-plain').open,false);
+  assert.equal(f.node('rotation-confirm').checked,false);
   assert.equal(f.node('rotation-password').value,'');
   assert.equal(f.node('rotation-verify-wrap').hidden,false);
   assert.equal(f.node('rotation-target').disabled,true);
@@ -432,7 +449,7 @@ test('rotation approval requires a verified replacement backup before fee simula
   assert.equal(f.node('prepare').hidden,false);
   await f.node('prepare').onclick();
   assert.equal(f.node('review-card').hidden,false);
-  assert.match(f.node('fingerprints').textContent,/Replacement signing key fingerprint/);
+  assert.match(visibleText(f.node('fingerprints')),/Replacement signing key fingerprint/);
   assert.equal((await f.keyring.account(wallet.owner)).signingPublicKey,initial.signingPublicKey);
 });
 
@@ -559,6 +576,10 @@ test('algorithm selectors preserve user choice during loading and lock a saved S
   const render=(state,draft)=>algorithmUi.renderAlgorithmChoices(get,state,draft,false,'en');
   const enabled={height:'100',params:{params:{slh_verification_gas_floor:'1800'}}};
   render(enabled);assert.equal(get('rotation-target').value,'1');
+  for(const name of ['rotation-target','restart-signing','restart-recovery']){
+    assert.equal(get(name+'-ml').textContent,'ML-DSA-65');
+    assert.equal(get(name+'-slh').textContent,'SLH-DSA-SHA2-128s');
+  }
   get('rotation-target').value='2';render(null);
   assert.equal(get('rotation-target').value,'2');
   render({height:'101',params:{}});assert.equal(get('rotation-target').value,'1');
@@ -590,7 +611,7 @@ test('connection after CLI recovery rotation requires a public fingerprint revie
   for(const id of ['continue','backups','import-backup','save-restore','approve'])assert.equal(f.node(id).hidden,true,id);
   const rows=f.node('sync-keys').children;
   for(const [i,pair] of [v,next].entries()){
-    assert.ok(rows[i].children[1].textContent.includes(await bytes.sha256(bytes.unb64(pair.recoveryPublicKey))));
+    assert.equal(rows[i].children[2].textContent,await bytes.sha256(bytes.unb64(pair.recoveryPublicKey)));
   }
   assert.equal(f.node('sync-recovery').disabled,true);
   f.node('sync-confirm').checked=true;f.node('sync-confirm').onchange();
@@ -678,7 +699,7 @@ test('a verified signing replacement and an external recovery rotation require b
   assert.match(f.node('sync-label').textContent,/both fingerprints/);
   const rows=f.node('sync-keys').children;
   for(const [i,pk] of [next.signingPublicKey,v.recoveryPublicKey,next.recoveryPublicKey].entries())
-    assert.ok(rows[i].children[1].textContent.includes(await bytes.sha256(bytes.unb64(pk))));
+    assert.equal(rows[i].children[2].textContent,await bytes.sha256(bytes.unb64(pk)));
   assert.equal(f.node('sync-recovery').disabled,true);
   f.node('sync-confirm').checked=true;f.node('sync-confirm').onchange();
   await f.node('sync-recovery').onclick();
@@ -699,7 +720,7 @@ test('expanded native ML control warning survives plaintext and encrypted re-exp
     await chooseFile(f,record);
     if(record.ct){f.node('password').value=master;f.node('password').oninput();}
     await f.node('import-confirm').onclick();
-    assert.match(f.node('verified-import-info').textContent,/also controls its native ML-DSA account/);
+    assert.match(visibleText(f.node('verified-import-info')),/also controls its native ML-DSA account/);
   }
   vaultTools.erase(pair);vaultTools.erase(recovery);
 });

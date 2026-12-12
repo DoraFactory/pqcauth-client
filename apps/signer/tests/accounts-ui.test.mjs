@@ -224,3 +224,25 @@ test('rotation activation preserves only the current account export and its veri
   }
  }
 });
+
+test('reselecting a matching download clears stale file errors and never reuses a password',async()=>{
+  const f=fixture();await f.flush();f.node('backup-shortcut').onclick();
+  const download=f.node('backup-actions').children[0].onclick();f.finishExport();await download;
+  const choose=async owner=>{
+    const file=JSON.stringify({owner,role:'signing',chain_id:N.chainId,network_id:N.networkId,ct:'fixture'});
+    f.node('export-file').files=[Object.assign(new Blob([file]),{name:'backup.json'})];
+    await f.node('export-file').onchange();
+  };
+  await choose(a);
+  f.node('export-password').value='previous';
+  await choose(b);
+  assert.match(f.node('status').textContent,/mismatch/);
+  assert.equal(f.node('export-password').value,'');
+  assert.equal(f.node('export-password-wrap').hidden,true);
+  assert.equal(f.node('export-verify').hidden,true);
+  await choose(a);
+  assert.equal(f.node('status').textContent,'');
+  assert.equal(f.node('export-password-wrap').hidden,false);
+  assert.equal(f.node('export-verify').hidden,false);
+  assert.equal(f.calls.some(c=>c.action==='verifyExport'),false);
+});

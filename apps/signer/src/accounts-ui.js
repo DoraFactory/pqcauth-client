@@ -1,4 +1,4 @@
-import {algorithmLabel} from './algorithm-ui.js';
+import {algorithmName} from './algorithm-ui.js';
 import { downloadBackup } from './download.js';
 import {exportOptions,needsRecoveryPassword,resetExport} from './backup-form.js';
 import { setupSignerLanguage } from './language.js';
@@ -204,9 +204,12 @@ export function startAccounts(manager = false) {
       const copy = el('button', tr('Copy'));
       copy.type = 'button';
       copy.hidden = true;
-      const title = tr(label) + ' · ' + algorithmLabel(algorithm,document.documentElement.lang);
+      const name = algorithmName(algorithm,document.documentElement.lang);
+      const title = tr(label) + ' · ' + name;
       copy.setAttribute('aria-label', tr('Copy') + ' · ' + title);
-      header.append(el('strong', title), copy);
+      const info = el('div', undefined, 'key-role');
+      info.append(el('strong', tr(label)), el('span', name));
+      header.append(info, copy);
       row.append(header, value);
       $('fingerprints').append(row);
       if (!pub) continue;
@@ -419,7 +422,10 @@ export function startAccounts(manager = false) {
   $('export-select').onclick=()=>{$('export-file').value='';$('export-file').click();};
   $('export-file').onchange=async()=>{
     const file=$('export-file').files[0],check=backupCheck;if(!file||!check)return;
-    const selection=Symbol();check.selection=selection;check.record=null;$('export-verify').hidden=true;$('export-filename').textContent='';
+    const selection=Symbol();check.selection=selection;check.record=null;
+    $('export-verify').hidden=true;$('export-filename').textContent='';
+    $('export-password').value='';$('export-password-wrap').hidden=true;
+    message('');
     try{
       if(file.size>10000)throw Error('Backup file is too large');
       const bytes=await file.arrayBuffer();
@@ -428,10 +434,12 @@ export function startAccounts(manager = false) {
       if(backupCheck!==check||check.selection!==selection)return;
       if(record.role!==check.role||record.owner!==check.owner||record.chain_id!==N.chainId||record.network_id!==N.networkId)throw Error('Backup format, network, account, or key role mismatch');
       const lang=document.documentElement.lang;
-      if(algorithmLabel(record.algorithm,lang)!==algorithmLabel(check.algorithm,lang)){
+      if(algorithmName(record.algorithm,lang)!==algorithmName(check.algorithm,lang)){
         throw Error('Backup algorithm does not match the account key');
       }
-      $('export-password-wrap').hidden=!record.ct;check.record=record;$('export-filename').textContent=file.name;$('export-verify').hidden=false;$('export-verify').focus();
+      check.record=record;$('export-filename').textContent=file.name;
+      $('export-password-wrap').hidden=!record.ct;$('export-verify').hidden=false;
+      $(record.ct?'export-password':'export-verify').focus();
     }catch(e){if(backupCheck===check&&check.selection===selection)message(e instanceof SyntaxError?'This is not a valid backup file. Choose the JSON file you downloaded.':e.message, true);}
   };
   $('export-verify').onclick=async()=>{

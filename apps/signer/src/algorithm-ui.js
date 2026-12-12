@@ -73,10 +73,9 @@ export function renderAlgorithmChoices(get, state, rotation, busy, lang) {
     const select = get(id);
     const locked = id === 'rotation-target' && !!rotation;
     get(id + '-label').textContent = translate(en, lang);
-    const creating = id === 'create-signing' || id === 'create-recovery';
-    get(id + '-ml').textContent = creating ? algorithms.get(1).name : algorithmLabel(1, lang);
+    get(id + '-ml').textContent = algorithmName(1,lang);
     const unavailable = !state || available ? '' : translate(' (unavailable on this chain)', lang);
-    get(id + '-slh').textContent = (creating ? algorithms.get(2).name : algorithmLabel(2, lang)) + unavailable;
+    get(id + '-slh').textContent = algorithmName(2,lang) + unavailable;
     get(id + '-slh').disabled = !available;
     if (locked) select.value = String(rotation.algorithm === undefined ? 1 : rotation.algorithm);
     else if (!select.value || (state && !available && select.value==='2')) select.value='1';

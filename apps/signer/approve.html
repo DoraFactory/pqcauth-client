@@ -7,7 +7,7 @@
 <button id="retry-load" hidden data-i18n>Retry account check</button>
 <div id="flow-wrap" hidden>
 <section id="recovery-sync" class="saved-keys" hidden>
-  <dl id="sync-keys"></dl>
+  <div id="sync-keys" class="key-prints"></div>
   <label><input id="sync-confirm" type="checkbox"><span id="sync-label" data-i18n>I checked the new recovery fingerprint against my offline record.</span></label>
 </section>
 <div id="saved-algorithms" class="saved-keys" hidden>
@@ -21,18 +21,18 @@
 
 <section id="legacy-conversion" hidden><h2 data-i18n>Use your signer password for this account</h2><p data-i18n>Enter this account's old password once. Its key stays the same; future use only needs your signer password.</p><label for="legacy-password" data-i18n>Old account password</label><input id="legacy-password" type="password" autocomplete="off"><div id="legacy-recovery-wrap" hidden><label for="legacy-recovery-password" data-i18n>Old recovery password (if different)</label><input id="legacy-recovery-password" type="password" autocomplete="off"></div></section>
 <div id="setup-choice" class="setup-options" hidden><button id="choose-create" class="setup-option"><span class="option-icon">+</span><span><strong data-i18n>Create PQC keys</strong><small data-i18n>Choose a name for this account on this device.</small></span></button><button id="restore" class="setup-option"><span class="option-icon">↗</span><span><strong data-i18n>I have a backup</strong><small data-i18n>Restore a key you already saved.</small></span></button></div>
-<section id="import-backup" hidden><p id="verification-step" hidden></p><h2 id="import-heading" tabindex="-1"></h2><p id="import-description" data-i18n>Select a backup file. Encrypted files require their original password.</p><button id="verify" hidden data-i18n>Choose backup file</button><button id="import-select" data-i18n>Select saved file to check</button><p id="import-filename" hidden></p><code id="import-key-info"></code><div id="password-wrap" hidden><label id="backup-password-label" for="password" data-i18n>Original backup password</label><input id="password" type="password" autocomplete="off"><button id="reveal-backup-password" type="button" data-i18n>Show password</button></div><button id="backup-back" hidden data-i18n>Back to download</button></section>
-<section id="legacy-pair" hidden><p data-i18n>These backups have no pair identifier. Check both fingerprints against your saved records before registration.</p><code id="pair-fingerprints"></code><label><input type="checkbox" id="confirm-pair"><span data-i18n>I confirm this signing and recovery key combination.</span></label></section>
+<section id="import-backup" hidden><p id="verification-step" hidden></p><h2 id="import-heading" tabindex="-1"></h2><p id="import-description" data-i18n>Select a backup file. Encrypted files require their original password.</p><button id="verify" hidden data-i18n>Choose backup file</button><button id="import-select" data-i18n>Select saved file to check</button><p id="import-filename" hidden></p><div id="import-key-info" class="key-prints"></div><div id="password-wrap" hidden><label id="backup-password-label" for="password" data-i18n>Original backup password</label><input id="password" type="password" autocomplete="off"><button id="reveal-backup-password" type="button" data-i18n>Show password</button></div><button id="backup-back" hidden data-i18n>Back to download</button></section>
+<section id="legacy-pair" hidden><p data-i18n>These backups have no pair identifier. Check both fingerprints against your saved records before registration.</p><div id="pair-fingerprints" class="key-prints"></div><label><input type="checkbox" id="confirm-pair"><span data-i18n>I confirm this signing and recovery key combination.</span></label></section>
 <details id="partial-import" hidden><summary data-i18n>Missing the recovery backup?</summary><p data-i18n>You can remove this unfinished import from this device and start again. Keep your original signing backup.</p><label><input type="checkbox" id="confirm-abandon"><span data-i18n>Remove this unfinished local import.</span></label><button id="abandon-import" data-i18n>Discard partial import</button></details>
-<section id="interrupted-recovery" hidden><h2 data-i18n>Recovery backup interrupted</h2><p data-i18n>The temporary recovery key is no longer available. If you saved its file, select it in the recovery backup step. Otherwise, you can restart only while this account is still unregistered and has no website connections.</p><details><summary data-i18n>I did not save the recovery file.</summary><label><input id="restart-confirm" type="checkbox"><span data-i18n>I did not save the recovery file. Discard this unfinished key pair and its old backups.</span></label><div class="algorithm-field"><label for="restart-signing" id="restart-signing-label" class="algorithm-label"></label><span class="algorithm-select-wrap"><select id="restart-signing" class="algorithm-select"><option value="1" id="restart-signing-ml" selected></option><option value="2" id="restart-signing-slh"></option></select></span></div><div class="algorithm-field"><label for="restart-recovery" id="restart-recovery-label" class="algorithm-label"></label><span class="algorithm-select-wrap"><select id="restart-recovery" class="algorithm-select"><option value="1" id="restart-recovery-ml" selected></option><option value="2" id="restart-recovery-slh"></option></select></span></div><button id="restart-draft" data-i18n>Restart unfinished setup</button></details></section>
+<section id="interrupted-recovery" hidden><h2 data-i18n>Recovery backup interrupted</h2><p data-i18n>The temporary recovery key is no longer available. If you saved its file, select it in the recovery backup step. Otherwise, you can restart only while this account is still unregistered and has no website connections.</p><details id="restart-options"><summary data-i18n>I did not save the recovery file.</summary><label><input id="restart-confirm" type="checkbox"><span data-i18n>I did not save the recovery file. Discard this unfinished key pair and its old backups.</span></label><div class="algorithm-field"><label for="restart-signing" id="restart-signing-label" class="algorithm-label"></label><span class="algorithm-select-wrap"><select id="restart-signing" class="algorithm-select"><option value="1" id="restart-signing-ml" selected></option><option value="2" id="restart-signing-slh"></option></select></span></div><div class="algorithm-field"><label for="restart-recovery" id="restart-recovery-label" class="algorithm-label"></label><span class="algorithm-select-wrap"><select id="restart-recovery" class="algorithm-select"><option value="1" id="restart-recovery-ml" selected></option><option value="2" id="restart-recovery-slh"></option></select></span></div><button id="restart-draft" data-i18n>Restart unfinished setup</button></details></section>
 <section id="restore-save" hidden>
   <h2 id="restore-heading" data-i18n>Backup verified</h2>
   <p id="restore-help" data-i18n>Your backup is verified. Save this existing signing key encrypted on this device to continue. Unregistered accounts must also import their recovery backup.</p>
-  <code id="verified-import-info"></code>
+  <div id="verified-import-info" class="key-prints"></div>
   <details id="replacement-details" hidden>
     <summary data-i18n>Compare key fingerprints</summary>
-    <div class="fingerprint-row"><small data-i18n>Currently saved on this device</small><code id="local-key-fingerprints"></code></div>
-    <div class="fingerprint-row"><small data-i18n>Registered on chain</small><code id="registered-key-fingerprints"></code></div>
+    <div class="fingerprint-row"><small data-i18n>Currently saved on this device</small><div id="local-key-fingerprints" class="key-prints"></div></div>
+    <div class="fingerprint-row"><small data-i18n>Registered on chain</small><div id="registered-key-fingerprints" class="key-prints"></div></div>
   </details>
   <label id="replacement-warning" hidden><input type="checkbox" id="confirm-replacement"> <span data-i18n>I have backed up the old keys I need.</span></label>
 </section>
@@ -68,11 +68,16 @@
     <span class="algorithm-select-wrap"><select id="rotation-target" class="algorithm-select"><option value="1" id="rotation-target-ml" selected></option><option value="2" id="rotation-target-slh"></option></select></span>
   </div>
   <p id="rotation-help" data-i18n>Save the new signing backup, then verify the saved file.</p>
-<label><span data-i18n>Current signer password (required for every export)</span><input id="rotation-password" type="password" autocomplete="off"></label>
-<p class="backup-note" data-i18n>Keep this password. Changing it later will not update saved files.</p>
-<details id="rotation-plain"><summary data-i18n>Export without encryption</summary>
-<label><input type="checkbox" id="rotation-confirm"><span data-i18n>I want one unencrypted file. Anyone with the file can use this key.</span></label></details>
-  <button id="rotation-download" type="button" class="primary" data-i18n>Download replacement signing backup</button>
+  <details id="rotation-export">
+    <summary id="rotation-again" hidden data-i18n>Download replacement backup again</summary>
+    <div>
+      <label><span data-i18n>Current signer password (required for every export)</span><input id="rotation-password" type="password" autocomplete="off"></label>
+      <p class="backup-note" data-i18n>Keep this password. Changing it later will not update saved files.</p>
+      <details id="rotation-plain"><summary data-i18n>Export without encryption</summary>
+      <label><input type="checkbox" id="rotation-confirm"><span data-i18n>I want one unencrypted file. Anyone with the file can use this key.</span></label></details>
+      <button id="rotation-download" type="button" class="primary" data-i18n>Download replacement signing backup</button>
+    </div>
+  </details>
   <label id="rotation-verify-wrap" hidden><span data-i18n>Password used at export (encrypted files only)</span><input id="rotation-verify-password" type="password" autocomplete="off"></label>
   <button id="rotation-select" type="button" class="primary" hidden data-i18n>Choose replacement backup to verify</button>
   <button id="rotation-discard" type="button" hidden data-i18n>Discard replacement key</button>
@@ -83,6 +88,6 @@
   </section>
   <input id="rotation-file" type="file" accept=".json,application/json" hidden>
 </section>
-<section id="review-card" tabindex="-1" hidden><h2 data-i18n>Review your operation</h2><div id="explorer-review"></div><details><summary data-i18n>Public key fingerprints</summary><code id="fingerprints"></code></details></section>
+<section id="review-card" tabindex="-1" hidden><h2 data-i18n>Review your operation</h2><div id="explorer-review"></div><details><summary><span data-i18n>Public key fingerprints</span><small>SHA-256</small></summary><div id="fingerprints" class="key-prints"></div></details></section>
 <p id="recovery-isolation-note" class="backup-note" hidden></p></div><input id="file" type="file" hidden></main>
 <footer class="actions approval-actions"><button id="back" hidden data-i18n>Back</button><button id="create-key" class="primary" hidden data-i18n>Create PQC keys</button><button id="convert" class="primary" hidden data-i18n>Update key encryption</button><button id="sync-recovery" class="primary" hidden data-i18n>Update recovery public key</button><button id="save-restore" class="primary" hidden data-i18n>Save restored key</button><button id="import-confirm" class="primary" hidden data-i18n>Import backup</button><button id="continue" class="primary" hidden data-i18n>Connect account</button><button id="prepare" class="primary" hidden data-i18n>Review transaction</button><button id="approve" class="primary" hidden data-i18n>Approve signature</button></footer></body></html>
