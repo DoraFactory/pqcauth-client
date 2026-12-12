@@ -547,3 +547,34 @@ test('locking during a recovery file read discards its late result',async()=>{
   assert.equal(f.sent.some(m=>m.action==='import'),false);
   assert.equal(f.saved[vaultTools.vaultKey(wallet.owner)].records.recovery,undefined);
 });
+test('legacy signer with only the recovery public key changed can convert and sync without signing backup',async()=>{
+  const password='old-password',original=await oldPasswordVault(password);
+  delete original.records.recovery;
+  const f=fixture(original,true,false,false,undefined,true);
+  f.chain.state.params.params={slh_verification_gas_floor:'1800'};
+  f.chain.setRegistered({...original,recoveryAlgorithm:2,recoveryPublicKey:bytes.b64(new Uint8Array(32).fill(22))});
+  await f.ready();
+  assert.equal(f.node('import-backup').hidden,true,'Signing backup should not be requested');
+  assert.equal(f.node('convert').hidden,false);
+  f.node('legacy-password').value=password;
+  await f.node('convert').onclick();
+  assert.equal(f.node('recovery-sync').hidden,false);
+  assert.equal(f.node('continue').hidden,true);
+  f.node('sync-confirm').checked=true;f.node('sync-confirm').onchange();
+  await f.node('sync-recovery').onclick();
+  assert.equal(f.node('continue').hidden,false);
+  assert.equal(f.saved[vaultTools.vaultKey(wallet.owner)].recoveryAlgorithm,2);
+});
+
+test('recovery-only sync never replaces an older saved recovery record',async()=>{
+  const original=await oldPasswordVault();
+  const f=fixture(original,true,false,false,undefined,true);
+  f.chain.state.params.params={slh_verification_gas_floor:'1800'};
+  f.chain.setRegistered({...original,recoveryAlgorithm:2,recoveryPublicKey:bytes.b64(new Uint8Array(32).fill(22))});
+  await f.ready();
+  assert.equal(f.node('sync-recovery').hidden,true);
+  assert.equal(f.node('convert').hidden,true);
+  assert.equal(f.node('continue').hidden,true);
+  assert.equal(f.node('import-backup').hidden,false);
+  assert.deepEqual(f.saved[vaultTools.vaultKey(wallet.owner)].records,original.records);
+});

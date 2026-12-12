@@ -30,17 +30,21 @@ const gate=mountKeyring($('keyring-host'),s=>{const changedEpoch=observedEpoch!=
 setupSignerLanguage(document,localStorage,navigator.language,()=>{clearInputs();gate.languageChanged?.();gate.render();render();});
 window.addEventListener('pagehide',()=>{finished=true;discard();stagedBackup=null;});
 const pulse=setInterval(()=>{if(ctx&&!finished)guard().catch(()=>{finished=true;discard();stagedBackup=null;clearInterval(pulse);status('Request closed or expired. Return to the website to start again.',true);render();});},20000);
-const legacy=()=>!mismatch&&!!vault?.records.signing&&vault.records.signing.v!==3;
+// A recovery-only change must not force a legacy account to replace its
+// matching signing key. Finish local encryption conversion before syncing.
+const recoveryOnly=()=>mismatch && !!vault?.recoveryPublicKey && !!vault.records.signing && !vault.records.recovery &&
+  sameRole(vault,onChain,'signing') && vault.recoveryPublicKey!==onChain.recoveryPublicKey;
+const legacy=()=>!!vault?.records.signing && vault.records.signing.v!==3 &&
+  (!mismatch || recoveryOnly());
 const ready=()=>!mismatch&&!!vault?.records.signing&&!!vault.signingPublicKey&&!!vault.recoveryPublicKey&&!vault.records.recovery&&(onChain||vault.verified.signing&&vault.verified.recovery);
 const backupRole=()=>mismatch||!vault?.verified.signing?'signing':'recovery';
-const syncOnly=()=>mismatch && !!vault?.recoveryPublicKey && vault.records.signing?.v===3 &&
-  !vault.records.recovery && sameRole(vault,onChain,'signing') && vault.recoveryPublicKey!==onChain.recoveryPublicKey;
-const restoreFirst=()=>accountChecked&&!syncOnly()&&ctx?.request.method==='connect'&&(!!onChain||restoring)&&(!vault||mismatch)&&!restoreVerified&&!gate.state().loading&&!gate.state().recoveryRequired;
+const syncOnly=()=>recoveryOnly() && vault.records.signing.v===3;
+const restoreFirst=()=>accountChecked&&!legacy()&&!syncOnly()&&ctx?.request.method==='connect'&&(!!onChain||restoring)&&(!vault||mismatch)&&!restoreVerified&&!gate.state().loading&&!gate.state().recoveryRequired;
 const checkingBackup=()=>ctx?.request.method==='connect'&&!!state&&!!vault&&!legacy()&&!ready()&&!importing()&&downloadedRole===backupRole();
 const needsFilePassword=()=>!!stagedBackup&&!isPlainBackup(stagedBackup.record);
 function importing(){
   if(ctx?.request.method!=='connect')return false;
-  if(mismatch)return !syncOnly();
+  if(mismatch)return !legacy()&&!syncOnly();
   return !legacy()&&!ready()&&!!(onChain||restoring||vault)&&!vault?.records[backupRole()]&&!(backupRole()==='recovery'&&vault?.recoveryAvailable);
 }
 const interruptedRecovery=()=>!!vault?.recoveryIsolation&&!onChain&&!vault.verified.recovery&&!vault.records.recovery&&!vault.recoveryAvailable;
@@ -117,7 +121,7 @@ function render(){
     if(unlocked)$('sync-keys').replaceChildren(
       keyRow('Saved recovery key',algorithmName(vault.recoveryAlgorithm)+'\n'+replacementFingerprints['local-key-fingerprints'][1]),
       keyRow('Registered recovery key',algorithmName(onChain.recoveryAlgorithm)+'\n'+replacementFingerprints['registered-key-fingerprints'][1]));
-  }else if(mismatch){
+  }else if(mismatch&&!convert){
     uiText('title',restoreVerified?'Replace the key on this device?':'Restore the registered signing key');
     uiText('operation-intent',restoreVerified?'Your backup matches the signing key registered on chain.':'The keys on this device differ from the registered keys. Choose the signing backup for this account.');
   }
