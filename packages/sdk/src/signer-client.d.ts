@@ -1,12 +1,13 @@
 export interface ExplorerMessage {typeUrl:string;value:Record<string,unknown>;}
-export type PqcOperation = 'rotate' | 'register' | 'transfer' | 'disable' | 'enable' | 'send' | 'delegate' | 'explorer';
+export type PqcOperation = 'rotate' | 'cancelRecovery' | 'register' | 'transfer' | 'disable' | 'enable' | 'send' | 'delegate' | 'explorer';
 export interface WalletIdentity { owner: string; walletPublicKey: string; }
 type TransferIntent = {kind:'send'; recipient:string; amount:string; memo:string} | {kind:'delegate'; validator:string; amount:string; memo:string} | {kind:'explorer'; messages:ExplorerMessage[]; memo:string};
 type ManagementKind = Exclude<PqcOperation,TransferIntent['kind']>;
 export type PqcIntent = WalletIdentity & (TransferIntent | {kind:ManagementKind});
 export type PqcAlgorithm = 1 | 2;
 export interface PqcAccount { owner: string; signingPublicKey: string; recoveryPublicKey: string; backupReady: boolean; replacementPublicKey?:string; signingAlgorithm?:PqcAlgorithm; recoveryAlgorithm?:PqcAlgorithm; replacementAlgorithm?:PqcAlgorithm; }
-type PlanAction = TransferIntent | {kind:Exclude<ManagementKind,'rotate'>};
+type PlanAction = TransferIntent | {kind:Exclude<ManagementKind,'rotate'|'cancelRecovery'>}
+  | {kind:'cancelRecovery';pendingKeyId:string;pendingPolicyVersion:string;effectiveHeight:string};
 type Rotation = {kind:'rotate'; newKeyId:string; newSigningPublicKey:string};
 export type PqcPlan = WalletIdentity & (
   ({v:1} & (PlanAction | Rotation)) |

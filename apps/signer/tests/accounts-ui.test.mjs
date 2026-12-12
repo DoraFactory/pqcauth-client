@@ -163,10 +163,10 @@ test('password change validates before calling worker, preserves correctable inp
  const old=f.node('old-signer-password'),next=f.node('new-signer-password'),confirm=f.node('confirm-signer-password');
  old.value='old-password';next.value=confirm.value='too-short';await f.node('change-signer-password').onclick();
  assert.equal(f.calls.length,0);assert.equal(next.value,'too-short');assert.equal(next.attributes['aria-invalid'],'true');
- next.value='Password123456!';confirm.value='mismatch';await f.node('change-signer-password').onclick();
+ next.value='Maple-pine-7456!';confirm.value='mismatch';await f.node('change-signer-password').onclick();
  assert.equal(f.calls.length,0);assert.match(f.node('change-password-match').textContent,/do not match/);
  confirm.value=next.value;f.passwordError('Wrong signer password');await f.node('change-signer-password').onclick();
- assert.equal(f.calls.length,1);assert.equal(old.value,'');assert.equal(next.value,'Password123456!');
+ assert.equal(f.calls.length,1);assert.equal(old.value,'');assert.equal(next.value,'Maple-pine-7456!');
  f.node('reveal-signer-password').onclick();assert.equal(next.type,'text');assert.equal(confirm.type,'text');
  assert.equal(f.node('status').attributes['data-tone'],'error');f.languageChange();
  assert.equal(f.node('status').attributes['data-tone'],'error');

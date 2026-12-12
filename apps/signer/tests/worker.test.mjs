@@ -401,6 +401,20 @@ test('trusted worker selects algorithms at a pinned height and withholds invalid
     state.params.params={slh_verification_gas_floor:'1800'};
     state.policy.active_signing_key.algorithm='ALGORITHM_SLH_DSA_SHA2_128S';
     state.recoveryKey={publicKey:vault.recoveryPublicKey,algorithm:1};
+    assert.ok(ping.result.actions.includes('cancelRecovery'));
+    const cancellation={...wallet,kind:'cancelRecovery'};
+    assert.match((await external('sign',{...cancellation,pendingKeyId:'4'})).error,/fields/);
+    const beforeRecovery=structuredClone(state);
+    Object.assign(state.policy.policy,{pending_change_kind:'POLICY_CHANGE_KIND_RECOVER_SIGNING',
+      pending_signing_key_id:'3',pending_policy_version:'2',pending_effective_height:'150'});
+    state.policy.active_signing_key.inactive_from_height='150';
+    await begin('sign',cancellation);
+    const cancellationPlan=(await must('prepare')).plan;
+    assert.equal(cancellationPlan.timeoutHeight,'149');
+    assert.equal(webResponse,undefined);
+    await must('approve');
+    assert.equal((await pending).ok,true);
+    state=beforeRecovery;
     const rotationIntent={...wallet,kind:'rotate'};
     await begin('sign',rotationIntent);
     delete state.params.params.slh_verification_gas_floor;

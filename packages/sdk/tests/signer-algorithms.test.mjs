@@ -3,11 +3,41 @@ import assert from 'node:assert/strict';
 import { b64 } from '@dorafactory/pqcauth-core/bytes';
 import { wallet } from '../../../apps/signer/tests/fixtures.mjs';
 import { SIGNER_NETWORK as N, MEMOS } from '../src/signer-config.js';
-import { SignerChain, assertPlanState, slhEnabled } from '../src/signer-chain.js';
+import { SignerChain, assertPlanState, requiresPqc, slhEnabled } from '../src/signer-chain.js';
 import { validatePlan, unsignedParts, transactionDocument, buildSignedParts, verifySignerResult } from '../src/signer-protocol.js';
 import { slh_dsa_sha2_128s } from '@noble/post-quantum/slh-dsa.js';
 
 const ml=b64(new Uint8Array(1952).fill(5));
+test('registration stays pending without querying key zero, then loads both live roles at activation',async()=>{
+  const {owner}=wallet,chain=new SignerChain(),requests=[];
+  let height='100',recoveryId='2';
+  const signing={owner,role:'KEY_ROLE_SIGNING',status:'KEY_STATUS_LIVE',algorithm:'ALGORITHM_ML_DSA_65',key_id:'1',public_key:ml};
+  const recovery={...signing,role:'KEY_ROLE_RECOVERY',algorithm:'ALGORITHM_SLH_DSA_SHA2_128S',key_id:'2',public_key:b64(new Uint8Array(32).fill(3))};
+  chain.status=async()=>({chain_id:N.chainId,height,time:new Date().toISOString()});
+  chain.query=async(path,body,optional,pinned)=>{
+    if(path.endsWith('/node_info'))return {default_node_info:{network:N.chainId},application_version:{app_name:'dorad'}};
+    assert.equal(pinned,height);
+    if(path.endsWith('/params'))return {params:{network_id:N.networkId,slh_verification_gas_floor:'1800'},
+      effective_emergency_mode:'EMERGENCY_MODE_NORMAL',effective_enforcement_mode:'ENFORCEMENT_MODE_OPTIONAL'};
+    if(path.includes('/account_info/'))return {info:{address:owner}};
+    if(path.endsWith('/keys?pagination.limit=1'))return {keys:[signing],pagination:{next_key:'next'}};
+    if(path.endsWith('/'+owner))return height==='100'
+      ? {policy:{owner,self_enforced:false,recovery_key_id:'0',pending_recovery_key_id:'2',pending_effective_height:'101'}}
+      : {policy:{owner,self_enforced:true,current_signing_key_id:'1',recovery_key_id:recoveryId},active_signing_key:signing};
+    requests.push(path);
+    return {key:recovery};
+  };
+  const pending=await chain.snapshot(owner);
+  assert.throws(()=>requiresPqc(pending),/changing/);
+  assert.deepEqual(requests,[]);
+  height='101';
+  const active=await chain.snapshot(owner);
+  assert.equal(requiresPqc(active),true);
+  assert.equal(active.recoveryKey.algorithm,2);
+  recoveryId='0';
+  await assert.rejects(chain.snapshot(owner),/recovery key unavailable/);
+  assert.deepEqual(requests,[`/doravota/pqcauth/v1/accounts/${owner}/keys/2`]);
+});
 function plan(signingPublicKey) {
   return {...wallet,v:2,kind:'transfer',chainId:N.chainId,networkId:N.networkId,accountNumber:'1',sequence:'2',
     keyId:'3',policyVersion:'4',timeoutHeight:'150',gasLimit:'100000',feeAmount:String(100000n*BigInt(N.gasPrice)),

@@ -45,10 +45,11 @@ function proofBytes(d,role,value) {
 export function validatePlan(d) {
   if(d?.v!==1 && d?.v!==2)throw Error('Unsupported signing plan version. Update PQC Signer and Explorer.');
   const algorithms=d.v===2?['signingAlgorithm','recoveryAlgorithm',...(d.kind==='rotate'?['newSigningAlgorithm']:[])]:[];
-  exact(d,[...algorithms,'v','kind','owner','walletPublicKey','chainId','networkId','accountNumber','sequence','keyId','policyVersion','timeoutHeight','gasLimit','feeAmount','memo','signingPublicKey','recoveryPublicKey',...(d?.kind==='rotate'?['newKeyId','newSigningPublicKey']:[]),...movementFields(d?.kind).filter(k=>k!=='memo')]);
+  const cancellation=d.kind==='cancelRecovery'?['pendingKeyId','pendingPolicyVersion','effectiveHeight']:[];
+  exact(d,[...algorithms,...cancellation,'v','kind','owner','walletPublicKey','chainId','networkId','accountNumber','sequence','keyId','policyVersion','timeoutHeight','gasLimit','feeAmount','memo','signingPublicKey','recoveryPublicKey',...(d?.kind==='rotate'?['newKeyId','newSigningPublicKey']:[]),...movementFields(d?.kind).filter(k=>k!=='memo')]);
   intentRequest({kind:d.kind,owner:d.owner,walletPublicKey:d.walletPublicKey,...Object.fromEntries(movementFields(d.kind).map(k=>[k,d[k]]))});
   if(d.chainId!==N.chainId || d.networkId!==N.networkId || (!['send','delegate','explorer'].includes(d.kind)&&d.memo!==MEMOS[d.kind])) throw Error('Plan network or memo mismatch');
-  for(const field of ['accountNumber','sequence','keyId','policyVersion','timeoutHeight','gasLimit','feeAmount']) {
+  for(const field of ['accountNumber','sequence','keyId','policyVersion','timeoutHeight','gasLimit','feeAmount',...cancellation]) {
     if(typeof d[field]!=='string' || d[field].length>30 || !/^(0|[1-9][0-9]*)$/.test(d[field])) throw Error('Invalid numeric field');
     if(field!=='feeAmount') p.uint64(d[field],field);
   }
@@ -61,6 +62,9 @@ export function validatePlan(d) {
        [d.signingPublicKey,d.recoveryPublicKey].includes(d.newSigningPublicKey))throw Error('Invalid replacement signing key');
   }
   if(d.kind==='register' && (d.keyId!=='1'||d.policyVersion!=='0')) throw Error('Invalid registration key version');
+  if(d.kind==='cancelRecovery' && (BigInt(d.pendingKeyId)<=BigInt(d.keyId) ||
+     BigInt(d.pendingPolicyVersion)!==BigInt(d.policyVersion)+1n || BigInt(d.timeoutHeight)>=BigInt(d.effectiveHeight)))
+    throw Error('Invalid pending recovery target');
   return d;
 }
 export function unsignedParts(d, proofs = {}) {
@@ -72,6 +76,7 @@ export function unsignedParts(d, proofs = {}) {
     signingKeyProof:proofs.signing===undefined ? new Uint8Array(roleKey(d,'signing').signatureBytes) : proofBytes(d,'signing',proofs.signing),
     recoveryKeyProof:proofs.recovery===undefined ? new Uint8Array(roleKey(d,'recovery').signatureBytes) : proofBytes(d,'recovery',proofs.recovery)}) :
     d.kind==='rotate' ? p.msgRotateKey(d.owner,d.newKeyId,keyBytes(d,'newSigning'),proofBytes(d,'newSigning',proofs.replacement),roleKey(d,'newSigning').id) :
+    d.kind==='cancelRecovery' ? p.msgCancelRecovery(d.owner,d.pendingKeyId,d.pendingPolicyVersion) :
     d.kind==='delegate' ? p.msgDelegate(d.owner,d.validator,'peaka',d.amount) : d.kind==='send' ? p.msgSend(d.owner,d.recipient,'peaka',d.amount) : d.kind==='transfer' ? p.msgSend(d.owner,d.owner,'peaka','1000000000000000') : p.msgSetProtection(d.owner,d.kind==='enable');
   const auth=p.authInfo({pubkey:publicBytes(d.walletPublicKey,33),sequence:d.sequence,denom:'peaka',feeAmount:d.feeAmount,gasLimit:d.gasLimit});
   return {message,messages:messages||[message],auth,body:p.txBody(messages||[message],d.memo,[],d.timeoutHeight)};

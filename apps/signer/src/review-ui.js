@@ -30,16 +30,16 @@ export function renderExplorerReview(doc,root,plan,tr=s=>s){
 
 export function renderOperationReview(doc,root,plan,tr=s=>s){
   if(plan.kind==='explorer')return renderExplorerReview(doc,root,plan,tr);
-  const titles={rotate:'Rotate signing key',send:'Send DORA',delegate:'Stake DORA',register:'Enable PQC protection',enable:'Re-enable PQC protection',disable:'Turn off PQC protection',transfer:'Test transfer'};
+  const titles={cancelRecovery:'Cancel pending recovery',rotate:'Rotate signing key',send:'Send DORA',delegate:'Stake DORA',register:'Enable PQC protection',enable:'Re-enable PQC protection',disable:'Turn off PQC protection',transfer:'Test transfer'};
   if(!titles[plan.kind])throw Error('Unsupported operation');
   const el=(tag,cls,text)=>{const n=doc.createElement(tag);n.className=cls;if(text!==undefined)n.textContent=text;return n;};
   const row=(label,value)=>{const r=el('div','transaction-row');r.append(el('dt','',tr(label)),el('dd','',value));return r;};
-  const tone=plan.kind==='disable'?'caution':['enable','register'].includes(plan.kind)?'protection':'standard';
+  const tone=['disable','cancelRecovery'].includes(plan.kind)?'caution':['enable','register'].includes(plan.kind)?'protection':'standard';
   const article=el('article','transaction-message review-'+tone),header=el('div','transaction-heading');header.append(el('h3','',tr(titles[plan.kind])));article.append(header);
   if(['send','delegate'].includes(plan.kind)){
     const fields=el('dl','transaction-fields');fields.append(row('Amount',formatDora(plan.amount)+' DORA'),row(plan.kind==='delegate'?'Validator address':'Recipient',plan.kind==='delegate'?plan.validator:plan.recipient));article.append(fields);
   }else{
-    const notes={rotate:'Your current signing key authorizes the replacement. Your recovery key stays the same.',register:'After activation, transactions require PQC and Keplr approval. This transaction only pays a network fee.',enable:'After activation, transactions require PQC and Keplr approval. This transaction only pays a network fee.',disable:'PQC protection will be turned off. This transaction only pays a network fee.',transfer:'Transfer 0.001 test DORA to your own account.'};
+    const notes={cancelRecovery:'Keep your current signing key and revoke the pending replacement. Your recovery key stays the same.',rotate:'Your current signing key authorizes the replacement. Your recovery key stays the same.',register:'After activation, transactions require PQC and Keplr approval. This transaction only pays a network fee.',enable:'After activation, transactions require PQC and Keplr approval. This transaction only pays a network fee.',disable:'PQC protection will be turned off. This transaction only pays a network fee.',transfer:'Transfer 0.001 test DORA to your own account.'};
     article.append(el('p','transaction-note',tr(notes[plan.kind])));
   }
   if(['register','enable','disable','rotate'].includes(plan.kind))article.append(el('p','transaction-timing',tr('The change takes effect in the block after this transaction is confirmed.')));
@@ -53,6 +53,9 @@ export function renderOperationReview(doc,root,plan,tr=s=>s){
     article.append(bridge);
   }
   const meta=el('dl','transaction-meta');
+  if(plan.kind==='cancelRecovery'){
+    meta.append(row('Pending signing key ID',plan.pendingKeyId),row('Recovery activation block',plan.effectiveHeight));
+  }
   if(plan.kind!=='rotate')meta.append(row('Signing algorithm',algorithmLabel(plan.signingAlgorithm,doc.documentElement?.lang)));
   meta.append(row('Recovery algorithm',algorithmLabel(plan.recoveryAlgorithm,doc.documentElement?.lang)));
   meta.append(row('Network fee',formatDora(plan.feeAmount)+' DORA'));

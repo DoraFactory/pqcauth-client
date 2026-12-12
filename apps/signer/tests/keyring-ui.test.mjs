@@ -40,8 +40,16 @@ test('exactly 15 mixed characters can complete signer setup through the form',as
   p.value=c.value='q7!Rm2@Vx9#Lp4z';p.oninput();c.oninput();assert.equal(p.attributes['aria-invalid'],'false');
   await f.button('Create password').onclick();assert.equal(f.calls.filter(x=>x.action==='setup').length,1);assert.equal(f.panel().hidden,true);
 });
+test('setup explains a blocked password and does not send it to the worker',async()=>{
+  const f=fixture();await f.flush();const p=f.get('signer-password'),c=f.get('signer-password-confirm');
+  p.value=c.value='Password123456!';p.oninput();
+  await f.button('Create password').onclick();
+  assert.equal(p.attributes['aria-invalid'],'true');
+  assert.ok(f.nodes.some(n=>n.textContent.includes('too common')));
+  assert.equal(f.calls.some(x=>x.action==='setup'),false);
+});
 test('compliant passwords complete setup without a heuristic score gate',async()=>{
-  for(const value of ['Password123456!','k9!Rx2@Vk9!Rx2@','k9!Rx2@Vk9!Rx2@V']){
+  for(const value of ['Maple-pine-7456!','k9!Rx2@Vk9!Rx2@','k9!Rx2@Vk9!Rx2@V']){
     const f=fixture();await f.flush();const p=f.get('signer-password'),c=f.get('signer-password-confirm');
     assert.doesNotMatch(f.get('signer-password-requirements').textContent,/predictability/);
     p.value=c.value=value;p.oninput();

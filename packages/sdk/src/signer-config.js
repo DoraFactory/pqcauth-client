@@ -12,5 +12,5 @@ export const SIGNER_NETWORK = Object.freeze({
   commit: '2b2cc79a339f82d0351fed125bcdbdbc65f75f9e',
   origin: SIGNER_ORIGINS[0],
 });
-export const ACTIONS = ['register', 'rotate', 'transfer', 'send', 'delegate', 'explorer', 'disable', 'enable'];
-export const MEMOS = Object.freeze({rotate:'Rotate PQC signing key',register:'Enable PQC protection; no transfer; network fee only', transfer:'PQC + Keplr self-transfer test: 0.001 DORA', disable:'Turn off PQC protection; no transfer; network fee only', enable:'Re-enable PQC protection; no transfer; network fee only'});
+export const ACTIONS = ['register', 'rotate', 'cancelRecovery', 'transfer', 'send', 'delegate', 'explorer', 'disable', 'enable'];
+export const MEMOS = Object.freeze({cancelRecovery:'Cancel pending PQC signing key recovery',rotate:'Rotate PQC signing key',register:'Enable PQC protection; no transfer; network fee only', transfer:'PQC + Keplr self-transfer test: 0.001 DORA', disable:'Turn off PQC protection; no transfer; network fee only', enable:'Re-enable PQC protection; no transfer; network fee only'});

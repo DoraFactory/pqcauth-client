@@ -1,6 +1,10 @@
 import { b64 } from './bytes.js';
 
-// New-password rules are deterministic: length, character classes and input hygiene.
+// Match dorad's new-password policy. Never apply this to an existing password.
+const commonWords = new Set([
+  'password', 'passwordpassword', 'qwerty', 'qwertyuiop', 'letmein', 'welcome', 'admin', 'administrator',
+  'iloveyou', 'changeme', 'abc', 'abcdef', 'abcdefgh', 'dorafactory', 'pqcsigner',
+]);
 export function assessPassword(password) {
   if (typeof password !== 'string' || password.length > 256) return { ok: false, reason: 'Use between 15 and 128 characters for a new password.' };
   const length = Array.from(password).length;
@@ -9,6 +13,9 @@ export function assessPassword(password) {
   if (!/[A-Za-z]/.test(password)) return { ok: false, reason: 'Include at least one English letter.' };
   if (!/[0-9]/.test(password)) return { ok: false, reason: 'Include at least one number.' };
   if (!/[\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e]/.test(password)) return { ok: false, reason: 'Include at least one symbol, such as !, @, # or -.' };
+  // Compare the entire word after removing only ASCII digits and punctuation at either end.
+  const word = password.replace(/^[\x20-\x40\x5b-\x60\x7b-\x7e]+|[\x20-\x40\x5b-\x60\x7b-\x7e]+$/g, '');
+  if (commonWords.has(word.toLowerCase())) return { ok: false, reason: 'This password is too common. Choose a different one or generate a password.' };
   return { ok: true, reason: 'Password meets the minimum format requirements. Use a generated password or a strong password from your password manager.' };
 }
 export function assertStrongPassword(password, owner = '') {

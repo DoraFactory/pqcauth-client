@@ -1,7 +1,7 @@
 import * as p from '@dorafactory/pqcauth-core/protocol';
 import { b64, unb64 } from '@dorafactory/pqcauth-core/bytes';
 import { SIGNER_NETWORK as N, MEMOS } from '@dorafactory/pqcauth-sdk/signer-config';
-import { assertPlanState, slhEnabled } from '@dorafactory/pqcauth-sdk/signer-chain';
+import { assertPlanState, cancellationTarget, slhEnabled } from '@dorafactory/pqcauth-sdk/signer-chain';
 import { intentRequest, buildSignedParts, rotationDoc, registerDoc, txDoc, verifySignerResult } from '@dorafactory/pqcauth-sdk/signer-protocol';
 import { unlock, erase, publicAccount, roleAlgorithm, selectedAlgorithm, sameKeys } from './vault.js';
 export function requireEnabled(state, ...algorithms) {
@@ -39,6 +39,11 @@ export async function prepare(chain,intent,vault,password,progress=()=>{},guard=
     await guard();
     if(keys&&!sameKeys(keys,vault))throw Error('Stored keys do not match the chain');
     const d={v:1,...structuredClone(intent),chainId:N.chainId,networkId:N.networkId,accountNumber:p.uint64(state.info.account_number).toString(),sequence:p.uint64(state.info.sequence??'0').toString(),keyId:state.policy?p.uint64(state.policy.active_signing_key.key_id).toString():'1',policyVersion:state.policy?p.uint64(state.policy.policy.policy_version).toString():'0',timeoutHeight:(BigInt(state.height)+120n).toString(),gasLimit:N.maxGas,feeAmount:(BigInt(N.maxGas)*BigInt(N.gasPrice)).toString(),memo:['send','delegate','explorer'].includes(intent.kind)?intent.memo:MEMOS[intent.kind],signingPublicKey:vault.signingPublicKey,recoveryPublicKey:vault.recoveryPublicKey};
+    if(intent.kind==='cancelRecovery'){
+      Object.assign(d,cancellationTarget(state));
+      const lastBlock=BigInt(d.effectiveHeight)-1n;
+      if(BigInt(d.timeoutHeight)>lastBlock)d.timeoutHeight=String(lastBlock);
+    }
     if(intent.kind==='rotate'){
       if(!keys||!vault.rotation?.verified)throw Error('Verify the replacement signing backup before rotation.');
       // The keeper can reserve IDs even for cancelled recoveries.

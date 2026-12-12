@@ -139,3 +139,38 @@ test('all Explorer messages survive transport cloning and bind every decoded fie
   const prepared=await prepare(chain,intent,vault,password);prepared.plan.messages.reverse();
   await assert.rejects(approve(chain,prepared),/differs/);assert.ok(prepared.signing.secretKey.every(x=>x===0));
 });
+
+for(const signingAlgorithm of [1,2])test('pending recovery cancellation uses only the current signer '+signingAlgorithm,async()=>{
+  const vault=await generateVault(owner,password,{signingAlgorithm,recoveryAlgorithm:3-signingAlgorithm});
+  delete vault.records.recovery;
+  const chain=fakeChain(vault,true),intent={...wallet,kind:'cancelRecovery'};
+  chain.state.params.params={slh_verification_gas_floor:'1800'};
+  const {policy,active_signing_key}=chain.state.policy;
+  await assert.rejects(prepare(chain,intent,vault,password),/No pending/);
+  Object.assign(policy,{pending_change_kind:'POLICY_CHANGE_KIND_RECOVER_SIGNING',
+    pending_signing_key_id:'9007199254740993',pending_policy_version:'2',pending_effective_height:'115'});
+  active_signing_key.inactive_from_height='115';
+  await assert.rejects(prepare(chain,{...intent,pendingKeyId:'4'},vault,password),/fields/);
+  await assert.rejects(prepare(chain,{...intent,kind:'transfer'},vault,password),/policy/);
+  const draft=await prepare(chain,intent,vault,password);
+  assert.equal(draft.plan.timeoutHeight,'114');
+  assert.equal(draft.plan.pendingKeyId,'9007199254740993');
+  const result=await approve(chain,draft);
+  assert.deepEqual(Object.keys(result.proofs),['transaction']);
+  const built=verifySignerResult(intent,publicAccount(vault),result);
+  const {msgCancelRecovery}=await import('@dorafactory/pqcauth-core/protocol');
+  assert.deepEqual(built.message,msgCancelRecovery(owner,'9007199254740993','2'));
+  assert.throws(()=>verifySignerResult(intent,publicAccount(vault),{...result,plan:{...result.plan,pendingKeyId:'4'}}));
+  for(const changed of [{pending_change_kind:'POLICY_CHANGE_KIND_ROTATE_SIGNING'},{pending_policy_version:'3'},
+      {pending_signing_key_id:'4'},{pending_effective_height:'116'}]){
+    const state=await chain.snapshot();
+    Object.assign(state.policy.policy,changed);
+    assert.throws(()=>assertPlanState(result.plan,state));
+  }
+  const stale=await prepare(chain,intent,vault,password);
+  policy.pending_signing_key_id='4';
+  await assert.rejects(approve(chain,stale),/changed/);
+  assert.ok(stale.signing.secretKey.every(x=>x===0));
+  chain.state.height='114';
+  await assert.rejects(prepare(chain,intent,vault,password),/window/);
+});

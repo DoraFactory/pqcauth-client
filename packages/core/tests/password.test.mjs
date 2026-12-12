@@ -41,8 +41,18 @@ test('15-character boundary requires English letter, digit and punctuation witho
   }
 });
 
-test('policy accepts compliant passwords regardless of heuristic score, including 15-to-16 repeat completion',async()=>{
-  for(const password of ['Password123456!','k9!Rx2@Vk9!Rx2@','k9!Rx2@Vk9!Rx2@V']){
+test('common passwords are refused for creation but still decrypt existing portable backups',async()=>{
+  const legacy={...binding,v:7,kdf:'PBKDF2-SHA256-600000',algorithm:1,peer_sha256:null,
+    ct:'vZcgFhz/pDH8dUCDlKdxk3j8I23KmaoRraCjURyDqZwbFootoJYv/edQPtZN32Vd',salt:'tnidRGedOXCbpu443adZXg==',iv:'rwexyPxJ/+bTWiPB'};
+  assert.deepEqual(await openSeed(legacy,'Password123456!',binding),new Uint8Array(32).fill(7));
+  for(const password of ['Password123456!','!123456PASSWORD','Qwertyuiop12345!','DoraFactory2026!']){
+    assert.match(assessPassword(password).reason,/too common/);
+    await assert.rejects(sealSeed(new Uint8Array(32),password,binding),/too common/);
+  }
+});
+
+test('allow unrelated passphrases and preserve 15-to-16 repeat completion',async()=>{
+  for(const password of ['Password-lake-45!','k9!Rx2@Vk9!Rx2@','k9!Rx2@Vk9!Rx2@V']){
     assert.equal(assessPassword(password,binding.owner).ok,true);
     const seed=new Uint8Array(32).fill(6);
     assert.deepEqual(await openSeed(await sealSeed(seed,password,binding),password,binding),seed);

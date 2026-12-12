@@ -79,6 +79,7 @@ export class SignerChain {
   }
   async recoveryKeyRecordAtHeight(owner,id,height){
     const keyId=uint64(id);
+    if(keyId===0n)throw Error('Registered recovery key unavailable');
     const result=await this.query(`/doravota/pqcauth/v1/accounts/${owner}/keys/${keyId}`,undefined,false,height);
     return checkedRoleKey(result?.key,owner,keyId,'KEY_ROLE_RECOVERY');
   }
@@ -112,7 +113,9 @@ export class SignerChain {
         this.policyAtHeight(owner,pinned),
         this.query(`/cosmos/auth/v1beta1/account_info/${owner}`,undefined,false,pinned)
       ]);
-      const recoveryKey=policy?.policy && slhEnabled(params)
+      // Registration has only pending IDs until the next block. Keep the
+      // pending policy so callers cannot treat it as an unregistered account.
+      const recoveryKey=policy?.active_signing_key && slhEnabled(params)
         ? await this.recoveryKeyRecordAtHeight(owner,policy.policy.recovery_key_id,pinned) : null;
       return {height,time,params,policy,account,recoveryKey};
     });
@@ -124,6 +127,20 @@ export class SignerChain {
     return {height:height.toString(),params,policy,info:account.info,...(recoveryKey?{recoveryKey}:{})};
   }
 }
+// The website can request cancellation, but only the pinned on-chain policy
+// selects the pending key and version that the current signing key can cancel.
+export function cancellationTarget(s){
+  const p=s.policy?.policy, active=s.policy?.active_signing_key;
+  if(!active || p?.pending_change_kind!=='POLICY_CHANGE_KIND_RECOVER_SIGNING')
+    throw Error('No pending signing key recovery to cancel.');
+  const id=uint64(p.pending_signing_key_id), version=uint64(p.pending_policy_version);
+  const effective=uint64(p.pending_effective_height);
+  if(id<=uint64(active.key_id) || version!==uint64(p.policy_version)+1n ||
+     effective!==uint64(active.inactive_from_height) || effective<=uint64(s.height)+1n)
+    throw Error('Recovery changed or the cancellation window has closed.');
+  return {pendingKeyId:String(id),pendingPolicyVersion:String(version),effectiveHeight:String(effective)};
+}
+
 export function assertPlanState(d,s){
   if(uint64(s.info.account_number).toString()!==d.accountNumber||uint64(s.info.sequence??'0').toString()!==d.sequence)throw Error('Account sequence changed; rebuild transaction');
   if(s.info.pub_key&&(s.info.pub_key['@type']!=='/cosmos.crypto.secp256k1.PubKey'||s.info.pub_key.key!==d.walletPublicKey))throw Error('Classical public key mismatch');
@@ -137,11 +154,19 @@ export function assertPlanState(d,s){
     throw Error('Account is already registered');
   }
   const p=s.policy;
-  if(!p?.active_signing_key||p.active_signing_key.public_key!==d.signingPublicKey||uint64(p.active_signing_key.key_id).toString()!==d.keyId||uint64(p.policy.policy_version).toString()!==d.policyVersion||uint64(p.policy.pending_effective_height??'0')!==0n)throw Error('PQC policy or signing key changed');
+  if(!p?.active_signing_key||p.active_signing_key.public_key!==d.signingPublicKey||uint64(p.active_signing_key.key_id).toString()!==d.keyId||uint64(p.policy.policy_version).toString()!==d.policyVersion)throw Error('PQC policy or signing key changed');
+  if(d.kind!=='cancelRecovery' && uint64(p.policy.pending_effective_height??'0')!==0n)throw Error('PQC policy or signing key changed');
   if(chainAlgorithm(p.active_signing_key.algorithm).id!==(d.v===1?1:d.signingAlgorithm))throw Error('PQC signing algorithm changed');
   if((s.recoveryKey || slhEnabled(s.params)) &&
      (s.recoveryKey?.publicKey!==d.recoveryPublicKey || s.recoveryKey?.algorithm!==(d.v===1?1:d.recoveryAlgorithm)))
     throw Error('PQC recovery key or algorithm changed');
+  if(d.kind==='cancelRecovery'){
+    const target=cancellationTarget(s);
+    if(target.pendingKeyId!==d.pendingKeyId || target.pendingPolicyVersion!==d.pendingPolicyVersion ||
+       target.effectiveHeight!==d.effectiveHeight || expiry>=uint64(target.effectiveHeight))
+      throw Error('Pending recovery changed. Review the current request again.');
+    return;
+  }
   if(d.kind==='rotate'){
     const next=uint64(p.next_key_id,'next_key_id');
     if(next<=uint64(p.active_signing_key.key_id)||next<=uint64(p.policy.recovery_key_id)||next.toString()!==d.newKeyId)

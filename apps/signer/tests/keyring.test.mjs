@@ -191,8 +191,11 @@ test('legacy short-password conversion preserves both original seeds and rejects
 
 test('keyring setup and password change accept composition-compliant passwords without score gating',async()=>{
   const storage=memoryStorage(),keyring=new Keyring(storage);
-  const first='Password123456!',next='k9!Rx2@Vk9!Rx2@V';
+  const first='Maple-pine-7456!',next='k9!Rx2@Vk9!Rx2@V';
+  const common='Password123456!';
+  await assert.rejects(keyring.create(common,common),/too common/);
   await keyring.create(first,first);keyring.lock();await keyring.unlock(first);
+  await assert.rejects(keyring.changePassword(first,common,common),/too common/);
   await assert.rejects(keyring.changePassword(first,'MissingSymbol123456','MissingSymbol123456'),/symbol/);
   await keyring.changePassword(first,next,next);keyring.lock();await keyring.unlock(next);
   assert.equal((await keyring.status()).unlocked,true);keyring.lock();

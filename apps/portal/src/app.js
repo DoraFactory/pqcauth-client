@@ -38,9 +38,12 @@ function render(){
     const available=kind==='rotate'?!!policy:kind==='register'?!policy:kind==='enable'?policy?.self_enforced===false:policy?.self_enforced===true;
     $(kind).hidden=!available||(kind==='disable'&&snapshot?.params.effective_enforcement_mode!=='ENFORCEMENT_MODE_OPTIONAL');$(kind).disabled=busy||!!changing;
   }
+  const recovering=changing && policy.pending_change_kind==='POLICY_CHANGE_KIND_RECOVER_SIGNING';
+  $('cancelRecovery').hidden=!recovering;
+  $('cancelRecovery').disabled=busy||!recovering||BigInt(policy.pending_effective_height)<=BigInt(snapshot.height)+1n;
   for(const id of ['wallet','connect-signer','refresh'])$(id).disabled=busy;
   uiText('state',!wallet?'':!snapshot?'Account status has not been checked yet.':!policy?'PQC protection is not registered.':changing?'Protection change is awaiting activation. Refresh shortly.':policy.self_enforced||globallyRequired?'PQC protection is active.':'PQC protection is off. Registered keys are retained.');
-  uiText('operation-help',!policy?'Confirm registration in PQC Signer, then in Keplr.':policy.self_enforced?'Test a transfer of 0.001 DORA to yourself, or manage your protection.':'Re-enable protection with your existing keys.');
+  uiText('operation-help',recovering?'Use your current signing key to cancel before the replacement takes effect.':!policy?'Confirm registration in PQC Signer, then in Keplr.':policy.self_enforced?'Test a transfer of 0.001 DORA to yourself, or manage your protection.':'Re-enable protection with your existing keys.');
 }
 async function run(task){if(busy)return;busy=true;render();try{await task();}catch(e){progress('Operation stopped',e.message);}finally{busy=false;render();}}
 const walletArgs=()=>({owner:wallet.bech32Address,walletPublicKey:b64(wallet.pubKey)});
@@ -75,7 +78,7 @@ $('connect-signer').onclick=()=>run(async()=>{
   const state=await chain.snapshot(s.owner);s.assert();assertSignerCapabilities(capabilities,state);
   $('install').hidden=true;const a=await signer.connect(walletArgs());s.assert();account=a;await refresh();$('progress').close();
 });
-for(const kind of ['register','transfer','disable','enable','rotate'])$(kind).onclick=()=>run(()=>navigator.locks.request('pqcauth:'+N.chainId+':'+session.owner,{ifAvailable:true},async lock=>{
+for(const kind of ['register','transfer','disable','enable','rotate','cancelRecovery'])$(kind).onclick=()=>run(()=>navigator.locks.request('pqcauth:'+N.chainId+':'+session.owner,{ifAvailable:true},async lock=>{
   if(!lock)throw Error('Another tab is preparing a transaction for this account.');
   const s=session.capture(),w={...wallet,pubKey:new Uint8Array(wallet.pubKey)};
   if(pending())throw Error('A transaction is pending. Refresh its result first.');

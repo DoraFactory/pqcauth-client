@@ -22,7 +22,7 @@ export function assertSignerCapabilities(capabilities,state,kind){
     throw error;
   }
   // Earlier builds report only protocol version 1 and reject delegation fields.
-  if(['delegate','explorer','rotate'].includes(kind)&&(capabilities?.version!==1||!Array.isArray(capabilities.actions)||!capabilities.actions.includes(kind))){
+  if(['delegate','explorer','rotate','cancelRecovery'].includes(kind)&&(capabilities?.version!==1||!Array.isArray(capabilities.actions)||!capabilities.actions.includes(kind))){
     const e=Error('Reload Dora PQC Signer in Chrome Extensions, then refresh Explorer. The running signer does not support this transaction type yet.');
     e.code='SIGNER_UPDATE_REQUIRED';throw e;
   }
@@ -111,7 +111,7 @@ export class ExplorerCoordinator {
     });
   }
   async manage(kind,owner){
-    if(!['register','enable','disable','rotate'].includes(kind))throw Error('Unsupported management operation');
+    if(!['register','enable','disable','rotate','cancelRecovery'].includes(kind))throw Error('Unsupported management operation');
     return this.withAccount(owner,async guard=>{
       const intent={...await this.identity(owner,guard),kind};
       const state=await this.chain.snapshot(owner);

@@ -14,7 +14,7 @@ function fixture({registered=false,mutation,switched=false,rejected=false,missin
     if(path.includes('/txs/')){calls.queries++;if(missing)throw Error('not found');return {tx_response:{code:0,txhash:hash,height:'101'}};}
     return originalQuery(path,body,...options);
   };
-  class Signer{async request(){return {version:1};}async connect(){return vault;}async getAccount(){return vault;}async sign(intent){calls.pqc++;if(rejected)throw Error('User rejected');const prepared=await prepare(chain,intent,vault,password);const result=await approve(chain,prepared);if(tamper)result.bodyBytes=btoa('evil');return result;}}
+  class Signer{async request(){return {version:1,actions:['cancelRecovery']};}async connect(){return vault;}async getAccount(){return vault;}async sign(intent){calls.pqc++;if(rejected)throw Error('User rejected');const prepared=await prepare(chain,intent,vault,password);const result=await approve(chain,prepared);if(tamper)result.bodyBytes=btoa('evil');return result;}}
   const ctx=vm.createContext({p,...bytes,...sdk,ml_dsa65,secp256k1,Long,verifySignerResult,assertSignerCapabilities,assertPlanState,N,Uint8Array,TextEncoder,TextDecoder,AbortSignal,crypto,
     fetch:fetcher,PqcSignerClient:Signer,SignerChain:class{constructor(fetch){chainFetcher=fetch;return chain;}},
     document:{getElementById:node},setupLanguage(){},uiText:(id,s)=>node(id).textContent=s,
@@ -76,4 +76,20 @@ test('portal stops a legacy signer for either registered SLH role before PQC or 
     assert.match(f.node('progress-detail').textContent,/Update PQC Signer/);
     assert.deepEqual([f.calls.pqc,f.calls.keplr,f.calls.broadcast],[0,0,0]);
   }
+});
+
+test('portal only offers cancellation for a pending recovery and submits the reviewed transaction once',async()=>{
+  const f=fixture({registered:true}),{policy,active_signing_key}=f.chain.state.policy;
+  await f.connect();
+  assert.equal(f.node('cancelRecovery').hidden,true);
+  Object.assign(policy,{pending_change_kind:'POLICY_CHANGE_KIND_RECOVER_SIGNING',pending_signing_key_id:'3',
+    pending_policy_version:'2',pending_effective_height:'110'});
+  active_signing_key.inactive_from_height='110';
+  await f.node('refresh').onclick();
+  assert.equal(f.node('cancelRecovery').hidden,false);
+  assert.equal(f.node('cancelRecovery').disabled,false);
+  assert.equal(f.node('transfer').disabled,true);
+  await f.node('cancelRecovery').onclick();
+  assert.deepEqual([f.calls.pqc,f.calls.keplr,f.calls.broadcast],[1,1,1]);
+  assert.equal(f.node('result').textContent,'Transaction confirmed.');
 });

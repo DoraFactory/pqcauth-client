@@ -314,10 +314,11 @@ test('locking after restore verification discards the saved-step UI and requires
 test('all direct operation review branches show one fee and preserve full destination and memo',()=>{
  const node=()=>({children:[],append(...ns){this.children.push(...ns);},replaceChildren(...ns){this.children=ns;}}),doc={createElement:node};
  const text=n=>[n.textContent||'',...(n.children||[]).map(text)].join('\n');
- for(const kind of ['send','delegate','register','enable','disable','transfer','rotate']){
-  const root=node();renderOperationReview(doc,root,{kind,v:2,signingAlgorithm:2,recoveryAlgorithm:1,newSigningAlgorithm:1,amount:'1000000000000000000',recipient:'full-recipient',validator:'full-validator',feeAmount:'1000000000000000',timeoutHeight:'12345',memo:'Keep full memo'});
+ for(const kind of ['send','delegate','register','enable','disable','transfer','rotate','cancelRecovery']){
+  const root=node();renderOperationReview(doc,root,{kind,pendingKeyId:'3579',effectiveHeight:'12346',v:2,signingAlgorithm:2,recoveryAlgorithm:1,newSigningAlgorithm:1,amount:'1000000000000000000',recipient:'full-recipient',validator:'full-validator',feeAmount:'1000000000000000',timeoutHeight:'12345',memo:'Keep full memo'});
   const review=text(root);assert.match(review,/SLH-DSA-SHA2-128s · Category 1/);assert.match(review,/ML-DSA-65 · Category 3/);
   if(kind==='rotate'){assert.match(review,/Current signing key\nSLH-DSA/);assert.match(review,/Replacement signing key\nML-DSA/);}
+  if(kind==='cancelRecovery'){assert.match(review,/Cancel pending recovery/);assert.match(review,/3579/);assert.match(review,/12346/);assert.doesNotMatch(review,/next block/);}
   assert.equal((review.match(/Network fee/g)||[]).length,1);assert.ok(review.includes('Keep full memo'));assert.ok(review.includes('12345'));
   if(kind==='send')assert.ok(review.includes('full-recipient'));if(kind==='delegate')assert.ok(review.includes('full-validator'));
  }
