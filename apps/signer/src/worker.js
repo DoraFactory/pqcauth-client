@@ -354,7 +354,14 @@ function connectionStatus(id,sender) {
 chrome.runtime.onMessageExternal.addListener((message,sender,reply)=>{
   (async()=>{
     validateExternal(message,sender);
-    if(message.method==='ping'){await ready;reply({ok:true,result:{version:1,algorithms:[1,2],extensionVersion:chrome.runtime.getManifest().version,actions:[...ACTIONS]}});return;}
+    if(message.method==='ping'){
+      await ready;
+      reply({ok:true,result:{
+        version:1,extensionVersion:chrome.runtime.getManifest().version,algorithms:[1,2],actions:[...ACTIONS],
+        backupVersions:[2,4,5,6,7,8,9],encryptedBackupVersions:[7,9],
+        cancelRecoveryDuringPause:true,exportRequiresPassword:true,
+      }});
+      return;}
     if(message.method==='connectionStatus'){await ready;reply(connectionStatus(message.args.requestId,sender));return;}
     const polled = message.method === 'startConnect';
     if (polled) message = {...message, method:'connect'};

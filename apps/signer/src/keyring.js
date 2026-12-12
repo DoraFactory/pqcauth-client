@@ -1,5 +1,5 @@
 import { algorithmInfo, checkExpandedSigningKey, expandedMLKeyPair, generateKeyPair, REGISTER_CONTEXT, signProtocol, verifyProtocol } from '@dorafactory/pqcauth-core/protocol';
-import { assertStrongPassword } from '@dorafactory/pqcauth-core/password';
+import { assessPassword, assertStrongPassword } from '@dorafactory/pqcauth-core/password';
 import { b64, unb64, sha256 } from '@dorafactory/pqcauth-core/bytes';
 import { expandedMLFormat, sealExpandedBackup, sealSeed, isExpandedBackup, makeExpandedBackup, openExpandedBackup, openSeed, makePlainBackup, readBackupSeed, isPlainBackup, backupAlgorithm } from '@dorafactory/pqcauth-core/backup';
 import { binding, vaultKey, erase, selectedAlgorithm, roleAlgorithm, sameRole, sameKeys } from './vault.js';
@@ -82,11 +82,11 @@ export class Keyring {
     if(recoveryRequired&&this.session)this.lock();
     return {exists:!!h,unlocked:!!this.session,epoch:this.epoch,expires:this.session?.expires||0,hasSavedKeys,recoveryRequired};
   }
-  async activate(raw,header,epoch,guard){
+  async activate(raw,header,epoch,guard,password){
     const key=await crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['encrypt','decrypt']);
     if(this.epoch!==epoch)throw Error('Signer was locked. Start again.');
     guard();
-    this.session={key,header,expires:this.now()+IDLE_MS};
+    this.session={key,header,canEncrypt:assessPassword(password).ok,expires:this.now()+IDLE_MS};
   }
   create(password,confirm,guard=()=>{}){return this.serial(async epoch=>{
     if(password!==confirm)throw Error('Passwords do not match. Enter the same password again.');
@@ -95,13 +95,13 @@ export class Keyring {
     if(savedKeyState(entries).recoveryRequired)throw Error('Signer keyring is missing. Restore from your backups.');
     const raw=random(32);
     try{const header=await wrap(raw,password);if(this.epoch!==epoch)throw Error('Signer was locked. Start again.');
-      guard();await this.storage.set({[KEYRING_KEY]:header});await this.activate(raw,header,epoch,guard);return this.status();
+      guard();await this.storage.set({[KEYRING_KEY]:header});await this.activate(raw,header,epoch,guard,password);return this.status();
     }finally{raw.fill(0);}
   });}
   unlock(password,guard=()=>{}){return this.serial(async epoch=>{
     const header=(await this.storage.get(KEYRING_KEY))[KEYRING_KEY];
     const raw=await unwrap(header,password);
-    try{await this.activate(raw,header,epoch,guard);return this.status();}finally{raw.fill(0);}
+    try{await this.activate(raw,header,epoch,guard,password);return this.status();}finally{raw.fill(0);}
   });}
   changePassword(oldPassword,password,confirm){return this.serial(async()=>{
     const guard=this.capture(),s=this.check();
@@ -112,7 +112,7 @@ export class Keyring {
       // The header write commits the new password. A concurrent lock must win.
       if(this.session===s&&this.now()<s.expires){
         this.lock();
-        this.session={key:s.key,header,expires:this.now()+IDLE_MS};
+        this.session={key:s.key,header,canEncrypt:true,expires:this.now()+IDLE_MS};
       }else if(this.session===s){this.lock();}
       return {changed:true,unlocked:!!this.session};
     }finally{raw.fill(0);}
@@ -158,7 +158,12 @@ export class Keyring {
     await beforeSave();guard();const entries = {[vaultKey(owner)]:v};
     if (name !== undefined) entries[nameKey(owner)] = name;
     await this.storage.set(entries);guard();this.touch();return v;}
+  // Legacy passwords can unlock existing keys, but cannot secure a new backup.
+  requireBackupPassword(){
+    if(!this.check().canEncrypt)throw Error('Update your old signer password in Settings before making an encrypted backup.');
+  }
   async newAccount(owner,guard,beforeSave,name,algorithms,checkRequest){
+    this.requireBackupPassword();
     const v={v:3,owner,signingAlgorithm:roleAlgorithm(algorithms,'signing'),recoveryAlgorithm:roleAlgorithm(algorithms,'recovery'),recoveryIsolation:1,records:{},verified:{signing:false,recovery:false}};
     let recoveryRecord;
     for(const role of ['signing','recovery']){
@@ -266,19 +271,22 @@ export class Keyring {
       if(!sameStoredValue(v,await this.account(owner)))throw Error('Saved keys changed. Reopen the connection request.');
     });
   });}
+  async authenticateExport(options,guard){
+    const password=options?.backupPassword;
+    if(!password)throw Error('Enter your signer password to export this backup.');
+    if(options.plaintext===true && options.confirmPlaintext!==true)
+      throw Error('Confirm the unencrypted export or close that option.');
+    const raw=await unwrap(this.check().header,password);
+    raw.fill(0);guard();
+    if(options.plaintext!==true)this.requireBackupPassword();
+  }
   async portableBackup(material,owner,role,record,peer,id,options,guard){
     const base=binding(owner,role), hash=record.public_key_sha256;
     const expanded=record.material_format===expandedMLFormat;
-    if(options?.plaintext===true && options.confirmPlaintext===true){
+    if(options.plaintext===true && options.confirmPlaintext===true){
       return expanded?makeExpandedBackup(material,base,hash,peer):makePlainBackup(material,base,hash,peer,id);
     }
-    const password=options?.backupPassword;
-    if(!password)throw Error('Enter your signer password to encrypt this backup.');
-    // Reauthenticate without keeping a reusable password in the unlocked session.
-    const raw=await unwrap(this.check().header,password);
-    raw.fill(0);guard();
-    try { assertStrongPassword(password,owner); }
-    catch { throw Error('Update your old signer password in Settings before making an encrypted backup.'); }
+    const password=options.backupPassword;
     const meta={...base,algorithm:id,public_key_sha256:hash,peer_sha256:peer};
     const output=await (expanded?sealExpandedBackup:sealSeed)(material,password,meta);
     guard();
@@ -290,7 +298,9 @@ export class Keyring {
       if(!vault || vault.records.signing?.v!==3 || vault.records.recovery || !registered ||
          !sameKeys(vault,registered))
         throw Error('Reconnect this account and verify its registered signing key.');
+      await this.authenticateExport(options,guard);
       let draft=vault.rotation, seed;
+      if(!draft)this.requireBackupPassword();
       const id=selectedAlgorithm(newSigningAlgorithm===undefined?
         (draft?selectedAlgorithm(draft.algorithm):roleAlgorithm(vault,'signing')):newSigningAlgorithm);
       if(draft && selectedAlgorithm(draft.algorithm)!==id)throw Error('Replacement algorithm differs from the saved draft');
@@ -388,6 +398,7 @@ export class Keyring {
     if(!record)throw Error('Recovery key is not stored here. Select your saved recovery backup.');
     const local=record.v===3,id=local?selectedAlgorithm(record.algorithm):backupAlgorithm(record);
     if(id!==roleAlgorithm(v,role))throw Error('Stored key algorithm mismatch');
+    await this.authenticateExport(options,guard);
     const seed=!local?await readBackupSeed(record,password,binding(owner,role)):await this.seed(record,owner,role);
     try{
       if(!local){

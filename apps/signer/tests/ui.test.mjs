@@ -1,4 +1,3 @@
-const plainExport={plaintext:true,confirmPlaintext:true};
 import {exportOptions,resetExport} from '../src/backup-form.js';
 import * as algorithmUi from '../src/algorithm-ui.js';
 import * as portable from '@dorafactory/pqcauth-core/backup';
@@ -14,6 +13,7 @@ import {wallet,fakeChain,oldPasswordVault} from './fixtures.mjs';
 import {RestoreSession} from '../src/restore.js';
 import {Keyring,KEYRING_KEY} from '../src/keyring.js';
 const master='fixture-master-R8mQ2vK9xT4pN7zF6bW3jH5c';
+const plainExport={plaintext:true,confirmPlaintext:true,backupPassword:master};
 const source=readFileSync(new URL('../src/approve.js',import.meta.url),'utf8').replace(/^import[\s\S]*?;\n/gm,'');
 function fixture(initial,registered=false,waitForSnapshot=false,withoutSaved=false,request,legacy=false,resume,withoutRoot=false){
   let downloaded;
@@ -27,7 +27,12 @@ function fixture(initial,registered=false,waitForSnapshot=false,withoutSaved=fal
   const storage={get:async k=>structuredClone(k===null?saved:{[k]:saved[k]}),set:async v=>Object.assign(saved,structuredClone(v)),remove:async keys=>{for(const key of [].concat(keys))delete saved[key];}};
   const restoreSession=new RestoreSession(),keyring=new Keyring(storage,Date.now,()=>restoreSession.clear());let workerPrepared,gateCallback,languageChange,heartbeat,requestExpired=false,unlocked=!withoutRoot;
   const serviceReady=(async()=>{if(withoutRoot)return;if(saved[KEYRING_KEY])await keyring.unlock(master);else await keyring.create(master,master);if(initial&&!withoutSaved&&!legacy)await keyring.migrate(wallet.owner,request?request.testPassword:initial.testPassword);})();
-  const snapshot=chain.snapshot;chain.snapshot=async()=>{await serviceReady;return waitForSnapshot?new Promise(()=>{}):snapshot();};
+  const loading=Promise.withResolvers();
+  const snapshot=chain.snapshot;chain.snapshot=async()=>{
+    await serviceReady;
+    if(waitForSnapshot){loading.resolve();return new Promise(()=>{});}
+    return snapshot();
+  };
   const reviewAccount=()=>engine.readReviewAccount(chain,wallet.owner,async()=>{});
   const keyringCall=async(action,args={})=>{await serviceReady;sent.push({action,args});
     if(action==='reviewAccount')return reviewAccount();
@@ -58,8 +63,12 @@ function fixture(initial,registered=false,waitForSnapshot=false,withoutSaved=fal
     document:{documentElement:{lang:'en'},getElementById:node,querySelectorAll:()=>[...nodes.values()],createElement:element},
     window:{addEventListener(){},close(){sent.push('closed');}},navigator:{language:'en',locks:{request:async(n,fn)=>fn()}},
     chrome:{runtime:{sendMessage:(m,cb)=>{sent.push(m);cb(requestExpired?{ok:false,error:'Signer request expired'}:{ok:true,result:m.op==='context'?context:true});}},storage:{local:{get:async k=>({[k]:saved[k]}),set:async v=>Object.assign(saved,structuredClone(v))}}},
-  });vm.runInContext(source,ctx);
-  return {node,saved,sent,chain,keyring,chooseDownload:async(fileId='file')=>{node(fileId).files=[Object.assign(downloaded,{name:'signing.json'})];await node(fileId).onchange();},languageChange:language=>{ctx.document.documentElement.lang=language;languageChange();},expireRequest:async()=>{requestExpired=true;await heartbeat();},setupDevice:async()=>{await keyring.create(master,master);unlocked=true;gateCallback({unlocked:true});},run:s=>vm.runInContext(s,ctx),lock:()=>{unlocked=false;keyring.lock();gateCallback({unlocked:false});},ready:async()=>{await serviceReady;await new Promise(r=>setTimeout(r,10));}};
+  });
+  // approve.js ends in loadAccount(). Wait for that render, or for the
+  // intentionally blocked snapshot in the loading-state test.
+  const loaded=vm.runInContext(source,ctx);
+  assert.equal(typeof loaded?.then,'function');
+  return {node,saved,sent,chain,keyring,chooseDownload:async(fileId='file')=>{node(fileId).files=[Object.assign(downloaded,{name:'signing.json'})];await node(fileId).onchange();},languageChange:language=>{ctx.document.documentElement.lang=language;languageChange();},expireRequest:async()=>{requestExpired=true;await heartbeat();},setupDevice:async()=>{await keyring.create(master,master);unlocked=true;gateCallback({unlocked:true});},run:s=>vm.runInContext(s,ctx),lock:()=>{unlocked=false;keyring.lock();gateCallback({unlocked:false});},ready:()=>waitForSnapshot?loading.promise:loaded};
 }
 
 function enterName(f,value) {
@@ -618,4 +627,20 @@ test('a verified signing replacement and an external recovery rotation require b
   assert.equal(current.signingPublicKey,draft.publicKey);assert.equal(current.recoveryPublicKey,next.recoveryPublicKey);
   assert.equal(current.rotation,undefined);assert.equal(current.records.recovery,undefined);
   assert.equal(f.sent.some(m=>['connect','saveRestore','import','approve'].includes(m.action)),false);
+});
+test('expanded native ML control warning survives plaintext and encrypted re-export',async()=>{
+  const {generateKeyPair}=await import('@dorafactory/pqcauth-core/protocol');
+  const pair=generateKeyPair(1),recovery=generateKeyPair(1);
+  const account={owner:wallet.owner,signingAlgorithm:1,signingPublicKey:bytes.b64(pair.publicKey),
+    recoveryAlgorithm:1,recoveryPublicKey:bytes.b64(recovery.publicKey)};
+  const binding=vaultTools.binding(wallet.owner,'signing'),hash=await bytes.sha256(pair.publicKey),peer=await bytes.sha256(recovery.publicKey);
+  for(const record of [portable.makeExpandedBackup(pair.secretKey,binding,hash,peer),
+    await portable.sealExpandedBackup(pair.secretKey,master,{...binding,public_key_sha256:hash,peer_sha256:peer,algorithm:1})]){
+    const f=fixture(account,true,false,true,undefined,false,undefined,true);await f.ready();
+    await chooseFile(f,record);
+    if(record.ct){f.node('password').value=master;f.node('password').oninput();}
+    await f.node('import-confirm').onclick();
+    assert.match(f.node('verified-import-info').textContent,/also controls its native ML-DSA account/);
+  }
+  vaultTools.erase(pair);vaultTools.erase(recovery);
 });

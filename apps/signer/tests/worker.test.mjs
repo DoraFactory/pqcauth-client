@@ -87,6 +87,10 @@ test('actual worker advertises delegation support without reading or returning k
   const before=windows.length;
   const r=await new Promise(resolve=>listeners.external({channel:SIGNER_CHANNEL,method:'ping',args:{}},from,resolve));
   assert.equal(r.ok,true);assert.equal(r.result.extensionVersion,'0.1.22');assert.ok(r.result.actions.includes('delegate'));
+  assert.deepEqual(r.result.backupVersions,[2,4,5,6,7,8,9]);
+  assert.deepEqual(r.result.encryptedBackupVersions,[7,9]);
+  assert.equal(r.result.cancelRecoveryDuringPause,true);
+  assert.equal(r.result.exportRequiresPassword,true);
   assert.equal(windows.length,before);assert.equal(JSON.stringify(r).includes('records'),false);
 });
 test('actual external gateway accepts the delegation envelope and forwards all review fields',async()=>{
@@ -429,7 +433,8 @@ test('trusted worker selects algorithms at a pinned height and withholds invalid
     assert.equal(saved[vaultKey(owner)].rotation,undefined);
     state.params.params.slh_verification_gas_floor='1800';
     const replacement=await must('rotationBackup',{newSigningAlgorithm:1,backupPassword:password});
-    assert.match((await invoke('rotationBackup',{newSigningAlgorithm:2})).error,/saved draft/);
+    assert.match((await invoke('rotationBackup',{newSigningAlgorithm:2})).error,/signer password/);
+    assert.match((await invoke('rotationBackup',{newSigningAlgorithm:2,backupPassword:password})).error,/saved draft/);
     await must('verifyRotationBackup',{record:replacement,password});
     assert.match((await invoke('prepare')).error,/Approve sharing/);
     const rotation=(await must('prepare',{allowRotationProof:true})).plan;

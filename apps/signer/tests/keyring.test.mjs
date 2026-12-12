@@ -1,4 +1,3 @@
-const plainExport={plaintext:true,confirmPlaintext:true};
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {RestoreSession} from '../src/restore.js';
@@ -15,6 +14,7 @@ import { directSignDoc, algorithmInfo, generateKeyPair } from '@dorafactory/pqca
 import { sha256 } from '@dorafactory/pqcauth-core/bytes';
 import {wallet,fakeChain,address,oldPasswordVault,classicSeed,pub} from './fixtures.mjs';
 const password='fixture-master-R8mQ2vK9xT4pN7zF6bW3jH5c', nextPassword='fixture-new-master-A7fH3jK9pW2mV8rQ4xZ6nT5b';
+const plainExport={plaintext:true,confirmPlaintext:true,backupPassword:password};
 export function memoryStorage(initial={}){const saved=structuredClone(initial);return {saved,async get(k){return structuredClone(k===null?saved:Object.fromEntries((Array.isArray(k)?k:[k]).filter(k=>k in saved).map(k=>[k,saved[k]])));},async set(v){Object.assign(saved,structuredClone(v));},async remove(keys){for(const key of [].concat(keys))delete saved[key];}};}
 async function fixture(){const storage=memoryStorage();let now=100;const keyring=new Keyring(storage,()=>now);await keyring.create(password,password);return {storage,keyring,advance:ms=>now+=ms};}
 test('one signer password unlocks two independent accounts; private data is only stored encrypted',async()=>{
@@ -88,7 +88,8 @@ test('plaintext exports survive a password change and a fresh signer can import 
   await assert.rejects(keyring.exportBackup(wallet.owner,'signing',undefined,undefined,plainExport),/locked/);
   await assert.rejects(keyring.unlock(password));await keyring.unlock(nextPassword);
   assert.deepEqual(await keyring.account(wallet.owner),accountBefore);
-  assert.deepEqual(await keyring.exportBackup(wallet.owner,'signing',undefined,undefined,plainExport),signing);
+  await assert.rejects(keyring.exportBackup(wallet.owner,'signing',undefined,undefined,plainExport),/Wrong signer/);
+  assert.deepEqual(await keyring.exportBackup(wallet.owner,'signing',undefined,undefined,{...plainExport,backupPassword:nextPassword}),signing);
   const dst=new Keyring(memoryStorage());await dst.create(nextPassword,nextPassword);
   await dst.importBackup(wallet.owner,signing,'',null);
   await assert.rejects(dst.importBackup(wallet.owner,{...recovery,peer_sha256:'a'.repeat(64)},'',null),/different key pairs/);
@@ -461,7 +462,8 @@ for(const signingAlgorithm of [1,2]){
     const {keyring}=await fixture(), guard=keyring.capture(), {owner}=wallet;
     const v=await keyring.createAccount(owner,undefined,undefined,{signingAlgorithm,recoveryAlgorithm:2});
     const file=await keyring.rotationBackup(owner,v,guard,targetAlgorithm,plainExport);
-    await assert.rejects(keyring.rotationBackup(owner,v,guard,signingAlgorithm),/saved draft/);
+    await assert.rejects(keyring.rotationBackup(owner,v,guard,signingAlgorithm),/signer password/);
+    await assert.rejects(keyring.rotationBackup(owner,v,guard,signingAlgorithm,plainExport),/saved draft/);
     assert.deepEqual(await keyring.rotationBackup(owner,v,guard,undefined,plainExport),file);
     assert.equal(backupAlgorithm(file),targetAlgorithm);
     await keyring.verifyRotationBackup(owner,file,guard);
@@ -570,4 +572,40 @@ test('a verified signing candidate plus a different recovery key needs explicit 
  assert.equal(next.signingPublicKey,draft.publicKey);assert.equal(next.signingAlgorithm,2);
  assert.equal(next.recoveryPublicKey,registered.recoveryPublicKey);assert.equal(next.rotation,undefined);
  assert.ok(!next.records.recovery&&!next.recoveryProof);
+});
+
+test('all plaintext downloads require the current password, including rotation and recovery',async()=>{
+  const {keyring}=await fixture(),{owner}=wallet;
+  const account=await keyring.createAccount(owner);
+  for(const backupPassword of ['',nextPassword]){
+    const options={...plainExport,backupPassword};
+    for(const role of ['signing','recovery'])
+      await assert.rejects(keyring.exportBackup(owner,role,undefined,undefined,options),/signer password/);
+    await assert.rejects(keyring.rotationBackup(owner,account,keyring.capture(),1,options),/signer password/);
+    assert.equal((await keyring.account(owner)).rotation,undefined);
+  }
+  await assert.rejects(keyring.exportBackup(owner,'signing',undefined,undefined,{plaintext:true,backupPassword:password}),/Confirm/);
+});
+
+test('legacy password unlocks for migration but cannot create or restart a key pair',async()=>{
+  const old='legacy-test',salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+  const h={v:1,id:crypto.randomUUID(),salt:b64(salt),exportSalt:b64(crypto.getRandomValues(new Uint8Array(16))),kdf:'PBKDF2-SHA256-600000',iv:b64(iv)};
+  const enc=new TextEncoder(),input=await crypto.subtle.importKey('raw',enc.encode(old),'PBKDF2',false,['deriveKey']);
+  const root=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},input,{name:'AES-GCM',length:256},false,['encrypt']);
+  const additionalData=enc.encode(JSON.stringify(['Dora PQC keyring',h.v,h.id,h.salt,h.exportSalt,h.kdf]));
+  h.ct=b64(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData},root,crypto.getRandomValues(new Uint8Array(32)))));
+  const storage=memoryStorage({[KEYRING_KEY]:h}),ring=new Keyring(storage),{owner}=wallet;
+  await ring.unlock(old);
+  assert.equal((await ring.status()).unlocked,true);
+  const check=async()=>assert.fail('must stop before writing a draft');
+  await assert.rejects(ring.createAccount(owner,check),/Update your old signer password/);
+  assert.deepEqual(storage.saved,{[KEYRING_KEY]:h});
+  const unfinished={owner,signingPublicKey:'draft',recoveryIsolation:1,verified:{recovery:false},records:{}};
+  await storage.set({[vaultKey(owner)]:unfinished});
+  await assert.rejects(ring.restartDraft(owner,'draft',check),/Update your old signer password/);
+  assert.deepEqual(await ring.account(owner),unfinished);
+  await ring.changePassword(old,password,password);
+  await storage.remove(vaultKey(owner));
+  await ring.createAccount(owner);
+  assert.equal((await ring.exportBackup(owner,'signing',undefined,undefined,{backupPassword:password})).v,7);
 });

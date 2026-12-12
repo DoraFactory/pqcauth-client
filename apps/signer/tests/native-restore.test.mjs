@@ -1,4 +1,3 @@
-const plainExport={plaintext:true,confirmPlaintext:true};
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPair, signProtocol, verifyProtocol} from '@dorafactory/pqcauth-core/protocol';
@@ -10,6 +9,7 @@ import {binding} from '../src/vault.js';
 import {wallet} from './fixtures.mjs';
 
 const owner=wallet.owner, password='q7!Rm2@Vx9#Lp4z';
+const plainExport={plaintext:true,confirmPlaintext:true,backupPassword:password+'x'};
 async function fixture() {
   const values={}, storage={
     get:async k=>structuredClone(k===null?values:{[k]:values[k]}),

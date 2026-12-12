@@ -16,6 +16,14 @@ assert.equal(signerManifest.content_scripts, undefined);
 assert.equal(signerManifest.web_accessible_resources, undefined);
 // Shipped recovery instructions must work for either key role and language.
 for (const dist of ['dist', 'dist-local', 'dist-store']) {
+  const manifest = JSON.parse(await read('apps/signer/' + dist + '/manifest.json'));
+  assert.equal(manifest.version, signerManifest.version);
+  assert.equal(manifest.version, JSON.parse(await read('apps/signer/manifest.json')).version);
+  for (const page of ['approve', 'manager', 'popup']) {
+    const html = await read('apps/signer/' + dist + '/' + page + '.html');
+    assert.match(html, /Current signer password \(required for every export\)/);
+    assert.doesNotMatch(html, /Keep the file you saved during setup/);
+  }
   let expected;
   for (const suffix of ['', '-zh']) {
     const html = await read('apps/signer/' + dist + '/offline-signing-key-recovery' + suffix + '.html');
@@ -45,6 +53,10 @@ const signerId = createHash('sha256').update(Buffer.from(publicManifest.key, 'ba
   .slice(0, 32).replace(/[0-9a-f]/g, digit => String.fromCharCode(97 + parseInt(digit, 16)));
 assert.equal(signerId, UNPACKED_SIGNER_ID, 'Unpacked identity must match the manifest key');
 if (STORE_SIGNER_ID !== null) assert.match(STORE_SIGNER_ID, /^[a-p]{32}$/);
+const portalHtml = await read('apps/portal/dist/index.html');
+for (const id of ['update', 'history', 'history-list', 'cancelRecovery']) {
+  assert(portalHtml.includes('id="' + id + '"'), 'Missing Portal element: ' + id);
+}
 const sdk = await import('../apps/portal/dist/explorer.js');
 globalThis.chrome = {runtime: {sendMessage(id, request, reply) {
   assert.equal(id, STORE_SIGNER_ID ?? UNPACKED_SIGNER_ID);

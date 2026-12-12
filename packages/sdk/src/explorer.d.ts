@@ -30,8 +30,10 @@ export class ExplorerCoordinator {
   settle(owner: string, hash: string): Promise<unknown>;
   feeMode(owner: string): Promise<'signer' | 'manual'>;
   refresh(owner: string): Promise<unknown>;
+  checkSigner(): Promise<boolean>;
   pending(owner: string): unknown;
   canCancelPastPending(owner: string, snapshot: unknown): boolean;
+  settleArchived(owner: string, hash: string, assertActive?: () => void): Promise<{txhash: string; state: 'confirmed' | 'failed'; code: number} | null>;
   unresolved(owner: string): Array<{txhash: string}>;
   manage(kind: 'register' | 'enable' | 'disable' | 'rotate' | 'cancelRecovery', owner: string, assertActive?: () => void): Promise<unknown>;
   execute<T>(context: {transaction: ExplorerTransaction; wallet: string; manualFeesEdited?: boolean; assertActive?: () => void; onBroadcast?: (hash: string) => void}, classic: (checkpoint?: (stage: string, details?: {hash: string; timeoutHeight: string; sequence: string}) => Promise<void | string>) => Promise<T>): Promise<T | {tx_response: unknown}>;
@@ -41,4 +43,15 @@ export const SIGNER_ORIGINS: readonly string[];
 export function formatDora(amount: string | bigint): string;
 export function requiresPqc(snapshot: unknown): boolean;
 
-export function assertSignerCapabilities(capabilities: {version?: number; actions?: string[]; algorithms?: number[]}, state: {policy?: {active_signing_key?: {algorithm?: string} | null} | null; recoveryKey?: {algorithm: number} | null}, kind?: string): void;
+export interface SignerCapabilities {
+  version?: number;
+  extensionVersion?: string;
+  actions?: string[];
+  algorithms?: number[];
+  backupVersions?: number[];
+  encryptedBackupVersions?: number[];
+  cancelRecoveryDuringPause?: boolean;
+  exportRequiresPassword?: boolean;
+}
+export function supportsCurrentSigner(capabilities: SignerCapabilities): boolean;
+export function assertSignerCapabilities(capabilities: SignerCapabilities, state: {params?: {effective_emergency_mode?: string}; policy?: {active_signing_key?: {algorithm?: string} | null} | null; recoveryKey?: {algorithm: number} | null}, kind?: string): void;

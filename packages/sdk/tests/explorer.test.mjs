@@ -254,3 +254,58 @@ test('manage observes page closure during the chain read',async()=>{
  c.identity=async()=>assert.fail('stale request reached the wallet');
  await assert.rejects(c.manage('register',owner,()=>{if(!active)throw Error('page closed');}),/page closed/);
 });
+
+test('feature negotiation distinguishes old protocol-v1 signers and blocks unsupported paused cancellation before approval',async()=>{
+  const {c,chain}=setup(true);
+  const old={version:1,extensionVersion:'0.1.51',algorithms:[1,2],actions:['cancelRecovery']};
+  const current={...old,extensionVersion:'0.1.52',cancelRecoveryDuringPause:true,exportRequiresPassword:true,backupVersions:[2,4,5,6,7,8,9],encryptedBackupVersions:[7,9]};
+  let capabilities=old;
+  c.signer={request:async()=>capabilities,getAccount:()=>assert.fail('old signer must stop before consent')};
+  assert.equal(await c.checkSigner(),false);
+  for(const mode of ['PAUSE_PQC_TRANSACTIONS','PAUSE_NEW_KEYS']){
+    chain.state.params.effective_emergency_mode='EMERGENCY_MODE_'+mode;
+    await assert.rejects(c.hybrid({...wallet,kind:'cancelRecovery'},()=>{},undefined,chain.state),{code:'SIGNER_UPDATE_REQUIRED'});
+  }
+  capabilities=current;
+  assert.equal(await c.checkSigner(),true);
+  for(const patch of [{backupVersions:[7,8]},{encryptedBackupVersions:[7]},{exportRequiresPassword:false},{cancelRecoveryDuringPause:false}]){
+    capabilities={...current,...patch};assert.equal(await c.checkSigner(),false);
+  }
+  const {assertSignerCapabilities}=await import('../src/explorer.js');
+  chain.state.params.effective_emergency_mode='EMERGENCY_MODE_NORMAL';
+  assert.doesNotThrow(()=>assertSignerCapabilities(old,chain.state,'cancelRecovery'));
+});
+test('archive lookup closes only a matched included receipt, preserving concurrent and live transactions',async()=>{
+  const {c,chain,map}=setup(true);
+  const hash='A'.repeat(64),archived={owner,chainId:N.chainId,networkId:N.networkId,state:'pending',txhash:hash};
+  const active={...archived,txhash:'B'.repeat(64)},later={...archived,txhash:'C'.repeat(64)};
+  const write=records=>map.set(c.historyKey(owner),JSON.stringify(records));
+  c.persist(owner,active);
+  write([archived]);
+  let response;
+  chain.query=async(path,body)=>{
+    assert.equal(body,undefined);assert.equal(path,'/cosmos/tx/v1beta1/txs/'+hash);
+    return {tx_response:response};
+  };
+  assert.equal(await c.settleArchived(owner,hash),null);
+  assert.equal(await c.settleArchived(owner,active.txhash),null);
+  for(const item of [{txhash:hash,code:0,height:'0'},{txhash:hash,height:'1'},{txhash:later.txhash,height:'2',code:0}]){
+    response=item;await assert.rejects(c.settleArchived(owner,hash));
+    assert.deepEqual(c.unresolved(owner),[archived]);assert.deepEqual(c.pending(owner),active);
+  }
+  response={txhash:hash,code:0,height:'12'};
+  let live=true;
+  c.locks.request=async(_,options,work)=>{live=false;return work();};
+  await assert.rejects(c.settleArchived(owner,hash,()=>assert.ok(live)));
+  assert.deepEqual(c.unresolved(owner),[archived]);
+  c.locks.request=async(_,options,work)=>{write([archived,later]);return work();};
+  for(const code of [0,5]){
+    write([archived]);response={txhash:hash.toLowerCase(),code,height:'18'};
+    assert.equal((await c.settleArchived(owner,hash)).state,code?'failed':'confirmed');
+    assert.deepEqual(c.unresolved(owner),[later]);assert.deepEqual(c.pending(owner),active);
+  }
+  for(const patch of [{owner:'other'},{networkId:'other'},{txhash:'bad'},{chainId:'other'}]){
+    write([{...archived,...patch}]);
+    await assert.rejects(c.settleArchived(owner,hash),/Invalid unresolved/);
+  }
+});

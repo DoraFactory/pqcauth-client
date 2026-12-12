@@ -159,7 +159,7 @@ export function startAccounts(manager = false) {
     $('no-grants').hidden = grants.length !== 0;
     $('backup-actions').replaceChildren();
     $('recovery-note').hidden = false;
-    $('recovery-note').textContent=tr(current.vault.records.recovery?'An older recovery key is still saved here. Connect this account from Explorer to verify its backup and remove the local copy.':current.vault.verified?.recovery===false&&current.vault.recoveryIsolation?'Recovery backup is unfinished. Connect this account from Explorer to continue.':'Your recovery backup is not stored here. Keep the file you saved during setup.');
+    $('recovery-note').textContent=tr(current.vault.records.recovery?'An older recovery key is still saved here. Connect this account from Explorer to verify its backup and remove the local copy.':current.vault.verified?.recovery===false&&current.vault.recoveryIsolation?'Recovery backup is unfinished. Connect this account from Explorer to continue.':'Keep the offline backup matching the current on-chain recovery fingerprint. Earlier files may be obsolete.');
     $('legacy-export-wrap').hidden=current.vault.records.recovery?.v!==2;
     for (const role of ['signing', 'recovery']) if (current.vault.records[role]) {
       const button = el('button', tr(role === 'signing' ? 'Download signing backup' : 'Download recovery backup'), role === 'signing' ? 'primary' : '');

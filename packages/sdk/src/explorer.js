@@ -14,12 +14,26 @@ export { SignerChain } from './signer-chain.js';
 export { requiresPqc } from './signer-chain.js';
 export { formatDora } from './index.js';
 
+export function supportsCurrentSigner(capabilities){
+  return capabilities?.version===1 && capabilities.cancelRecoveryDuringPause===true &&
+    capabilities.exportRequiresPassword===true &&
+    Array.isArray(capabilities.actions) && capabilities.actions.includes('cancelRecovery') &&
+    Array.isArray(capabilities.algorithms) && [1,2].every(id=>capabilities.algorithms.includes(id)) &&
+    Array.isArray(capabilities.backupVersions) && Array.isArray(capabilities.encryptedBackupVersions) &&
+    [7,9].every(v=>capabilities.backupVersions.includes(v)&&capabilities.encryptedBackupVersions.includes(v));
+}
+
 export function assertSignerCapabilities(capabilities,state,kind){
   if((state?.policy?.active_signing_key?.algorithm==='ALGORITHM_SLH_DSA_SHA2_128S' || state?.recoveryKey?.algorithm===2) &&
      !(Array.isArray(capabilities?.algorithms) && capabilities.algorithms.includes(2))){
     const error=Error('This account uses SLH-DSA-SHA2-128s. Update PQC Signer before approving a transaction.');
     error.code='SIGNER_UPDATE_REQUIRED';
     throw error;
+  }
+  if(kind==='cancelRecovery' && state?.params?.effective_emergency_mode!=='EMERGENCY_MODE_NORMAL' &&
+     capabilities?.cancelRecoveryDuringPause!==true){
+    const error=Error('Update PQC Signer to cancel recovery while the network is paused.');
+    error.code='SIGNER_UPDATE_REQUIRED';throw error;
   }
   // Earlier builds report only protocol version 1 and reject delegation fields.
   if(['delegate','explorer','rotate','cancelRecovery'].includes(kind)&&(capabilities?.version!==1||!Array.isArray(capabilities.actions)||!capabilities.actions.includes(kind))){
@@ -47,11 +61,41 @@ export class ExplorerCoordinator {
   constructor({chain=new SignerChain(),signer=new PqcSignerClient(),keplr=()=>globalThis.keplr,storage=globalThis.localStorage,locks=globalThis.navigator?.locks,capture,progress=()=>{},receipt=()=>{}}){
     Object.assign(this,{chain,signer,keplr,storage,locks,capture,progress,receipt});
   }
+  async checkSigner(){return supportsCurrentSigner(await this.signer.request('ping'));}
   pendingKey(owner){return storageKey(N.chainId,owner,'pending');}
   pending(owner){return JSON.parse(this.storage.getItem(this.pendingKey(owner))||'null');}
   persist(owner,result){result?this.storage.setItem(this.pendingKey(owner),JSON.stringify(result)):this.storage.removeItem(this.pendingKey(owner));}
   historyKey(owner){return storageKey(N.chainId,owner,'unresolved');}
-  unresolved(owner){return JSON.parse(this.storage.getItem(this.historyKey(owner))||'[]');}
+  unresolved(owner){
+    const records=JSON.parse(this.storage.getItem(this.historyKey(owner))||'[]');
+    if(!Array.isArray(records)||records.some(r=>r?.owner!==owner || r.chainId!==N.chainId ||
+       r.networkId!==N.networkId || r.state!=='pending' || typeof r.txhash!=='string' || !/^[0-9a-f]{64}$/i.test(r.txhash)))
+      throw Error('Invalid unresolved transaction record');
+    return records;
+  }
+  // Query only. A matching included receipt closes this archive entry, never
+  // the live transaction, even if a different tab submits during the query.
+  async settleArchived(owner,hash,assertActive=()=>{}){
+    const accountGuard=this.capture(owner);
+    const guard=()=>{accountGuard();assertActive();};
+    guard();
+    if(!this.locks)throw Error('Use a browser with account-lock support');
+    if(!this.unresolved(owner).some(r=>r.txhash===hash))return null;
+    const response=await this.chain.query('/cosmos/tx/v1beta1/txs/'+hash);
+    guard();
+    if(!response?.tx_response)return null;
+    const result=txResult(response.tx_response,true);
+    if(result.txhash.toUpperCase()!==hash.toUpperCase())throw Error('Receipt hash mismatch');
+    return this.locks.request('pqcauth:'+N.chainId+':'+owner,{},()=>{
+      guard();
+      const records=this.unresolved(owner);
+      if(!records.some(r=>r.txhash===hash))return null;
+      const rest=records.filter(r=>r.txhash!==hash);
+      if(rest.length)this.storage.setItem(this.historyKey(owner),JSON.stringify(rest));
+      else this.storage.removeItem(this.historyKey(owner));
+      return result;
+    });
+  }
   // Only a fresh cancellation can replace an expired journal entry whose
   // sequence was consumed. This does not imply the old transaction succeeded.
   canCancelPastPending(owner,state){

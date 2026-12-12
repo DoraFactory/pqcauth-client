@@ -5,11 +5,11 @@ The extension has one password for local account access. Account PQC keys remain
 ## User flow
 
 1. Set a signer password once. The existing strength policy and random password generator apply.
-2. Create another account without setting another password, or select a backup file. Only older encrypted files require their original password.
+2. Create another account without setting another password, or select a backup file. Use the password from the time of export for any encrypted backup. Older signer passwords still unlock existing accounts. If the password no longer qualifies for encryption, update it in Settings before creating a new pair or replacement key.
 3. Existing per-account ciphertext requires an explicit conversion using that account's old password. A recovery draft with a different old password has a separate optional field. Failed conversion preserves the original account entry.
-4. Unlock the signer once for the active session. Management, export and transaction preparation use this session. Each signature still has a separate review and approval, followed by Keplr.
+4. Unlock the signer once for the active session. Every private key export requires the current signer password again, including a one-time plaintext download. Each signature still has a separate review and approval, followed by Keplr.
 5. Lock manually or let the session expire after five minutes of private-operation inactivity. Status polling and browsing accounts do not extend it. Browser restart or MV3 worker suspension also locks; Chrome can suspend the worker sooner than five minutes when no extension page is active.
-6. Change the signer password in account management. Previously downloaded files are unaffected. New exports are plaintext.
+6. Change the signer password in account management. Previously downloaded files are unaffected. Downloads are encrypted by default. A plaintext export requires a separate confirmation for each file.
 
 All extension management stays in the small extension window. No website migration bridge is added. Local account removal and password changes are available in Settings. Signing-key rotation retains the encrypted old key and replacement until the registered public key matches the verified replacement. Emergency recovery uses the [offline CLI](offline-signing-key-recovery.md).
 
@@ -18,7 +18,8 @@ All extension management stays in the small extension window. No website migrati
 - `signer:keyring:v1` stores a random 256-bit root key wrapped with PBKDF2-SHA256 (600,000 iterations, fresh 128-bit salt) and AES-256-GCM. Header metadata, including a separate export salt, is authenticated.
 - `vault:<chain>:<owner>` stores the encrypted signing seed in a v3 record. New recovery drafts exist only in worker memory. Each encryption has a fresh 96-bit GCM IV. Authenticated metadata binds version, root ID, chain, network, owner, role and public-key hash.
 - Only the service worker holds the non-extractable root CryptoKey. No password, root key or decrypted account key is persisted to local/session browser storage. Plain seed buffers and signing secret buffers are overwritten when their operation finishes. JavaScript garbage collection does not provide a formal memory-erasure guarantee.
-- New v5 portable files contain the plaintext ML-DSA-65 seed, network, account, role and public-key fingerprints. Only extension-owned export and import screens handle these files. The signer and offline CLI also read historical v2/v4 encrypted files. Changing the device password rewraps the same root. The original authenticated header layout is retained for compatibility.
+- New ML-DSA-65 and SLH-DSA-SHA2-128s seed backups use encrypted v7, shared with dorad. The signer also reads encrypted v2/v4 files and plaintext v5/v6 files. Expanded native ML signing keys use encrypted v9 or explicitly selected plaintext v8. The same key can control its original native account. Verify its registered public key before import.
+- Changing the signer password rewraps the same root. Earlier encrypted downloads still require the password used to create each file. Keep the offline backup matching the current registered recovery key fingerprint.
 - A legacy conversion writes staged ciphertext, reads and decrypt-verifies it, then replaces the account entry. Wrong passwords, request cancellation, corrupt staging data and failed staging writes cannot overwrite the original entry.
 - Local aliases, selection and public-key metadata remain non-secret preferences. Website grants remain scoped by origin and owner. An unlocked session does not grant websites access to additional accounts.
 

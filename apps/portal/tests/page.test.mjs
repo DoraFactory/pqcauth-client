@@ -1,28 +1,28 @@
 import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import {readFileSync} from 'node:fs';
 import Long from 'long';import {ml_dsa65} from '@noble/post-quantum/ml-dsa.js';import {secp256k1} from '@noble/curves/secp256k1.js';
 import * as p from '@dorafactory/pqcauth-core/protocol';import * as bytes from '@dorafactory/pqcauth-core/bytes';import * as sdk from '@dorafactory/pqcauth-sdk';
-import {assertSignerCapabilities} from '@dorafactory/pqcauth-sdk/explorer';
-import {verifySignerResult} from '@dorafactory/pqcauth-sdk/signer-protocol';import {assertPlanState} from '@dorafactory/pqcauth-sdk/signer-chain';import {SIGNER_NETWORK as N} from '@dorafactory/pqcauth-sdk/signer-config';
+import {ExplorerCoordinator,supportsCurrentSigner,assertSignerCapabilities} from '@dorafactory/pqcauth-sdk/explorer';
+import {verifySignerResult} from '@dorafactory/pqcauth-sdk/signer-protocol';import {assertOperationAllowed,assertPlanState} from '@dorafactory/pqcauth-sdk/signer-chain';import {SIGNER_NETWORK as N} from '@dorafactory/pqcauth-sdk/signer-config';
 import {generateVault} from '../../signer/src/vault.js';import {prepare,approve} from '../../signer/src/engine.js';import {wallet,owner,pub,classicSeed,fakeChain} from '../../signer/tests/fixtures.mjs';
 const password='synthetic-page-password-R8mQ2vK9xT4pN7zF6bW3jH5c',vault=await generateVault(owner,password);vault.verified={signing:true,recovery:true};
 const source=readFileSync(new URL('../src/app.js',import.meta.url),'utf8').replace(/^import[\s\S]*?;\n/gm,'');
 function fixture({registered=false,mutation,switched=false,rejected=false,missing=false,tamper=false,fetcher}={}){
   const nodes=new Map(),store=new Map(),events=new Map(),calls={pqc:0,keplr:0,broadcast:0,queries:0},chain=fakeChain(vault,registered);let hash,chainFetcher;
-  const node=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',hidden:false,disabled:false,open:false,showModal(){this.open=true;},close(){this.open=false;},click(){return this.onclick?.();}});return nodes.get(id);};
+  const node=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',children:[],replaceChildren(...nodes){this.children=nodes;},append(...nodes){this.children.push(...nodes);},hidden:false,disabled:false,open:false,showModal(){this.open=true;},close(){this.open=false;},click(){return this.onclick?.();}});return nodes.get(id);};
+  chain.state.info.address=owner;
   const originalQuery=chain.query;chain.query=async(path,body,...options)=>{
     if(path.endsWith('/txs')){calls.broadcast++;hash=(await bytes.sha256(bytes.unb64(body.tx_bytes))).toUpperCase();return {tx_response:{code:0,txhash:hash}};}
-    if(path.includes('/txs/')){calls.queries++;if(missing)throw Error('not found');return {tx_response:{code:0,txhash:hash,height:'101'}};}
+    if(path.includes('/txs/')){calls.queries++;if(missing||!hash||!path.endsWith(hash))throw Error('not found');return {tx_response:{code:0,txhash:hash,height:'101'}};}
     return originalQuery(path,body,...options);
   };
-  class Signer{async request(){return {version:1,actions:['cancelRecovery']};}async connect(){return vault;}async getAccount(){return vault;}async sign(intent){calls.pqc++;if(rejected)throw Error('User rejected');const prepared=await prepare(chain,intent,vault,password);const result=await approve(chain,prepared);if(tamper)result.bodyBytes=btoa('evil');return result;}}
-  const ctx=vm.createContext({p,...bytes,...sdk,ml_dsa65,secp256k1,Long,verifySignerResult,assertSignerCapabilities,assertPlanState,N,Uint8Array,TextEncoder,TextDecoder,AbortSignal,crypto,
+  class Signer{async request(){return {version:1,actions:['cancelRecovery'],cancelRecoveryDuringPause:true};}async connect(){return vault;}async getAccount(){return vault;}async sign(intent){calls.pqc++;if(rejected)throw Error('User rejected');const prepared=await prepare(chain,intent,vault,password);const result=await approve(chain,prepared);if(tamper)result.bodyBytes=btoa('evil');return result;}}
+  const ctx=vm.createContext({p,...bytes,...sdk,ml_dsa65,secp256k1,Long,verifySignerResult,ExplorerCoordinator,supportsCurrentSigner,assertSignerCapabilities,assertOperationAllowed,assertPlanState,N,Uint8Array,TextEncoder,TextDecoder,AbortSignal,crypto,
     fetch:fetcher,PqcSignerClient:Signer,SignerChain:class{constructor(fetch){chainFetcher=fetch;return chain;}},
-    document:{getElementById:node},setupLanguage(){},uiText:(id,s)=>node(id).textContent=s,
+    translate:s=>s,document:{documentElement:{lang:'en'},createElement:()=>({}),getElementById:node},setupLanguage(){},uiText:(id,s)=>node(id).textContent=s,
     localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},
     navigator:{language:'en',locks:{request:async(n,o,fn)=>fn({})}},window:{addEventListener:(name,f)=>events.set(name,f),keplr:{
       experimentalSuggestChain:async()=>{},enable:async()=>{},getKey:async()=>({bech32Address:owner,pubKey:pub,algo:'secp256k1'}),
       signDirect:async(c,o,doc)=>{calls.keplr++;if(switched)events.get('keplr_keystorechange')();if(mutation)mutation(doc);return {signed:doc,signature:{pub_key:{type:'tendermint/PubKeySecp256k1',value:bytes.b64(pub)},signature:bytes.b64(secp256k1.sign(p.directSignDoc(doc.bodyBytes,doc.authInfoBytes,c,String(doc.accountNumber)),classicSeed))}}}}},
-    submitOnce:options=>sdk.submitOnce({...options,wait:async()=>{},attempts:2}),
   });vm.runInContext(source,ctx);
   return {node,calls,store,chain,fetch:(...args)=>chainFetcher(...args),run:s=>vm.runInContext(s,ctx),connect:async()=>{await node('wallet').onclick();await node('connect-signer').onclick();}};
 }
@@ -44,7 +44,10 @@ test('actual portal transfer refuses modified PQC bytes before Keplr',async()=>{
 test('wallet byte mutation, account switch and PQC rejection never broadcast',async()=>{
   for(const options of [{mutation:d=>d.bodyBytes[0]^=1},{switched:true},{rejected:true}]){const f=fixture({registered:true,...options});await f.connect();await f.node('transfer').onclick();assert.equal(f.calls.broadcast,0);assert.equal(f.node('progress-title').textContent,'Operation stopped');}
 });
-test('pending receipt survives refresh and repeated click does not sign or broadcast again',async()=>{
+test('pending receipt survives refresh and repeated click does not sign or broadcast again',async t=>{
+  // Keep the entire receipt retry loop, skipping only the wait between polls.
+  const timer = globalThis.setTimeout;
+  t.mock.method(globalThis,'setTimeout',(fn,ms,...args)=>timer(fn,ms===1500?0:ms,...args));
   const f=fixture({registered:true,missing:true});await f.connect();await f.node('transfer').onclick();assert.equal(f.calls.broadcast,1);assert.equal(f.store.size,1);await f.node('refresh').onclick();await f.node('transfer').onclick();assert.equal(f.calls.broadcast,1);assert.equal(f.calls.pqc,1);
 });
 test('protection toggles use signer and Keplr through the actual page',async()=>{
@@ -92,4 +95,30 @@ test('portal only offers cancellation for a pending recovery and submits the rev
   await f.node('cancelRecovery').onclick();
   assert.deepEqual([f.calls.pqc,f.calls.keplr,f.calls.broadcast],[1,1,1]);
   assert.equal(f.node('result').textContent,'Transaction confirmed.');
+});
+
+test('an expired consumed payment cannot hide urgent cancellation in Portal or be resubmitted',async()=>{
+  const f=fixture({registered:true}),s=f.chain.state;
+  await f.connect();
+  s.params.effective_emergency_mode='EMERGENCY_MODE_PAUSE_PQC_TRANSACTIONS';
+  Object.assign(s.policy.policy,{pending_change_kind:'POLICY_CHANGE_KIND_RECOVER_SIGNING',pending_signing_key_id:'3',pending_policy_version:'2',pending_effective_height:'110'});
+  s.policy.active_signing_key.inactive_from_height='110';
+  const record={owner,chainId:N.chainId,networkId:N.networkId,state:'pending',txhash:'A'.repeat(64),accountNumber:'12',sequence:'0',timeoutHeight:'100',kind:'send'};
+  const key=bytes.storageKey(N.chainId,owner,'pending');
+  f.store.set(key,JSON.stringify(record));s.info.sequence='1';
+  await f.node('refresh').onclick();
+  assert.equal(f.node('cancelRecovery').disabled,true);
+  s.height='101';await f.node('refresh').onclick();
+  assert.equal(f.node('operations').hidden,false);assert.equal(f.node('cancelRecovery').disabled,false);
+  assert.equal(f.node('transfer').disabled,true);assert.equal(f.node('rotate').disabled,true);
+  await f.node('cancelRecovery').onclick();
+  assert.deepEqual([f.calls.pqc,f.calls.keplr,f.calls.broadcast],[1,1,1]);
+  assert.equal(f.store.has(key),false);
+  assert.equal(f.node('history').hidden,false);
+  assert.equal(f.node('history-list').children[0].textContent,record.txhash);
+  f.chain.query=async path=>{assert.ok(path.endsWith(record.txhash));return {tx_response:{txhash:record.txhash,code:5,height:'100'}};};
+  await f.node('history-list').children[1].onclick();
+  assert.equal(f.node('history').hidden,true);
+  assert.equal(f.node('progress-title').textContent,'Transaction failed on-chain.');
+  assert.equal(f.calls.broadcast,1);
 });

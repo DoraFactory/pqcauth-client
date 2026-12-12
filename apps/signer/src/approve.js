@@ -1,7 +1,7 @@
 import {algorithmName, algorithmLabel, supportsSlh, readAlgorithm, readCreateAlgorithms, syncCreateRecovery, renderAlgorithmChoices, assertChainAlgorithm} from './algorithm-ui.js';
 import { downloadBackup } from './download.js';
 import {exportOptions,resetExport} from './backup-form.js';
-import { acceptsBackup,isPlainBackup } from '@dorafactory/pqcauth-core/backup';
+import { acceptsBackup,isExpandedBackup,isPlainBackup } from '@dorafactory/pqcauth-core/backup';
 import { setupSignerLanguage } from './language.js';
 import { accountName, nameKey, requiredAccountName } from './accounts.js';
 import { renderOperationReview } from './review-ui.js';
@@ -152,7 +152,7 @@ function render(){
   const verifiedInfo=[];
   if(restoreVerified&&verifiedImport){
     if(!mismatch)verifiedInfo.push(backupIdentity(verifiedImport));
-    if(verifiedImport.nativeArmor)verifiedInfo.push(tr('This key also controls its native ML-DSA account.'));
+    if(verifiedImport.expanded)verifiedInfo.push(tr('This key also controls its native ML-DSA account.'));
   }
   $('verified-import-info').hidden=!verifiedInfo.length;
   $('verified-import-info').textContent=verifiedInfo.join(' · ');
@@ -363,7 +363,7 @@ $('import-confirm').onclick=()=>run(async()=>{
     status('Checking your backup…');
     await call('verifyRestore',{record:stagedBackup.record,password:$('password').value,replaceMismatch:mismatch,expectedLocalSigning:vault?.signingPublicKey,expectedLocalRecovery:vault?.recoveryPublicKey,expectedRegistered:mismatch?onChain:undefined});await guard();
     const {role,algorithm,public_key_sha256}=stagedBackup.record;
-    verifiedImport={role,algorithm,public_key_sha256,nativeArmor:!!stagedBackup.record.armor};
+    verifiedImport={role,algorithm,public_key_sha256,expanded:!!stagedBackup.record.armor||isExpandedBackup(stagedBackup.record)};
     $('confirm-replacement').checked=false;$('replacement-details').open=false;clearInputs();stagedBackup=null;restoreVerified=true;gate.setAccountState('restore-verified');
     status(mismatch?'':'Backup verified. Finish device setup to save this key.');return;
   }
