@@ -1,5 +1,5 @@
 import {reviewMessageDetails} from '@dorafactory/pqcauth-sdk/explorer-messages';
-import {algorithmLabel} from './algorithm-ui.js';
+import {algorithmName} from './algorithm-ui.js';
 import {formatDora} from '@dorafactory/pqcauth-sdk';
 
 // Build from validated fields, never by parsing display text or inserting HTML.
@@ -19,8 +19,8 @@ export function renderExplorerReview(doc,root,plan,tr=s=>s){
     nodes.push(article);
   }
   const meta=el('dl','transaction-meta');
-  meta.append(row(tr('Signing algorithm'),algorithmLabel(plan.signingAlgorithm,doc.documentElement?.lang)),
-    row(tr('Recovery algorithm'),algorithmLabel(plan.recoveryAlgorithm,doc.documentElement?.lang)));
+  meta.append(row(tr('Signing algorithm'),algorithmName(plan.signingAlgorithm,doc.documentElement?.lang)),
+    row(tr('Recovery algorithm'),algorithmName(plan.recoveryAlgorithm,doc.documentElement?.lang)));
   meta.append(row(tr('Network fee'),formatDora(plan.feeAmount)+' DORA'));
   if(plan.memo){const memo=row(tr('Memo'),plan.memo);memo.className+=' transaction-memo';meta.append(memo);}
   meta.append(row(tr('Valid through block'),String(plan.timeoutHeight)));
@@ -46,9 +46,9 @@ export function renderOperationReview(doc,root,plan,tr=s=>s){
   if(plan.kind==='rotate'){
     const bridge=el('div','rotation-bridge');
     const oldNode=el('div','rotation-node');
-    oldNode.append(el('strong','',tr('Current signing key')),el('span','',algorithmLabel(plan.signingAlgorithm,doc.documentElement?.lang)),el('small','',tr('Active until the change takes effect')));
+    oldNode.append(el('strong','',tr('Current signing key')),el('span','',algorithmName(plan.signingAlgorithm,doc.documentElement?.lang)),el('small','',tr('Active until the change takes effect')));
     const newNode=el('div','rotation-node is-new');
-    newNode.append(el('strong','',tr('Replacement signing key')),el('span','',algorithmLabel(plan.newSigningAlgorithm,doc.documentElement?.lang)),el('small','',tr('Activates in the next block after confirmation')));
+    newNode.append(el('strong','',tr('Replacement signing key')),el('span','',algorithmName(plan.newSigningAlgorithm,doc.documentElement?.lang)),el('small','',tr('Activates in the next block after confirmation')));
     bridge.append(oldNode,el('span','rotation-arrow','→'),newNode);
     article.append(bridge);
   }
@@ -56,8 +56,8 @@ export function renderOperationReview(doc,root,plan,tr=s=>s){
   if(plan.kind==='cancelRecovery'){
     meta.append(row('Pending signing key ID',plan.pendingKeyId),row('Recovery activation block',plan.effectiveHeight));
   }
-  if(plan.kind!=='rotate')meta.append(row('Signing algorithm',algorithmLabel(plan.signingAlgorithm,doc.documentElement?.lang)));
-  meta.append(row('Recovery algorithm',algorithmLabel(plan.recoveryAlgorithm,doc.documentElement?.lang)));
+  if(plan.kind!=='rotate')meta.append(row('Signing algorithm',algorithmName(plan.signingAlgorithm,doc.documentElement?.lang)));
+  meta.append(row('Recovery algorithm',algorithmName(plan.recoveryAlgorithm,doc.documentElement?.lang)));
   meta.append(row('Network fee',formatDora(plan.feeAmount)+' DORA'));
   if(plan.memo){const memo=row('Memo',plan.memo);memo.className+=' transaction-memo';meta.append(memo);}meta.append(row('Valid through block',String(plan.timeoutHeight)));
   root.replaceChildren(article,meta,el('p','transaction-next',tr('After this approval, confirm the same operation in Keplr.')));

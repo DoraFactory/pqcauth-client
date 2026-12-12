@@ -120,7 +120,10 @@ export class Keyring {
   async account(owner){return (await this.storage.get(vaultKey(owner)))[vaultKey(owner)]||null;}
   async accountView(owner){
     await this.status();const v=await this.account(owner);if(!v)return null;
-    return {...v,signingAlgorithm:roleAlgorithm(v,'signing'),recoveryAlgorithm:roleAlgorithm(v,'recovery'),
+    // Older vaults may still need backup verification. The UI only needs their format.
+    const records={signing:v.records.signing};
+    if(v.records.recovery)records.recovery={v:v.records.recovery.v};
+    return {...v,records,signingAlgorithm:roleAlgorithm(v,'signing'),recoveryAlgorithm:roleAlgorithm(v,'recovery'),
       ...(v.rotation?{rotation:{...v.rotation,algorithm:selectedAlgorithm(v.rotation.algorithm)}}:{}),recoveryAvailable:!!this.session&&this.recoveryDrafts.has(owner)};
   }
   recoveryProof(v,keys){
@@ -224,6 +227,34 @@ export class Keyring {
     if(!sameStoredValue(staged,{...next,records:{signing:next.records.signing}}))throw Error('Converted account verification failed');
     if(next.records.recovery)staged.records.recovery=next.records.recovery;else staged.recoveryIsolation=1;
     const result=await this.save(owner,staged,guard,beforeSave);await this.storage.remove(stage);return result;
+  });}
+  syncRecovery(owner,previous,registered,checkChain){return this.serial(async()=>{
+    const guard=this.capture(),v=await this.account(owner);
+    if(v?.owner!==owner || v.records.signing?.v!==3 || v.records.recovery || this.recoveryDrafts.has(owner) ||
+       !v.recoveryPublicKey || !sameKeys(v,previous) || !sameRole(v,registered,'signing') ||
+       !registered.recoveryPublicKey || registered.recoveryPublicKey===v.signingPublicKey ||
+       registered.recoveryPublicKey===v.recoveryPublicKey)
+      throw Error('Saved keys changed. Reopen the connection request.');
+    const id=roleAlgorithm(registered,'recovery');
+    if(unb64(registered.recoveryPublicKey).length!==algorithmInfo(id).publicKeyBytes)
+      throw Error('Invalid key size');
+    // Check the actual encrypted signing record, not only its public metadata.
+    const signing=v.records.signing;
+    if(selectedAlgorithm(signing.algorithm)!==roleAlgorithm(v,'signing') ||
+       await sha256(unb64(v.signingPublicKey))!==signing.public_key_sha256)throw Error('Signing key mismatch');
+    // seed() checks the derived public fingerprint before returning.
+    const seed=await this.seed(signing,owner,'signing');
+    seed.fill(0);
+    const next={...v,recoveryAlgorithm:id,recoveryPublicKey:registered.recoveryPublicKey,
+      verified:{...v.verified,recovery:false}};
+    // An external rotation cannot attest to a backup or reuse the old registration proof.
+    delete next.recoveryProof;
+    delete next.expectedRecoveryHash;
+    delete next.recoveryIsolation;
+    await this.save(owner,next,guard,async()=>{
+      await checkChain();
+      if(!sameStoredValue(v,await this.account(owner)))throw Error('Saved keys changed. Reopen the connection request.');
+    });
   });}
   rotationBackup(owner, registered, beforeSave, newSigningAlgorithm) {
     return this.serial(async () => {
@@ -345,6 +376,8 @@ export class Keyring {
   verifyExport(owner,record,password){return this.serial(async()=>{
     const guard=this.capture(),v=await this.account(owner),role=record?.role;
     if(!v||!['signing','recovery'].includes(role))throw Error('Backup format, network, account, or key role mismatch');
+    if(role==='recovery'&&!v.records.recovery&&!this.recoveryDrafts.has(owner))
+      throw Error('Keep your recovery backup offline.');
     const expanded=isExpandedBackup(record);
     const seed=expanded?readExpandedBackup(record,binding(owner,role)):await readBackupSeed(record,password,binding(owner,role));
     try{const id=backupAlgorithm(record);
@@ -383,6 +416,10 @@ export class Keyring {
     const guard=this.capture(),role=record?.role;
     if(!['signing','recovery'].includes(role))throw Error('Invalid backup role');
     const v=await this.account(owner);
+    // A registered account needs only its signing backup. Preserve the one-time
+    // verification path for an older local recovery record before removing it.
+    if(role==='recovery' && (onChain || v?.verified.recovery) && !v?.records.recovery)
+      throw Error('Keep your recovery backup offline.');
     if(v?.records.signing && v.records.signing.v!==3)throw Error('Convert this account to the signer password first.');
     const id=backupAlgorithm(record);
     const seed=await readBackupSeed(record,password,binding(owner,role)),keys=generateKeyPair(id,seed);
@@ -410,7 +447,9 @@ export class Keyring {
           if(!v.recoveryPublicKey&&!v.expectedRecoveryHash&&!record.peer_sha256&&!confirmLegacyPair)throw Error('Confirm the two legacy fingerprints before continuing.');
         }
         delete next.expectedRecoveryHash;
-        next.recoveryProof=this.recoveryProof(next,keys);delete next.records.recovery;next.recoveryIsolation=1;
+        if(onChain)delete next.recoveryProof;
+        else next.recoveryProof=this.recoveryProof(next,keys);
+        delete next.records.recovery;next.recoveryIsolation=1;
       }
       const result=await this.save(owner,next,guard,beforeSave);
       if(role==='recovery'){

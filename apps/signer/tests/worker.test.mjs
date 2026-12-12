@@ -467,6 +467,31 @@ test('trusted worker selects algorithms at a pinned height and withholds invalid
         await internal('reject',win);assert.equal((await pending).ok,false);
       }
     }
+    await begin('connect',wallet);
+    const previous=(await must('reviewAccount')).keys;
+    const savedSigning=structuredClone(saved[vaultKey(owner)].records.signing);
+    state.recoveryKey={publicKey:b64(new Uint8Array(32).fill(27)),algorithm:2};
+    Object.assign(state.policy.policy,{policy_version:'2',recovery_key_id:'4'});
+    const registered=(await must('reviewAccount')).keys;
+    const sync={previous,registered,confirm:true,policyVersion:'2',recoveryKeyId:'4'};
+    for(const patch of [{confirm:false},{policyVersion:'1'},{recoveryKeyId:'2'},{registered:previous}]){
+      assert.equal((await invoke('syncRecovery',{...sync,...patch})).ok,false);
+    }
+    let reads=0;
+    SignerChain.prototype.snapshot=async()=>{
+      const snap=structuredClone(state);
+      if(++reads===2)snap.policy.policy.policy_version='3';
+      return snap;
+    };
+    assert.match((await invoke('syncRecovery',sync)).error,/Registered keys changed/);
+    assert.equal(saved[vaultKey(owner)].recoveryPublicKey,previous.recoveryPublicKey);
+    SignerChain.prototype.snapshot=async()=>structuredClone(state);
+    const refreshed=await must('syncRecovery',sync);
+    assert.equal(refreshed.recoveryPublicKey,registered.recoveryPublicKey);
+    assert.deepEqual(refreshed.records,{signing:savedSigning});
+    assert.equal(webResponse,undefined);
+    await must('connect');
+    assert.equal((await pending).result.recoveryAlgorithm,2);
   }finally{
     barrier?.resolve();Date.now=now;SignerChain.prototype.snapshot=snapshot;
     if(win){await invoke('lock');await internal('reject',win);}

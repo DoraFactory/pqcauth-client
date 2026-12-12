@@ -492,3 +492,46 @@ test('creating a draft preserves recovery access when the network goes offline a
   assert.equal((await keyring.exportBackup(owner,'recovery')).role,'recovery');
   assert.equal(storage.saved[vaultKey(owner)].records.recovery,undefined);
 });
+
+test('registered recovery material stays offline and public refresh preserves the encrypted signing key',async()=>{
+  const {keyring,storage}=await fixture(),{owner}=wallet;
+  const before=await keyring.createAccount(owner);
+  const original=await keyring.exportBackup(owner,'recovery');
+  const next={...before,recoveryAlgorithm:2,recoveryPublicKey:b64(new Uint8Array(32).fill(29))};
+  const sync=(expected,registered,check=async()=>{})=>keyring.syncRecovery(owner,expected,registered,check);
+  await assert.rejects(sync(before,next),/Saved keys changed/);
+  await keyring.importBackup(owner,original,'',null);
+  await assert.rejects(keyring.importBackup(owner,original,'',before),/offline/);
+  await assert.rejects(keyring.importBackup(owner,original,'',null),/offline/);
+  await assert.rejects(keyring.verifyExport(owner,original),/offline/);
+  for(const changed of [{signingAlgorithm:2},{signingPublicKey:before.recoveryPublicKey},{recoveryAlgorithm:1},{recoveryAlgorithm:9}]){
+    await assert.rejects(sync(before,{...next,...changed}));
+  }
+  await assert.rejects(sync(before,next,async()=>keyring.lock()),/locked/i);
+  await keyring.unlock(password);
+  assert.equal(storage.saved[vaultKey(owner)].recoveryPublicKey,before.recoveryPublicKey);
+  await sync(before,next);
+  const v=await keyring.account(owner);
+  assert.deepEqual(v.records,{signing:before.records.signing});
+  assert.equal(v.recoveryProof,undefined);
+  assert.equal(v.verified.recovery,false);
+  assert.equal(v.recoveryAlgorithm,2);
+  assert.equal(v.recoveryPublicKey,next.recoveryPublicKey);
+  await assert.rejects(sync(before,next),/Saved keys changed/);
+  await sync(next,before);
+  assert.deepEqual((await keyring.account(owner)).records,v.records);
+  await assert.rejects(keyring.exportBackup(owner,'recovery'),/not stored/);
+});
+
+test('legacy recovery backup can be verified once without returning ciphertext or issuing another proof',async()=>{
+  const {keyring,storage}=await fixture(),{owner}=wallet;
+  const legacy=await oldPasswordVault(password);
+  legacy.verified={signing:true,recovery:false};
+  await storage.set({[vaultKey(owner)]:legacy});
+  await keyring.migrate(owner,password);
+  assert.deepEqual((await keyring.accountView(owner)).records.recovery,{v:2});
+  const result=await keyring.importBackup(owner,legacy.records.recovery,password,legacy);
+  assert.equal(result.records.recovery,undefined);
+  assert.equal(result.recoveryProof,undefined);
+  await assert.rejects(keyring.importBackup(owner,legacy.records.recovery,password,legacy),/offline/);
+});

@@ -29,6 +29,11 @@ function fixture(initial,registered=false,waitForSnapshot=false,withoutSaved=fal
   const reviewAccount=()=>engine.readReviewAccount(chain,wallet.owner,async()=>{});
   const keyringCall=async(action,args={})=>{await serviceReady;sent.push({action,args});
     if(action==='reviewAccount')return reviewAccount();
+    if(action==='syncRecovery'){
+      assert.equal(args.confirm,true);
+      await keyring.syncRecovery(wallet.owner,args.previous,args.registered,async()=>assert.ok(vaultTools.sameKeys((await reviewAccount()).keys,args.registered)));
+      return keyring.accountView(wallet.owner);
+    }
     if(action==='discardRotation')return keyring.discardRotation(wallet.owner,args.publicKey,await reviewAccount(),async()=>{});
     if(action==='rotationBackup')return keyring.rotationBackup(wallet.owner,(await reviewAccount()).keys,async()=>{},args.newSigningAlgorithm);
     if(action==='verifyRotationBackup')return keyring.verifyRotationBackup(wallet.owner,args.record,async()=>{});
@@ -316,7 +321,7 @@ test('all direct operation review branches show one fee and preserve full destin
  const text=n=>[n.textContent||'',...(n.children||[]).map(text)].join('\n');
  for(const kind of ['send','delegate','register','enable','disable','transfer','rotate','cancelRecovery']){
   const root=node();renderOperationReview(doc,root,{kind,pendingKeyId:'3579',effectiveHeight:'12346',v:2,signingAlgorithm:2,recoveryAlgorithm:1,newSigningAlgorithm:1,amount:'1000000000000000000',recipient:'full-recipient',validator:'full-validator',feeAmount:'1000000000000000',timeoutHeight:'12345',memo:'Keep full memo'});
-  const review=text(root);assert.match(review,/SLH-DSA-SHA2-128s · Category 1/);assert.match(review,/ML-DSA-65 · Category 3/);
+  const review=text(root);assert.match(review,/SLH-DSA-SHA2-128s/);assert.match(review,/ML-DSA-65/);assert.doesNotMatch(review,/Category/);
   if(kind==='rotate'){assert.match(review,/Current signing key\nSLH-DSA/);assert.match(review,/Replacement signing key\nML-DSA/);}
   if(kind==='cancelRecovery'){assert.match(review,/Cancel pending recovery/);assert.match(review,/3579/);assert.match(review,/12346/);assert.doesNotMatch(review,/next block/);}
   assert.equal((review.match(/Network fee/g)||[]).length,1);assert.ok(review.includes('Keep full memo'));assert.ok(review.includes('12345'));
@@ -500,4 +505,45 @@ test('an unknown plan version is rejected before the trusted UI renders its card
   assert.match(f.node('status').textContent,/Unsupported signing plan version/);
   assert.equal(f.node('approve').hidden,true);
   assert.equal(f.node('explorer-review').children.length,0);
+});
+
+test('connection after CLI recovery rotation requires a public fingerprint review then separate site consent',async()=>{
+  const first=fixture();await first.ready();await createNamed(first);
+  const saved=structuredClone(first.saved),v=saved[vaultTools.vaultKey(wallet.owner)];
+  v.verified={signing:true,recovery:true};
+  const next={...v,recoveryAlgorithm:2,recoveryPublicKey:bytes.b64(new Uint8Array(32).fill(22))};
+  const f=fixture(undefined,false,false,false,undefined,false,saved);
+  f.chain.state.params.params={slh_verification_gas_floor:'1800'};
+  f.chain.setRegistered(next);await f.ready();
+  assert.equal(f.node('recovery-sync').hidden,false);
+  for(const id of ['continue','backups','import-backup','save-restore','approve'])assert.equal(f.node(id).hidden,true,id);
+  const rows=f.node('sync-keys').children;
+  for(const [i,pair] of [v,next].entries()){
+    assert.ok(rows[i].children[1].textContent.includes(await bytes.sha256(bytes.unb64(pair.recoveryPublicKey))));
+  }
+  assert.equal(f.node('sync-recovery').disabled,true);
+  f.node('sync-confirm').checked=true;f.node('sync-confirm').onchange();
+  assert.equal(f.node('sync-recovery').disabled,false);
+  await f.node('sync-recovery').onclick();
+  assert.equal(f.node('continue').hidden,false);
+  assert.equal(f.node('recovery-sync').hidden,true);
+  assert.equal(f.sent.some(m=>['connect','saveRestore','import','approve'].includes(m.action)),false);
+  assert.deepEqual(f.saved[vaultTools.vaultKey(wallet.owner)].records,v.records);
+});
+
+test('locking during a recovery file read discards its late result',async()=>{
+  const first=fixture();await first.ready();await createNamed(first);await verifyNewBackup(first);
+  const recovery=await first.keyring.exportBackup(wallet.owner,'recovery');
+  first.lock();
+  const f=fixture(undefined,false,false,false,undefined,false,first.saved);await f.ready();
+  const read=Promise.withResolvers();
+  f.node('file').files=[{name:'recovery.json',size:200,text:()=>read.promise}];
+  const pending=f.node('file').onchange();
+  f.lock();
+  read.resolve(JSON.stringify(recovery));
+  await pending;
+  assert.equal(f.run('stagedBackup'),null);
+  assert.equal(f.node('import-confirm').hidden,true);
+  assert.equal(f.sent.some(m=>m.action==='import'),false);
+  assert.equal(f.saved[vaultTools.vaultKey(wallet.owner)].records.recovery,undefined);
 });

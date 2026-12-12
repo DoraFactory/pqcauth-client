@@ -6,6 +6,10 @@
 <div id="feedback" tabindex="-1" class="request-feedback" hidden><span id="status-spinner" class="request-spinner" hidden></span><div><strong id="feedback-title"></strong><p id="status" role="status" aria-live="polite"></p></div></div>
 <button id="retry-load" hidden data-i18n>Retry account check</button>
 <div id="flow-wrap" hidden>
+<section id="recovery-sync" class="saved-keys" hidden>
+  <dl id="sync-keys"></dl>
+  <label><input id="sync-confirm" type="checkbox"><span data-i18n>I checked the new recovery fingerprint against my offline record.</span></label>
+</section>
 <div id="saved-algorithms" class="saved-keys" hidden>
   <dl id="saved-key-roles"></dl>
   <details id="saved-key-details">
@@ -73,4 +77,4 @@
 </section>
 <section id="review-card" tabindex="-1" hidden><h2 data-i18n>Review your operation</h2><div id="explorer-review"></div><details><summary data-i18n>Public key fingerprints</summary><code id="fingerprints"></code></details></section>
 <p id="recovery-isolation-note" class="backup-note" hidden></p></div><input id="file" type="file" hidden></main>
-<footer class="actions approval-actions"><button id="back" hidden data-i18n>Back</button><button id="create-key" class="primary" hidden data-i18n>Create PQC keys</button><button id="convert" class="primary" hidden data-i18n>Update key encryption</button><button id="save-restore" class="primary" hidden data-i18n>Save restored key</button><button id="import-confirm" class="primary" hidden data-i18n>Import backup</button><button id="continue" class="primary" hidden data-i18n>Connect account</button><button id="prepare" class="primary" hidden data-i18n>Review transaction</button><button id="approve" class="primary" hidden data-i18n>Approve signature</button></footer></body></html>
+<footer class="actions approval-actions"><button id="back" hidden data-i18n>Back</button><button id="create-key" class="primary" hidden data-i18n>Create PQC keys</button><button id="convert" class="primary" hidden data-i18n>Update key encryption</button><button id="sync-recovery" class="primary" hidden data-i18n>Update recovery public key</button><button id="save-restore" class="primary" hidden data-i18n>Save restored key</button><button id="import-confirm" class="primary" hidden data-i18n>Import backup</button><button id="continue" class="primary" hidden data-i18n>Connect account</button><button id="prepare" class="primary" hidden data-i18n>Review transaction</button><button id="approve" class="primary" hidden data-i18n>Approve signature</button></footer></body></html>

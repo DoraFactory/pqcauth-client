@@ -232,6 +232,25 @@ async function handleKeyring(message,sender,receivedEpoch,receivedReview,reviewe
     if(expected===null?keys!==null:!sameKeys(expected,keys))throw Error('Registered keys changed. Verify the account again.');
     await guard();
   };
+  if(action==='syncRecovery'){
+    if(p.request.method!=='connect'||args.confirm!==true)throw Error('Confirm the new recovery public key first.');
+    const {previous,registered,policyVersion,recoveryKeyId}=args;
+    const check=async()=>{
+      const {state,keys}=await readReviewAccount(chain,owner,guard);
+      const policy=state.policy?.policy;
+      if(!policy || policy.owner!==owner || !policyVersion || !recoveryKeyId ||
+         !sameKeys(keys,registered) || policy.policy_version!==policyVersion ||
+         policy.recovery_key_id!==recoveryKeyId ||
+         (BigInt(policy.pending_effective_height??0)!==0n && policy.pending_change_kind!=='POLICY_CHANGE_KIND_RECOVER_SIGNING'))
+        throw Error('Registered keys changed. Reopen the connection request.');
+      requireEnabled(state,keys.signingAlgorithm,keys.recoveryAlgorithm);
+      await guard();
+    };
+    await check();
+    await keyring.syncRecovery(owner,previous,registered,check);
+    await guard();
+    return keyring.accountView(owner);
+  }
   if(action==='saveRestore'){
     if(p.request.method!=='connect')throw Error('Connection request required');
     const {keys}=await readReviewAccount(chain,owner,guard);

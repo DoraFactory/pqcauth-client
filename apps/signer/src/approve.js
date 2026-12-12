@@ -8,6 +8,7 @@ import { uiText,translate } from '../../playground/i18n.js';
 import { SIGNER_NETWORK as N } from '@dorafactory/pqcauth-sdk/signer-config';
 import { sha256,unb64 } from '@dorafactory/pqcauth-core/bytes';
 import { keyringCall } from './keyring-client.js';
+import { sameRole } from './vault.js';
 import { mountKeyring } from './keyring-ui.js';
 const $=id=>document.getElementById(id),id=location.hash.slice(1);
 let ctx,vault,state,onChain,prepared,requestedName='',busy=true,finished=false,stagedBackup=null,restoring=false,creating=false,customRecovery=false,accountChecked=false,loadFailed=false,restoreVerified=false,downloadedRole=null,mismatch=false,downloadDigest=null,replacementFingerprints=null,feedbackError=false,fingerprintValues=null;
@@ -16,7 +17,7 @@ const send=(op)=>new Promise((resolve,reject)=>chrome.runtime.sendMessage({op,id
 const call=(action,args={})=>keyringCall(action,args,id);
 const guard=async()=>{if(finished)throw Error('Request closed');const deadline=await send('alive');if(ctx)Object.assign(ctx,deadline);};
 function clearInputs(){for(const n of ['password','legacy-password','legacy-recovery-password','legacy-export-password']){$(n).value='';$(n).type='password';}}
-function discard(){prepared=null;fingerprintValues=null;clearInputs();}
+function discard(){prepared=null;fingerprintValues=null;$('sync-confirm').checked=false;clearInputs();}
 function status(message,error=false){
   feedbackError=error;
   $('feedback').className='request-feedback feedback-'+(error?'error':'info');
@@ -32,12 +33,14 @@ const pulse=setInterval(()=>{if(ctx&&!finished)guard().catch(()=>{finished=true;
 const legacy=()=>!mismatch&&!!vault?.records.signing&&vault.records.signing.v!==3;
 const ready=()=>!mismatch&&!!vault?.records.signing&&!!vault.signingPublicKey&&!!vault.recoveryPublicKey&&!vault.records.recovery&&(onChain||vault.verified.signing&&vault.verified.recovery);
 const backupRole=()=>mismatch||!vault?.verified.signing?'signing':'recovery';
-const restoreFirst=()=>accountChecked&&ctx?.request.method==='connect'&&(!!onChain||restoring)&&(!vault||mismatch)&&!restoreVerified&&!gate.state().loading&&!gate.state().recoveryRequired;
+const syncOnly=()=>mismatch && !!vault?.recoveryPublicKey && vault.records.signing?.v===3 &&
+  !vault.records.recovery && sameRole(vault,onChain,'signing') && vault.recoveryPublicKey!==onChain.recoveryPublicKey;
+const restoreFirst=()=>accountChecked&&!syncOnly()&&ctx?.request.method==='connect'&&(!!onChain||restoring)&&(!vault||mismatch)&&!restoreVerified&&!gate.state().loading&&!gate.state().recoveryRequired;
 const checkingBackup=()=>ctx?.request.method==='connect'&&!!state&&!!vault&&!legacy()&&!ready()&&!importing()&&downloadedRole===backupRole();
 const needsFilePassword=()=>!!stagedBackup&&!isPlainBackup(stagedBackup.record);
 function importing(){
   if(ctx?.request.method!=='connect')return false;
-  if(mismatch)return true;
+  if(mismatch)return !syncOnly();
   return !legacy()&&!ready()&&!!(onChain||restoring||vault)&&!vault?.records[backupRole()]&&!(backupRole()==='recovery'&&vault?.recoveryAvailable);
 }
 const interruptedRecovery=()=>!!vault?.recoveryIsolation&&!onChain&&!vault.verified.recovery&&!vault.records.recovery&&!vault.recoveryAvailable;
@@ -100,13 +103,21 @@ function render(){
   const unlocked=gate.state().unlocked,connecting=ctx.request.method==='connect',convert=legacy();
   const choose=connecting&&accountChecked&&!vault&&!onChain&&!restoring&&!creating&&!restoreVerified&&!gate.state().recoveryRequired;
   const firstRestore=restoreFirst();
-  const backup=connecting&&!!state&&!!vault&&!convert&&!ready()&&!importing(),checking=checkingBackup();
+  const sync=syncOnly();
+  const backup=connecting&&!!state&&!!vault&&!convert&&!ready()&&!importing()&&!sync,checking=checkingBackup();
   uiText('request-kind',connecting?'CONNECTION REQUEST':'SIGNATURE REQUEST');
   uiText('title',!accountChecked?(loadFailed?'Check your account to continue':'Checking your account'):!unlocked&&vault?'Use your existing PQC key':!unlocked?(connecting?'Connect your account':'Review transaction'):convert?'Update this account':!state?'Connect your account':connecting?ready()?'Connect your account':choose?'Set up PQC protection':importing()?'Import your backup':'Save your backups':prepared?'Review your operation':'Review transaction');
   uiText('operation-intent',!accountChecked?(loadFailed?'Account verification did not finish. Retry to continue; no transaction was signed or sent.':'Checking saved keys and on-chain registration. This check does not sign or send a transaction.'):!unlocked&&vault?'An encrypted key is already saved for this account. Continue with that key; no new key will be created.':!unlocked?'Unlock once to manage your accounts. Every signature still needs approval.':convert?'Update the saved key encryption to use your signer password. The key stays the same. Existing backups keep their original passwords.':connecting?ready()?'Share your public account with this website. Each signature still needs your approval.':choose?'First time here? Create a key. Already have a backup? Import it.':importing()?'Select the backup for this account.':'Keep these files so you can restore access if this browser is lost.':'Check the account, operation and network fee before approving.');
   if(interruptedRecovery()&&backupRole()==='recovery'){uiText('title','Resume your recovery backup');uiText('operation-intent','Select the recovery file you saved before this setup was interrupted. Your signing key is unchanged.');}
   if(firstRestore){uiText('title',onChain?'Restore your registered key':'Import your existing key');uiText('operation-intent','Select your signing backup. Only encrypted backups need their original password.');}
-  if(mismatch){
+  $('recovery-sync').hidden=!sync||!unlocked||finished;
+  if(sync){
+    uiText('title','Recovery public key changed');
+    uiText('operation-intent','Your signing key still matches. Check the new public key before updating this device. Keep your recovery backup offline.');
+    if(unlocked)$('sync-keys').replaceChildren(
+      keyRow('Saved recovery key',algorithmName(vault.recoveryAlgorithm)+'\n'+replacementFingerprints['local-key-fingerprints'][1]),
+      keyRow('Registered recovery key',algorithmName(onChain.recoveryAlgorithm)+'\n'+replacementFingerprints['registered-key-fingerprints'][1]));
+  }else if(mismatch){
     uiText('title',restoreVerified?'Replace the key on this device?':'Restore the registered signing key');
     uiText('operation-intent',restoreVerified?'Your backup matches the signing key registered on chain.':'The keys on this device differ from the registered keys. Choose the signing backup for this account.');
   }
@@ -170,7 +181,7 @@ function render(){
   $('legacy-pair').hidden=!legacyPair();
   if(legacyPair())$('pair-fingerprints').textContent=tr('Signing key fingerprint')+' · '+vault.records.signing.public_key_sha256+'\n'+tr('Recovery key fingerprint')+' · '+stagedBackup.record.public_key_sha256;
   $('restart-draft').disabled=busy||!$('restart-confirm').checked;
-  $('recovery-isolation-note').hidden=mismatch||!vault||(!vault.records.recovery&&!vault.recoveryIsolation);
+  $('recovery-isolation-note').hidden=mismatch||!vault||(!vault.records.recovery&&(!!onChain||!vault.recoveryIsolation));
   uiText('recovery-isolation-note',vault?.records.recovery?'An older recovery key is still saved here. Verify its backup to remove the local copy.':'Only the signing key is kept in this signer. Move the downloaded recovery backup offline or to a separate device.');
   uiText('restore-heading',mismatch?'What changes on this device':'Backup verified');
   uiText('restore-help',mismatch?'This replaces the saved keys for this account and disconnects its websites.':'Your backup is verified. Save this existing signing key encrypted on this device to continue. Unregistered accounts must also import their recovery backup.');
@@ -213,6 +224,8 @@ function render(){
   const validName = $('account-naming').hidden || updateNameFeedback();
   $('create-key').disabled = busy || !validName;
   $('save-restore').disabled=busy||(!vault&&!validName)||(mismatch&&!$('confirm-replacement').checked);
+  $('sync-recovery').hidden=!sync||!unlocked||finished||!accountChecked;
+  $('sync-recovery').disabled=busy||!$('sync-confirm').checked;
   $('choose-create').disabled=$('restore').disabled=busy||finished;
   $('convert').disabled=busy||!$('legacy-password').value;
   $('import-confirm').disabled=busy||(needsFilePassword()&&!$('password').value)||(legacyPair()&&!$('confirm-pair').checked);
@@ -220,6 +233,8 @@ function render(){
   for(const key of ['choose-create','restore','download','verify','import-select','backup-back','reveal-backup-password'])$(key).disabled=busy||finished;
   $('retry-load').hidden=!loadFailed||finished;$('retry-load').disabled=busy;
   uiText('feedback-title',feedbackError?'Unable to continue':busy?'Working on your request':'Next step');
+  uiText('approve',busy&&prepared?(registration?'Checking the registration proofs…':'Checking and signing…'):'Approve signature');
+  $('review-card').setAttribute('aria-busy',String(!!prepared&&busy));
   $('reject').disabled=false;$('status-spinner').hidden=!busy||finished||!$('status').textContent;
 }
 function updateNameFeedback() {
@@ -251,7 +266,7 @@ async function run(task){
   const previousStep=stepTarget(),previousRole=backupRole();let succeeded=false;
   busy=true;render();
   try{await task();succeeded=true;}
-  catch(e){discard();restoreVerified=false;gate.setAccountState(vault?'saved':onChain?'registered':'new');await call('discard').catch(()=>{});try{await guard();status(e.message,true);}catch{finished=true;clearInterval(pulse);status('Request closed or expired. Return to the website to start again.',true);}await gate.refresh();try{vault=await call('accountView');}catch{};}
+  catch(e){if(stagedBackup?.record.role==='recovery'){stagedBackup=null;$('file').value='';}discard();restoreVerified=false;gate.setAccountState(vault?'saved':onChain?'registered':'new');await call('discard').catch(()=>{});try{await guard();status(e.message,true);}catch{finished=true;clearInterval(pulse);status('Request closed or expired. Return to the website to start again.',true);}await gate.refresh();try{vault=await call('accountView');}catch{};}
   finally{busy=false;render();if(!succeeded&&feedbackError)$('feedback').focus();if(succeeded&&!finished&&(previousStep!==stepTarget()||previousRole!==backupRole()))$(stepTarget()).focus();}
 }
 $('password').oninput=$('legacy-password').oninput=render;
@@ -270,7 +285,8 @@ $('create-key').onclick = () => run(async () => {
   if (!creating || vault || onChain) throw Error('Existing keys must be reused. Creating replacement keys is not allowed.');
   const name = requiredAccountName($('setup-account-name').value);
   const algorithms = readCreateAlgorithms($, customRecovery, state, document.documentElement.lang);
-  status('Creating your signing and recovery keys');
+  status([algorithms.signingAlgorithm,algorithms.recoveryAlgorithm].includes(2)?
+    'Creating SLH-DSA keys and proof. Keep this window open.':'Creating your signing and recovery keys');
   vault = await call('create', {name, ...algorithms});
   requestedName = name;
   customRecovery = false;
@@ -306,7 +322,8 @@ $('download').onclick=()=>run(async()=>{
 $('backup-back').onclick=()=>{if(busy||finished)return;downloadedRole=null;stagedBackup=null;clearInputs();status('');render();};
 $('verify').onclick=$('import-select').onclick=()=>{$('file').value='';$('file').click();};
 $('file').onchange=()=>run(async()=>{
-  const file=$('file').files[0];if(!file)return;
+  const file=$('file').files[0];$('file').value='';if(!file)return;
+  const epoch=gate.state().epoch;
   if(!importing()&&!checkingBackup())throw Error('Download the backup before selecting a file to verify.');
   stagedBackup=null;clearInputs();
   if(file.size>10000)throw Error('Backup file is too large');
@@ -325,6 +342,8 @@ $('file').onchange=()=>run(async()=>{
     if(Object.hasOwn(record??{},'armor')||!acceptsBackup(record,{owner:ctx.request.args.owner,chain_id:N.chainId,network_id:N.networkId,role:backupRole()}))throw Error('Backup format, network, account, or key role mismatch');
   }
   await guard();
+  if(record.role==='recovery'&&(!gate.state().unlocked||gate.state().epoch!==epoch))
+    throw Error('Signer was locked. Start again.');
   assertChainAlgorithm(record.algorithm,state,document.documentElement.lang);
   $('confirm-pair').checked=false;stagedBackup={record,name:file.name};$('file').value='';status(needsFilePassword()?'Enter the password used for this backup to continue.':'File selected. Verify your backup to continue.');render();$(needsFilePassword()?'password':'import-confirm').focus();
 });
@@ -344,6 +363,17 @@ $('import-confirm').onclick=()=>run(async()=>{
   status(checking?(ready()?'Both backups verified. Connect this account to continue.':'Signing backup verified. Download your recovery backup next.'):(ready()?'Key imported. You can now connect this account.':'Signing key imported. Select your recovery backup next.'));
 });
 $('confirm-replacement').onchange=render;
+$('sync-confirm').onchange=render;
+$('sync-recovery').onclick=()=>run(async()=>{
+  if(!syncOnly()||!$('sync-confirm').checked)throw Error('Confirm the new recovery public key first.');
+  const {signingPublicKey,signingAlgorithm,recoveryPublicKey,recoveryAlgorithm}=vault;
+  const policy=state.policy.policy;
+  vault=await call('syncRecovery',{confirm:true,previous:{signingPublicKey,signingAlgorithm,recoveryPublicKey,recoveryAlgorithm},
+    registered:onChain,policyVersion:policy.policy_version,recoveryKeyId:policy.recovery_key_id});
+  await guard();
+  mismatch=false;replacementFingerprints=null;$('sync-confirm').checked=false;
+  status('Recovery public key updated. Connect to continue.');
+});
 $('save-restore').onclick=()=>run(async()=>{
   const name = vault ? undefined : requiredAccountName($('setup-account-name').value);
   status('Saving the verified key on this device…');
@@ -355,7 +385,9 @@ $('save-restore').onclick=()=>run(async()=>{
 });
 $('continue').onclick=()=>run(async()=>{status('Checking account status…');await call('connect');finished=true;discard();stagedBackup=null;clearInterval(pulse);window.close();});
 $('rotation-download').onclick=()=>run(async()=>{
-  const record=await call('rotationBackup', {newSigningAlgorithm:chosen('rotation-target')});await guard();
+  const newSigningAlgorithm=chosen('rotation-target');
+  if(newSigningAlgorithm===2)status('Preparing the SLH-DSA signing backup. Keep this window open.');
+  const record=await call('rotationBackup', {newSigningAlgorithm});await guard();
   downloadBackup(new Blob([JSON.stringify(record)],{type:'application/json'}), `pqcauth-signing-${record.owner}-${record.public_key_sha256.slice(0,12)}.json`);
   vault=await call('accountView');
   status(vault.rotation?.verified?'Backup verified.':'Download requested. After saving the file, select it here to verify your backup.');
@@ -383,7 +415,10 @@ $('rotation-file').onchange=()=>run(async()=>{
   vault=await call('accountView');$('rotation-file').value='';status('');
 });
 $('prepare').onclick=()=>run(async()=>{
-  status('Checking the account and estimating the network fee…');const result=await call('prepare',{allowRegistrationProofs:ctx.request.args.kind==='register',allowRotationProof:ctx.request.args.kind==='rotate'});await guard();
+  const kind=ctx.request.args.kind;
+  const slowProof=(kind==='rotate'&&vault.rotation?.algorithm===2)||(kind==='register'&&vault.signingAlgorithm===2);
+  status(slowProof?'Preparing the SLH-DSA proof and estimating the fee. Keep this window open.':'Checking the account and estimating the network fee…');
+  const result=await call('prepare',{allowRegistrationProofs:ctx.request.args.kind==='register',allowRotationProof:ctx.request.args.kind==='rotate'});await guard();
   // Validate and render before exposing any approval control.
   const d=result.plan;
   if(d.v!==1 && d.v!==2)throw Error('Unsupported signing plan version. Update PQC Signer and Explorer.');
@@ -397,9 +432,13 @@ $('prepare').onclick=()=>run(async()=>{
   if(d.kind==='rotate'){fingerprints.replacement=await sha256(unb64(d.newSigningPublicKey));await guard();}
   fingerprintValues=fingerprints;prepared=result;status('');
 });
-$('approve').onclick=()=>run(async()=>{status('Checking the latest state and signing');await call('approve');finished=true;discard();stagedBackup=null;clearInterval(pulse);window.close();});
+$('approve').onclick=()=>run(async()=>{
+  const d=prepared.plan;
+  status(d.kind==='register'?'Checking the registration proofs…':
+    d.signingAlgorithm===2?'Signing with SLH-DSA-SHA2-128s. Keep this window open for the final checks.':'Checking the latest state and signing');
+  await call('approve');finished=true;discard();stagedBackup=null;clearInterval(pulse);window.close();});
 const closeRequest=async()=>{finished=true;discard();await send('reject').catch(()=>{});window.close();};
-$('reject').onclick=()=>{if(!finished&&(restoreVerified||vault&&!ready())){$('cancel-warning').hidden=false;$('cancel-warning').scrollIntoView?.({block:'nearest'});}else closeRequest();};
+$('reject').onclick=()=>{if(!finished&&(restoreVerified||vault&&!ready()&&!syncOnly())){$('cancel-warning').hidden=false;$('cancel-warning').scrollIntoView?.({block:'nearest'});}else closeRequest();};
 $('cancel-confirm').onclick=closeRequest;
 $('cancel-back').onclick=()=>{$('cancel-warning').hidden=true;};
 $('keep-working').onclick=async()=>{try{await call('activity');await guard();await gate.refresh();}catch(e){status(e.message,true);}updateDeadline();};
@@ -439,13 +478,16 @@ async function loadAccount(){
     }
     const different=!!(keys&&vault&&(keys.signingPublicKey!==vault.signingPublicKey||keys.recoveryPublicKey!==vault.recoveryPublicKey||labelAlgorithm(keys.signingAlgorithm)!==labelAlgorithm(vault.signingAlgorithm)||labelAlgorithm(keys.recoveryAlgorithm)!==labelAlgorithm(vault.recoveryAlgorithm)));
     if(ctx.request.args.kind==='rotate' && (!keys||BigInt(next.policy.policy.pending_effective_height??0)!==0n))throw Error('A registered account with no pending change is required.');
-    if(different&&ctx.request.method!=='connect')throw Error('Saved keys differ from the chain. Reconnect this account and restore its registered signing backup.');
+    if(different&&ctx.request.method!=='connect')throw Error(sameRole(vault,keys,'signing')?
+      'Recovery public key changed. Reconnect this account to review it.':'Saved keys differ from the chain. Reconnect this account and restore its registered signing backup.');
     if(different&&vault.recoveryAvailable)throw Error('A temporary recovery key is still present. Restore the registered account in a separate browser profile.');
     if(different){
       const fingerprints=pair=>Promise.all([pair.signingPublicKey,pair.recoveryPublicKey,...(pair.rotation?[pair.rotation.publicKey]:[])].map(async key=>{
         try{return key?await sha256(unb64(key)):'Fingerprint unavailable';}catch{return 'Fingerprint unavailable';}
       }));
       replacementFingerprints={'local-key-fingerprints':await fingerprints(vault),'registered-key-fingerprints':await fingerprints(keys)};
+      if(sameRole(vault,keys,'signing')&&vault.recoveryPublicKey&&
+        Object.values(replacementFingerprints).some(row=>!/^[0-9a-f]{64}$/.test(row[1])))throw Error('Fingerprint unavailable');
       await guard();
     }
     mismatch=different;

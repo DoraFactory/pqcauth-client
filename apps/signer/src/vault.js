@@ -42,6 +42,7 @@ export async function verifyBackup(v,record,password,role){
   finally{erase(keys);}
 }
 export async function importBackup(v,record,password,owner,role,onChain){
+  if(role==='recovery'&&onChain)throw Error('Keep your recovery backup offline.');
   const keys=await unlock(record,password,owner,role);
   try{
     const pub=b64(keys.publicKey);
