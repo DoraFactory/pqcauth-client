@@ -24,6 +24,14 @@ export function supportsCurrentSigner(capabilities){
 }
 
 export function assertSignerCapabilities(capabilities,state,kind){
+  // Only new setup and replacement backups require the current export policy.
+  // An existing signer may still be able to cancel a time-sensitive recovery.
+  if((kind==='register'||kind==='rotate'||(kind==='connect'&&!state?.policy?.active_signing_key)) &&
+     !supportsCurrentSigner(capabilities)){
+    const error=Error('Update PQC Signer and reload this page before creating, registering or rotating keys. The installed version lacks the required backup protections.');
+    error.code='SIGNER_UPDATE_REQUIRED';
+    throw error;
+  }
   if((state?.policy?.active_signing_key?.algorithm==='ALGORITHM_SLH_DSA_SHA2_128S' || state?.recoveryKey?.algorithm===2) &&
      !(Array.isArray(capabilities?.algorithms) && capabilities.algorithms.includes(2))){
     const error=Error('This account uses SLH-DSA-SHA2-128s. Update PQC Signer before approving a transaction.');
@@ -81,7 +89,13 @@ export class ExplorerCoordinator {
     guard();
     if(!this.locks)throw Error('Use a browser with account-lock support');
     if(!this.unresolved(owner).some(r=>r.txhash===hash))return null;
-    const response=await this.chain.query('/cosmos/tx/v1beta1/txs/'+hash);
+    let response;
+    try { response=await this.chain.query('/cosmos/tx/v1beta1/txs/'+hash); }
+    catch(e){
+      guard();
+      if(e?.status===404)return null;
+      throw e;
+    }
     guard();
     if(!response?.tx_response)return null;
     const result=txResult(response.tx_response,true);
@@ -106,6 +120,18 @@ export class ExplorerCoordinator {
        state.policy?.policy?.owner!==owner || state.info.address!==owner)return false;
     cancellationTarget(state);
     return assessExpiredTransaction(r,{height:state.height,accountNumber:state.info.account_number,sequence:state.info.sequence??'0'})==='review';
+  }
+  // Informational only. Without a receipt the first usable snapshot is AFTER
+  // timeout, and the next block must still precede activation.
+  cancellationWindow(owner,state){
+    const r=this.pending(owner);
+    if(!r?.timeoutHeight||r.owner!==owner||r.chainId!==N.chainId||r.networkId!==N.networkId||
+       state.policy?.policy?.owner!==owner||state.info?.address!==owner)return null;
+    const timeout=p.uint64(r.timeoutHeight);
+    if(!timeout||timeout<p.uint64(state.height))return null;
+    const reviewHeight=timeout+1n;
+    const lastInclusionHeight=BigInt(cancellationTarget(state).effectiveHeight)-1n;
+    return {reviewHeight:String(reviewHeight),lastInclusionHeight:String(lastInclusionHeight),overlap:reviewHeight<lastInclusionHeight};
   }
   async finishReceipt(owner,hash,result,guard){
     if(!this.locks)throw Error('Use a browser with account-lock support');
@@ -149,8 +175,11 @@ export class ExplorerCoordinator {
     onStage('keplr');
     const identity = await this.identity(owner, guard);
     onStage('detect');
-    await this.signer.request('ping');
+    const capabilities=await this.signer.request('ping');
     guard();
+    const state=await this.chain.snapshot(owner);
+    guard();
+    assertSignerCapabilities(capabilities,state,'connect');
     onStage('signer');
     const account = await this.signer.connect(identity);
     guard();

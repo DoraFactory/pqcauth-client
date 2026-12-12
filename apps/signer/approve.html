@@ -67,12 +67,13 @@
     <label for="rotation-target" id="rotation-target-label" class="algorithm-label"></label>
     <span class="algorithm-select-wrap"><select id="rotation-target" class="algorithm-select"><option value="1" id="rotation-target-ml" selected></option><option value="2" id="rotation-target-slh"></option></select></span>
   </div>
-  <p id="rotation-help" data-i18n>Save the new signing backup. Enter its password again before selecting the file to verify it.</p>
+  <p id="rotation-help" data-i18n>Save the new signing backup, then verify the saved file.</p>
 <label><span data-i18n>Current signer password (required for every export)</span><input id="rotation-password" type="password" autocomplete="off"></label>
 <p class="backup-note" data-i18n>Keep this password. Changing it later will not update saved files.</p>
 <details id="rotation-plain"><summary data-i18n>Export without encryption</summary>
 <label><input type="checkbox" id="rotation-confirm"><span data-i18n>I want one unencrypted file. Anyone with the file can use this key.</span></label></details>
   <button id="rotation-download" type="button" class="primary" data-i18n>Download replacement signing backup</button>
+  <label id="rotation-verify-wrap" hidden><span data-i18n>Password used at export (encrypted files only)</span><input id="rotation-verify-password" type="password" autocomplete="off"></label>
   <button id="rotation-select" type="button" class="primary" hidden data-i18n>Choose replacement backup to verify</button>
   <button id="rotation-discard" type="button" hidden data-i18n>Discard replacement key</button>
   <section id="discard-confirmation" hidden>

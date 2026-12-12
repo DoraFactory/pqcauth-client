@@ -23,6 +23,10 @@ for (const dist of ['dist', 'dist-local', 'dist-store']) {
     const html = await read('apps/signer/' + dist + '/' + page + '.html');
     assert.match(html, /Current signer password \(required for every export\)/);
     assert.doesNotMatch(html, /Keep the file you saved during setup/);
+    if (page === 'approve') {
+      assert.match(html, /id="rotation-verify-password"/);
+      assert.match(html, /Password used at export/);
+    }
   }
   let expected;
   for (const suffix of ['', '-zh']) {
@@ -54,7 +58,7 @@ const signerId = createHash('sha256').update(Buffer.from(publicManifest.key, 'ba
 assert.equal(signerId, UNPACKED_SIGNER_ID, 'Unpacked identity must match the manifest key');
 if (STORE_SIGNER_ID !== null) assert.match(STORE_SIGNER_ID, /^[a-p]{32}$/);
 const portalHtml = await read('apps/portal/dist/index.html');
-for (const id of ['update', 'history', 'history-list', 'cancelRecovery']) {
+for (const id of ['update', 'history', 'history-list', 'cancelRecovery', 'cancel-window', 'network-algorithms', 'setup-note']) {
   assert(portalHtml.includes('id="' + id + '"'), 'Missing Portal element: ' + id);
 }
 const sdk = await import('../apps/portal/dist/explorer.js');

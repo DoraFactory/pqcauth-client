@@ -1156,7 +1156,8 @@
   "Export without encryption": "导出未加密的文件",
   "I want one unencrypted file. Anyone with the file can use this key.": "确认仅本次导出明文。拿到文件的人都能使用这把密钥。",
   "Confirm the unencrypted export or close that option.": "请确认明文导出，或收起该选项。",
-  "Save the new signing backup. Enter its password again before selecting the file to verify it.": "保存新的签名备份。验证时请先再次输入备份密码，再选择文件。",
+  "Save the new signing backup, then verify the saved file.": "保存新的签名备份后，请选择该文件进行验证。",
+  "Password used at export (encrypted files only)": "导出文件时的密码（仅加密备份需要）",
   "Your verified replacement is active. Check both fingerprints before updating this device.": "已验证的候选签名密钥现已生效。请核对两把密钥的指纹后再更新本机。",
   "Registered signing key": "已登记的签名密钥",
   "Recovery key updated. The old recovery file no longer works for this account. Keep the new backup offline.": "恢复密钥已更新，旧恢复文件已无法恢复本账户。请离线保存新备份。",
@@ -1188,5 +1189,14 @@
   "Update PQC Signer to cancel recovery while the network is paused.": "请更新 PQC Signer，以便在网络暂停期间取消恢复。",
   "Check result": "查询结果",
   "Unresolved transactions": "历史未决交易",
-  "Check the existing hash. Do not resend.": "请按原交易哈希查询，勿重复发送。"
+  "Check the existing hash. Do not resend.": "请按原交易哈希查询，勿重复发送。",
+  "Available on this chain: ML-DSA-65 and SLH-DSA-SHA2-128s.": "当前链支持 ML-DSA-65 和 SLH-DSA-SHA2-128s。",
+  "SLH-DSA is not enabled on this chain. ML-DSA-65 is available.": "当前链尚未启用 SLH-DSA，可使用 ML-DSA-65。",
+  "Keep your signing backup. Recovery with only the recovery backup requires dorad and the original wallet signature.": "请保存签名密钥备份。仅剩恢复备份时，需要使用 dorad 命令行工具和原钱包签名来恢复。",
+  "Without a receipt, the earliest review is at block {review}. Cancellation must be included by block {last}.": "若仍未查到回执，最早可在区块 {review} 复核。取消交易最晚须在区块 {last} 入链。",
+  "There is no time to cancel after expiry. Check the original receipt now.": "等待旧交易过期将错过取消窗口，请立即查询原交易回执。",
+  "Update PQC Signer": "请更新 PQC Signer",
+  "Update PQC Signer and reload this page before creating, registering or rotating keys. The installed version lacks the required backup protections.": "当前插件缺少必要的备份保护。请更新 PQC Signer 并刷新页面，再创建、注册或轮换密钥。",
+  "Could not verify the receipt. The record was retained.": "无法核对回执，已保留原记录。",
+  "No receipt yet. The transaction hash is saved. Do not resend.": "暂未查到回执。已保留原交易哈希，请勿重复发送。"
 }

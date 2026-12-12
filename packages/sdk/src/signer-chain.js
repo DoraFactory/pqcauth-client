@@ -30,7 +30,7 @@ export class SignerChain {
     let d;try{d=await r.json();}catch{throw Error(`Testnet returned an unreadable response (${r.status})`);}
     const absent=optional&&r.status===500&&d?.code===2&&d.message==='codespace pqcauth code 5: PQC account policy not found';
     if(!r.ok&&r.status===404&&d?.code===5&&path.startsWith('/cosmos/auth/v1beta1/account_info/'))throw Error('This account has no on-chain record yet. Receive test DORA, then retry.');
-    if(!r.ok&&!absent)throw Error(`Testnet query failed (${r.status})`);
+    if(!r.ok&&!absent)throw Object.assign(Error(`Testnet query failed (${r.status})`),{status:r.status});
     if(!absent&&(!d||typeof d!=='object'||Array.isArray(d)))throw Error(`Testnet returned an unreadable response (${r.status})`);
     if(height){
       const returned=r.headers.get('x-cosmos-block-height');
@@ -124,7 +124,7 @@ export class SignerChain {
     if(params.params?.network_id!==N.networkId||!emergencyModes.includes(params.effective_emergency_mode))throw Error('Testnet identity, version, freshness or emergency state mismatch');
     if(!['ENFORCEMENT_MODE_OPTIONAL','ENFORCEMENT_MODE_REQUIRED_FOR_REGISTERED','ENFORCEMENT_MODE_REQUIRED'].includes(params.effective_enforcement_mode))throw Error('PQC enforcement is disabled or unknown');
     if(account?.info?.address!==owner)throw Error('Invalid chain account or block height');
-    return {height:height.toString(),params,policy,info:account.info,...(recoveryKey?{recoveryKey}:{})};
+    return {height:height.toString(),params,slhEnabled:slhEnabled(params),policy,info:account.info,...(recoveryKey?{recoveryKey}:{})};
   }
 }
 // The website can request cancellation, but only the pinned on-chain policy

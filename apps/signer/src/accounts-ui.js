@@ -1,6 +1,6 @@
 import {algorithmLabel} from './algorithm-ui.js';
 import { downloadBackup } from './download.js';
-import {exportOptions,resetExport} from './backup-form.js';
+import {exportOptions,needsRecoveryPassword,resetExport} from './backup-form.js';
 import { setupSignerLanguage } from './language.js';
 import { keyringCall } from './keyring-client.js';
 import { openExplorer } from './explorer-link.js';
@@ -160,7 +160,7 @@ export function startAccounts(manager = false) {
     $('backup-actions').replaceChildren();
     $('recovery-note').hidden = false;
     $('recovery-note').textContent=tr(current.vault.records.recovery?'An older recovery key is still saved here. Connect this account from Explorer to verify its backup and remove the local copy.':current.vault.verified?.recovery===false&&current.vault.recoveryIsolation?'Recovery backup is unfinished. Connect this account from Explorer to continue.':'Keep the offline backup matching the current on-chain recovery fingerprint. Earlier files may be obsolete.');
-    $('legacy-export-wrap').hidden=current.vault.records.recovery?.v!==2;
+    $('legacy-export-wrap').hidden=!needsRecoveryPassword(current.vault.records.recovery);
     for (const role of ['signing', 'recovery']) if (current.vault.records[role]) {
       const button = el('button', tr(role === 'signing' ? 'Download signing backup' : 'Download recovery backup'), role === 'signing' ? 'primary' : '');
       button.disabled = role === 'signing' && !!draft?.verified;

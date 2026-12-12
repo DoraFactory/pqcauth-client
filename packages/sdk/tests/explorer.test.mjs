@@ -309,3 +309,76 @@ test('archive lookup closes only a matched included receipt, preserving concurre
     await assert.rejects(c.settleArchived(owner,hash),/Invalid unresolved/);
   }
 });
+
+test('legacy exports stop before new account connection, registration and rotation, but not a compatible account connection',async()=>{
+  const {c,chain}=setup();
+  let connected=0,capabilities={version:1,extensionVersion:'0.1.51',algorithms:[1,2],actions:['register','rotate','cancelRecovery']};
+  c.identity=async()=>wallet;
+  c.signer={
+    request:async method=>{assert.equal(method,'ping');return capabilities;},
+    connect:async identity=>{connected++;return identity;},
+    getAccount:()=>assert.fail('stopped before the plugin opens'),
+    sign:()=>assert.fail('no approval requested'),
+  };
+  const expected={code:'SIGNER_UPDATE_REQUIRED'};
+  await assert.rejects(c.connect(owner),expected);
+  await assert.rejects(c.manage('register',owner),expected);
+  assert.equal(connected,0);
+  chain.state.policy=setup(true).chain.state.policy;
+  await assert.rejects(c.manage('rotate',owner),expected);
+  assert.equal(await c.connect(owner),wallet);
+  assert.equal(connected,1);
+  chain.state.policy.active_signing_key=null;
+  await assert.rejects(c.connect(owner),expected);
+  chain.state.policy=null;
+  capabilities={...capabilities,backupVersions:[7,9],encryptedBackupVersions:[7,9],exportRequiresPassword:true,cancelRecoveryDuringPause:true};
+  assert.equal(await c.connect(owner),wallet);
+  assert.equal(connected,2);
+  chain.snapshot=async()=>{throw Error('offline');};
+  await assert.rejects(c.connect(owner),/offline/);
+  assert.equal(connected,2);
+});
+
+test('short cancellation windows show the strict review and last inclusion heights without relaxing pending checks',()=>{
+  const {chain,c}=setup(true),s=chain.state;
+  Object.assign(s.info,{address:owner,sequence:'4'});
+  const old={owner,chainId:N.chainId,networkId:N.networkId,kind:'send',accountNumber:'12',timeoutHeight:'220',sequence:'3',state:'pending',txhash:'A'.repeat(64)};
+  c.persist(owner,old);
+  for(const [delay,count] of [[30,0],[120,0],[121,1],[130,10],[107520,107400]]){
+    const effective=String(102+delay);
+    s.height='102';
+    Object.assign(s.policy.policy,{pending_change_kind:'POLICY_CHANGE_KIND_RECOVER_SIGNING',pending_signing_key_id:'3',pending_policy_version:'2',pending_effective_height:effective});
+    s.policy.active_signing_key.inactive_from_height=effective;
+    const w=c.cancellationWindow(owner,s);
+    assert.deepEqual(w,{reviewHeight:'221',lastInclusionHeight:String(101+delay),overlap:count>0});
+    assert.equal(Math.max(0,Number(w.lastInclusionHeight)-Number(w.reviewHeight)),count);
+    assert.equal(c.canCancelPastPending(owner,s),false);
+    if(count){
+      s.height='220';assert.equal(c.canCancelPastPending(owner,s),false);
+      s.height='221';assert.equal(c.canCancelPastPending(owner,s),true);
+      assert.equal(c.cancellationWindow(owner,s),null);
+      s.height=w.lastInclusionHeight;assert.throws(()=>c.canCancelPastPending(owner,s),/closed/);
+    }
+    assert.deepEqual(c.pending(owner),old);
+  }
+  s.height='9007199254740993';
+  s.policy.policy.pending_effective_height=s.policy.active_signing_key.inactive_from_height='9007199254741000';
+  c.persist(owner,{...old,timeoutHeight:'9007199254740994'});
+  assert.deepEqual(c.cancellationWindow(owner,s),{reviewHeight:'9007199254740995',lastInclusionHeight:'9007199254740999',overlap:true});
+});
+
+test('archived receipt 404 means not found, other failures remain errors, no record is lost',async()=>{
+  const {SignerChain}=await import('../src/signer-chain.js');
+  const {c,map}=setup(true),hash='E'.repeat(64);
+  const old={owner,chainId:N.chainId,networkId:N.networkId,state:'pending',txhash:hash};
+  map.set(c.historyKey(owner),JSON.stringify([old]));
+  for(const status of [404,500,502]){
+    c.chain=new SignerChain(async(url,options)=>{
+      assert.equal(options.method,'GET');assert.ok(url.endsWith('/'+hash));
+      return Response.json({code:5,message:'not found'},{status});
+    });
+    if(status===404)assert.equal(await c.settleArchived(owner,hash),null);
+    else await assert.rejects(c.settleArchived(owner,hash),{status});
+    assert.deepEqual(c.unresolved(owner),[old]);
+  }
+});

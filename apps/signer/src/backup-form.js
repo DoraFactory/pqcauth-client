@@ -1,3 +1,9 @@
+// The worker exposes only the record version for saved recovery keys.
+// Encrypted portable seeds still need their own password after migration.
+export function needsRecoveryPassword(record) {
+  return [2,4,7].includes(record?.v);
+}
+
 // A plaintext choice is valid for one download only.
 export function resetExport(get, prefix) {
   get(prefix+'-password').value='';

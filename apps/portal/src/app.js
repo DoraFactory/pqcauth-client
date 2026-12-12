@@ -50,19 +50,30 @@ function render(){
     $(kind).hidden=!available||(kind==='disable'&&snapshot?.params.effective_enforcement_mode!=='ENFORCEMENT_MODE_OPTIONAL');$(kind).disabled=busy||!!pending||!!changing||paused||(keysPaused&&['register','rotate'].includes(kind));
   }
   const recovering=changing && policy.pending_change_kind==='POLICY_CHANGE_KIND_RECOVER_SIGNING';
-  let allowed=false;
+  let allowed=false,windowInfo=null;
   if(recovering&&BigInt(policy.pending_effective_height)>BigInt(snapshot.height)+1n){
-    try{allowed=client.canCancelPastPending(wallet.bech32Address,snapshot);}catch{ /* Require a fresh valid snapshot. */ }
+    try{
+      allowed=client.canCancelPastPending(wallet.bech32Address,snapshot);
+      if(!allowed)windowInfo=client.cancellationWindow(wallet.bech32Address,snapshot);
+    }catch{ /* Require a fresh valid snapshot. */ }
   }
   $('operations').hidden=!wallet||!snapshot||(!account&&!recovering)||(!!pending&&!recovering);
   $('cancelRecovery').hidden=!recovering;
   $('cancelRecovery').disabled=busy||!allowed;
   for(const id of ['wallet','connect-signer','refresh'])$(id).disabled=busy;
   uiText('state',!wallet?'':!snapshot?'Account status has not been checked yet.':!policy?'PQC protection is not registered.':changing?'Protection change is awaiting activation. Refresh shortly.':policy.self_enforced||globallyRequired?'PQC protection is active.':'PQC protection is off. Registered keys are retained.');
+  uiText('network-algorithms',!snapshot?'':snapshot.slhEnabled?'Available on this chain: ML-DSA-65 and SLH-DSA-SHA2-128s.':'SLH-DSA is not enabled on this chain. ML-DSA-65 is available.');
+  $('setup-note').hidden=!snapshot||!!policy;
+  uiText('cancel-window',windowInfo?
+    (windowInfo.overlap?'':'There is no time to cancel after expiry. Check the original receipt now.\n')+
+    `Without a receipt, the earliest review is at block ${windowInfo.reviewHeight}. Cancellation must be included by block ${windowInfo.lastInclusionHeight}.`:'');
   renderHistory();
   uiText('operation-help',recovering&&pending&&allowed?'An expired transaction is still unresolved. Cancellation needs a new approval. The old transaction will not be sent again.':recovering?'Use your current signing key to cancel before the replacement takes effect.':!policy?'Confirm registration in PQC Signer, then in Keplr.':policy.self_enforced?'Test a transfer of 0.001 DORA to yourself, or manage your protection.':'Re-enable protection with your existing keys.');
 }
-async function run(task){if(busy)return;busy=true;try{render();await task();}catch(e){progress('Operation stopped',e.message);}finally{busy=false;render();}}
+async function run(task){if(busy)return;busy=true;try{render();await task();}catch(e){
+  if(e.code==='SIGNER_UPDATE_REQUIRED')$('update').hidden=false;
+  progress(e.code==='SIGNER_UPDATE_REQUIRED'?'Update PQC Signer':'Operation stopped',e.message);
+}finally{busy=false;render();}}
 const walletArgs=()=>({owner:wallet.bech32Address,walletPublicKey:b64(wallet.pubKey)});
 async function refresh(){
   const s=session.capture();
@@ -85,8 +96,11 @@ function renderHistory(){
     button.onclick=()=>run(async()=>{
       const s=session.capture();
       if(s.owner!==record.owner)return;
-      const result=await client.settleArchived(s.owner,record.txhash);s.assert();
-      if(!result)throw Error('Transaction outcome is still pending.');
+      let result;
+      try{result=await client.settleArchived(s.owner,record.txhash);}
+      catch{s.assert();progress('Check result','Could not verify the receipt. The record was retained.');return;}
+      s.assert();
+      if(!result){progress('Check result','No receipt yet. The transaction hash is saved. Do not resend.');return;}
       progress(result.state==='confirmed'?'Transaction confirmed.':'Transaction failed on-chain.',result.txhash);
     });
     list.append(hash,button);
@@ -109,9 +123,12 @@ $('refresh').onclick=()=>run(async()=>{progress('Checking account status','Readi
 $('connect-signer').onclick=()=>run(async()=>{
   const s=session.capture();progress('Connect PQC Signer','Open the PQC Signer window. Create or import your PQC key there, then approve the connection.');
   let capabilities;try{capabilities=await signer.request('ping');}catch(e){$('install').hidden=false;throw e;}
-  const state=await chain.snapshot(s.owner);s.assert();assertSignerCapabilities(capabilities,state);
+  s.assert();
+  $('install').hidden=true;
   $('update').hidden=supportsCurrentSigner(capabilities);
-  $('install').hidden=true;const a=await signer.connect(walletArgs());s.assert();account=a;await refresh();$('progress').close();
+  const state=await chain.snapshot(s.owner);s.assert();
+  assertSignerCapabilities(capabilities,state,'connect');
+  const a=await signer.connect(walletArgs());s.assert();account=a;await refresh();$('progress').close();
 });
 for(const kind of ['register','transfer','disable','enable','rotate','cancelRecovery'])$(kind).onclick=()=>run(async()=>{
   const s=session.capture();

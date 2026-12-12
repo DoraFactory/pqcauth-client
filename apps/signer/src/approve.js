@@ -1,6 +1,6 @@
 import {algorithmName, algorithmLabel, supportsSlh, readAlgorithm, readCreateAlgorithms, syncCreateRecovery, renderAlgorithmChoices, assertChainAlgorithm} from './algorithm-ui.js';
 import { downloadBackup } from './download.js';
-import {exportOptions,resetExport} from './backup-form.js';
+import {exportOptions,needsRecoveryPassword,resetExport} from './backup-form.js';
 import { acceptsBackup,isExpandedBackup,isPlainBackup } from '@dorafactory/pqcauth-core/backup';
 import { setupSignerLanguage } from './language.js';
 import { accountName, nameKey, requiredAccountName } from './accounts.js';
@@ -17,7 +17,7 @@ const tr=s=>translate(s,document.documentElement.lang);
 const send=(op)=>new Promise((resolve,reject)=>chrome.runtime.sendMessage({op,id},r=>chrome.runtime.lastError||!r?.ok?reject(Error(r?.error||'Signer request closed or expired')):resolve(r.result)));
 const call=(action,args={})=>keyringCall(action,args,id);
 const guard=async()=>{if(finished)throw Error('Request closed');const deadline=await send('alive');if(ctx)Object.assign(ctx,deadline);};
-function clearInputs(){resetExport($,'download');resetExport($,'rotation');for(const n of ['password','legacy-password','legacy-recovery-password','legacy-export-password']){$(n).value='';$(n).type='password';}}
+function clearInputs(){resetExport($,'download');resetExport($,'rotation');for(const n of ['password','legacy-password','legacy-recovery-password','legacy-export-password','rotation-verify-password']){$(n).value='';$(n).type='password';}}
 function discard(){prepared=null;fingerprintValues=null;$('sync-confirm').checked=false;clearInputs();}
 function status(message,error=false){
   feedbackError=error;
@@ -160,8 +160,9 @@ function render(){
   const rotating=!connecting&&ctx.request.args.kind==='rotate';
   const needsRotationFile=rotating&&!vault?.rotation?.verified;
   $('rotation-backup').hidden=!rotating||!unlocked||!accountChecked||finished||convert||!!prepared;
-  uiText('rotation-help',vault?.rotation?.verified?'Replacement backup verified.':'Save the new signing backup. Enter its password again before selecting the file to verify it.');
+  uiText('rotation-help',vault?.rotation?.verified?'Replacement backup verified.':'Save the new signing backup, then verify the saved file.');
   $('rotation-select').hidden=!vault?.rotation || vault.rotation.verified;
+  $('rotation-verify-wrap').hidden=$('rotation-select').hidden;
   if ($('rotation-backup').hidden || vault?.rotation?.publicKey !== discardTarget) discardTarget = null;
   $('discard-confirmation').hidden=!discardTarget;
   $('confirm-discard').disabled=busy;
@@ -216,7 +217,7 @@ function render(){
   uiText('verification-step',backupRole()==='signing'?'Step 2 of 4: verify signing backup':'Step 4 of 4: verify recovery backup');
   uiText('backup-heading',backupRole()==='signing'?'Signing backup':'Recovery backup');
   uiText('backup-purpose',backupRole()==='signing'?'Use this file to restore your everyday signing key.':vault?.records.recovery?'This older recovery key will remain until you verify its backup. After verification, the local private-key record is removed. Keep the file offline or on another device.':'The recovery key is temporary and is not saved by this version. Download and verify this file before closing or locking the signer. Keep it offline or on another device.');
-  $('legacy-export-wrap').hidden=vault?.records[backupRole()]?.v!==2;
+  $('legacy-export-wrap').hidden=backupRole()!=='recovery'||!needsRecoveryPassword(vault?.records.recovery);
   uiText('backup-step',backupRole()==='signing'?'Step 1 of 4: download signing backup':'Step 3 of 4: download recovery backup');
   $('review-card').hidden=!prepared;
   if(prepared){renderOperationReview(document,$('explorer-review'),prepared.plan,tr);$('fingerprints').textContent=tr('Signing key fingerprint')+' · '+labelAlgorithm(prepared.plan.signingAlgorithm)+' (SHA-256): '+fingerprintValues.signing+'\n'+tr('Recovery key fingerprint')+' · '+labelAlgorithm(prepared.plan.recoveryAlgorithm)+' (SHA-256): '+fingerprintValues.recovery;
@@ -394,6 +395,7 @@ $('save-restore').onclick=()=>run(async()=>{
 });
 $('continue').onclick=()=>run(async()=>{status('Checking account status…');await call('connect');finished=true;discard();stagedBackup=null;clearInterval(pulse);window.close();});
 $('rotation-download').onclick=()=>run(async()=>{
+  $('rotation-verify-password').value='';
   const newSigningAlgorithm=chosen('rotation-target');
   if(newSigningAlgorithm===2)status('Preparing the SLH-DSA signing backup. Keep this window open.');
   const record=await call('rotationBackup', {newSigningAlgorithm,...exportOptions($,'rotation')});await guard();
@@ -411,6 +413,7 @@ $('confirm-discard').onclick=()=>run(async()=>{
   if(!publicKey || vault?.rotation?.publicKey!==publicKey)return;
   discardTarget=null;
   await call('discardRotation',{confirm:true,publicKey});
+  clearInputs();
   vault=await call('accountView');
   status('');
 });
@@ -420,8 +423,8 @@ $('rotation-file').onchange=()=>run(async()=>{
   if(file.size>10000)throw Error('Backup file is too large');
   let record;
   try{record=JSON.parse(await file.text());}catch{throw Error('Choose the backup for the replacement signing key.');}
-  const password=$('rotation-password').value;
-  resetExport($,'rotation');
+  const password=$('rotation-verify-password').value;
+  clearInputs();
   await call('verifyRotationBackup',{record,password});await guard();
   vault=await call('accountView');$('rotation-file').value='';status('');
 });

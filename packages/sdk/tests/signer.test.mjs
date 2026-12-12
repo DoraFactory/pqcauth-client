@@ -31,7 +31,7 @@ test('snapshot pins account and policy to the observed block; mismatched height 
     else return new Response(JSON.stringify({code:2,message:'codespace pqcauth code 5: PQC account policy not found'}),{status:500});
     return new Response(JSON.stringify(d),{headers:{'x-cosmos-block-height':wrong?'99':'100'}});
   });
-  assert.equal((await factory(false).snapshot(wallet.owner)).height,'100');assert.ok(requests.slice(2).every(h=>h['X-Cosmos-Block-Height']==='100'));
+  const snapshot=await factory(false).snapshot(wallet.owner);assert.equal(snapshot.height,'100');assert.equal(snapshot.slhEnabled,false);assert.ok(requests.slice(2).every(h=>h['X-Cosmos-Block-Height']==='100'));
   await assert.rejects(factory(true).snapshot(wallet.owner),/requested state height/);
   await assert.rejects(factory(false,'different account').snapshot(wallet.owner),/Invalid chain account/);
 });

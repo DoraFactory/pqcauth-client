@@ -17,6 +17,18 @@ export interface ExplorerTransaction {
   memo: string;
   signerData: {accountNumber: number | bigint | string; sequence: number | bigint | string; chainId?: string};
 }
+export interface UnresolvedTransaction {
+  owner: string;
+  chainId: string;
+  networkId: string;
+  txhash: string;
+  state: 'pending';
+  // Older stored records may omit transaction metadata.
+  kind?: string;
+  accountNumber?: string;
+  sequence?: string;
+  timeoutHeight?: string;
+}
 export class SignerChain {
   constructor(fetcher?: typeof fetch, rest?: string, rpc?: string);
   snapshot(owner: string): Promise<unknown>;
@@ -33,8 +45,9 @@ export class ExplorerCoordinator {
   checkSigner(): Promise<boolean>;
   pending(owner: string): unknown;
   canCancelPastPending(owner: string, snapshot: unknown): boolean;
+  cancellationWindow(owner: string, snapshot: unknown): {reviewHeight: string; lastInclusionHeight: string; overlap: boolean} | null;
   settleArchived(owner: string, hash: string, assertActive?: () => void): Promise<{txhash: string; state: 'confirmed' | 'failed'; code: number} | null>;
-  unresolved(owner: string): Array<{txhash: string}>;
+  unresolved(owner: string): UnresolvedTransaction[];
   manage(kind: 'register' | 'enable' | 'disable' | 'rotate' | 'cancelRecovery', owner: string, assertActive?: () => void): Promise<unknown>;
   execute<T>(context: {transaction: ExplorerTransaction; wallet: string; manualFeesEdited?: boolean; assertActive?: () => void; onBroadcast?: (hash: string) => void}, classic: (checkpoint?: (stage: string, details?: {hash: string; timeoutHeight: string; sequence: string}) => Promise<void | string>) => Promise<T>): Promise<T | {tx_response: unknown}>;
 }

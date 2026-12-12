@@ -6,8 +6,9 @@ import {verifySignerResult} from '@dorafactory/pqcauth-sdk/signer-protocol';impo
 import {generateVault} from '../../signer/src/vault.js';import {prepare,approve} from '../../signer/src/engine.js';import {wallet,owner,pub,classicSeed,fakeChain} from '../../signer/tests/fixtures.mjs';
 const password='synthetic-page-password-R8mQ2vK9xT4pN7zF6bW3jH5c',vault=await generateVault(owner,password);vault.verified={signing:true,recovery:true};
 const source=readFileSync(new URL('../src/app.js',import.meta.url),'utf8').replace(/^import[\s\S]*?;\n/gm,'');
-function fixture({registered=false,mutation,switched=false,rejected=false,missing=false,tamper=false,fetcher}={}){
-  const nodes=new Map(),store=new Map(),events=new Map(),calls={pqc:0,keplr:0,broadcast:0,queries:0},chain=fakeChain(vault,registered);let hash,chainFetcher;
+const currentSigner={version:1,algorithms:[1,2],actions:['register','rotate','cancelRecovery'],backupVersions:[7,9],encryptedBackupVersions:[7,9],cancelRecoveryDuringPause:true,exportRequiresPassword:true};
+function fixture({registered=false,capabilities=currentSigner,mutation,switched=false,rejected=false,missing=false,tamper=false,fetcher}={}){
+  const nodes=new Map(),store=new Map(),events=new Map(),calls={pqc:0,keplr:0,broadcast:0,queries:0,connected:0},chain=fakeChain(vault,registered);let hash,chainFetcher;
   const node=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',children:[],replaceChildren(...nodes){this.children=nodes;},append(...nodes){this.children.push(...nodes);},hidden:false,disabled:false,open:false,showModal(){this.open=true;},close(){this.open=false;},click(){return this.onclick?.();}});return nodes.get(id);};
   chain.state.info.address=owner;
   const originalQuery=chain.query;chain.query=async(path,body,...options)=>{
@@ -15,7 +16,7 @@ function fixture({registered=false,mutation,switched=false,rejected=false,missin
     if(path.includes('/txs/')){calls.queries++;if(missing||!hash||!path.endsWith(hash))throw Error('not found');return {tx_response:{code:0,txhash:hash,height:'101'}};}
     return originalQuery(path,body,...options);
   };
-  class Signer{async request(){return {version:1,actions:['cancelRecovery'],cancelRecoveryDuringPause:true};}async connect(){return vault;}async getAccount(){return vault;}async sign(intent){calls.pqc++;if(rejected)throw Error('User rejected');const prepared=await prepare(chain,intent,vault,password);const result=await approve(chain,prepared);if(tamper)result.bodyBytes=btoa('evil');return result;}}
+  class Signer{async request(){return capabilities;}async connect(){calls.connected++;return vault;}async getAccount(){return vault;}async sign(intent){calls.pqc++;if(rejected)throw Error('User rejected');const prepared=await prepare(chain,intent,vault,password);const result=await approve(chain,prepared);if(tamper)result.bodyBytes=btoa('evil');return result;}}
   const ctx=vm.createContext({p,...bytes,...sdk,ml_dsa65,secp256k1,Long,verifySignerResult,ExplorerCoordinator,supportsCurrentSigner,assertSignerCapabilities,assertOperationAllowed,assertPlanState,N,Uint8Array,TextEncoder,TextDecoder,AbortSignal,crypto,
     fetch:fetcher,PqcSignerClient:Signer,SignerChain:class{constructor(fetch){chainFetcher=fetch;return chain;}},
     translate:s=>s,document:{documentElement:{lang:'en'},createElement:()=>({}),getElementById:node},setupLanguage(){},uiText:(id,s)=>node(id).textContent=s,
@@ -72,7 +73,7 @@ test('portal stops a legacy signer for either registered SLH role before PQC or 
   const rotation=JSON.parse(readFileSync(new URL('../../../packages/core/tests/rotate-recovery-transaction.json',import.meta.url)));
   const slhKeys={signing:rotation.activeSigningPublicKey,recovery:rotation.tx.body.messages[0].new_public_key};
   for(const role of ['signing','recovery']){
-    const f=fixture({registered:true});await f.connect();
+    const f=fixture({registered:true,capabilities:{version:1}});await f.connect();
     f.chain.setRegistered({...vault,[role+'Algorithm']:2,[role+'PublicKey']:slhKeys[role]});
     f.chain.state.params.params={slh_verification_gas_floor:'1800'};
     await f.node('transfer').onclick();
@@ -108,7 +109,9 @@ test('an expired consumed payment cannot hide urgent cancellation in Portal or b
   f.store.set(key,JSON.stringify(record));s.info.sequence='1';
   await f.node('refresh').onclick();
   assert.equal(f.node('cancelRecovery').disabled,true);
+  assert.match(f.node('cancel-window').textContent,/block 101.*block 109/);
   s.height='101';await f.node('refresh').onclick();
+  assert.equal(f.node('cancel-window').textContent,'');
   assert.equal(f.node('operations').hidden,false);assert.equal(f.node('cancelRecovery').disabled,false);
   assert.equal(f.node('transfer').disabled,true);assert.equal(f.node('rotate').disabled,true);
   await f.node('cancelRecovery').onclick();
@@ -116,9 +119,47 @@ test('an expired consumed payment cannot hide urgent cancellation in Portal or b
   assert.equal(f.store.has(key),false);
   assert.equal(f.node('history').hidden,false);
   assert.equal(f.node('history-list').children[0].textContent,record.txhash);
+  for(const status of [404,503]){
+    f.chain.query=async()=>{throw Object.assign(Error('proxy'),{status});};
+    await f.node('history-list').children[1].onclick();
+    assert.equal(f.node('history').hidden,false);
+    assert.match(f.node('progress-detail').textContent,status===404?/No receipt yet/:/Could not verify/);
+    assert.equal(f.calls.broadcast,1);
+  }
   f.chain.query=async path=>{assert.ok(path.endsWith(record.txhash));return {tx_response:{txhash:record.txhash,code:5,height:'100'}};};
   await f.node('history-list').children[1].onclick();
   assert.equal(f.node('history').hidden,true);
   assert.equal(f.node('progress-title').textContent,'Transaction failed on-chain.');
   assert.equal(f.calls.broadcast,1);
+});
+
+test('portal puts the upgrade explanation in the foreground before legacy onboarding or rotation',async()=>{
+  for(const registered of [false,true]){
+    const f=fixture({registered,capabilities:{version:1,algorithms:[1,2],actions:['cancelRecovery','register','rotate']}});
+    await f.connect();
+    assert.equal(f.node('update').hidden,false);
+    assert.equal(f.calls.connected,Number(registered));
+    if(registered)await f.node('rotate').onclick();
+    else assert.equal(f.node('operations').hidden,true);
+    assert.equal(f.node('progress').open,true);
+    assert.equal(f.node('progress-title').textContent,'Update PQC Signer');
+    assert.match(f.node('progress-detail').textContent,/backup protections/);
+    assert.deepEqual([f.calls.pqc,f.calls.keplr,f.calls.broadcast],[0,0,0]);
+  }
+});
+
+test('portal displays chain availability and warns when expiry leaves no cancellation block',async()=>{
+  const f=fixture({registered:true}),s=f.chain.state;
+  await f.connect();
+  assert.match(f.node('network-algorithms').textContent,/not enabled/);
+  Object.assign(s.policy.policy,{pending_change_kind:'POLICY_CHANGE_KIND_RECOVER_SIGNING',pending_signing_key_id:'3',pending_policy_version:'2',pending_effective_height:'222'});
+  s.policy.active_signing_key.inactive_from_height='222';
+  s.height='102';s.info.sequence='1';s.slhEnabled=true;
+  const r={owner,chainId:N.chainId,networkId:N.networkId,state:'pending',txhash:'A'.repeat(64),accountNumber:'12',sequence:'0',timeoutHeight:'220',kind:'send'};
+  f.store.set(bytes.storageKey(N.chainId,owner,'pending'),JSON.stringify(r));
+  await f.node('refresh').onclick();
+  assert.match(f.node('network-algorithms').textContent,/Available on this chain/);
+  assert.match(f.node('cancel-window').textContent,/Check the original receipt now/);
+  assert.equal(f.node('cancelRecovery').disabled,true);
+  assert.equal(f.calls.broadcast,0);
 });

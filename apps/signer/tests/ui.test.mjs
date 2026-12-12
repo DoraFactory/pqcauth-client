@@ -1,4 +1,4 @@
-import {exportOptions,resetExport} from '../src/backup-form.js';
+import {exportOptions,needsRecoveryPassword,resetExport} from '../src/backup-form.js';
 import * as algorithmUi from '../src/algorithm-ui.js';
 import * as portable from '@dorafactory/pqcauth-core/backup';
 import {translate} from '../../playground/i18n.js';
@@ -57,7 +57,7 @@ function fixture(initial,registered=false,waitForSnapshot=false,withoutSaved=fal
     if(action==='connect')return true;
     throw Error('Unexpected action '+action);
   };
-  const ctx=vm.createContext({exportOptions,resetExport,...algorithmUi,downloadBackup:file=>{downloaded=file;},keyringCall,mountKeyring:(_host,cb)=>{gateCallback=cb;return {state:()=>({unlocked,exists:!!saved[KEYRING_KEY],loading:false}),refresh:async()=>{},render(){},setAccountState(value){sent.push({gateState:value});}};},accountName,nameKey,requiredAccountName,...passwordTools,...portable,...bytes,...vaultTools,...engine,renderExplorerReview,renderOperationReview,reviewMessages,formatDora,N,Uint8Array,crypto,Blob,TextDecoder,URL:FixtureURL,setTimeout,clearInterval(){},setInterval(fn,ms){if(ms===20000)heartbeat=fn;return 1;},
+  const ctx=vm.createContext({exportOptions,needsRecoveryPassword,resetExport,...algorithmUi,downloadBackup:file=>{downloaded=file;},keyringCall,mountKeyring:(_host,cb)=>{gateCallback=cb;return {state:()=>({unlocked,exists:!!saved[KEYRING_KEY],loading:false}),refresh:async()=>{},render(){},setAccountState(value){sent.push({gateState:value});}};},accountName,nameKey,requiredAccountName,...passwordTools,...portable,...bytes,...vaultTools,...engine,renderExplorerReview,renderOperationReview,reviewMessages,formatDora,N,Uint8Array,crypto,Blob,TextDecoder,URL:FixtureURL,setTimeout,clearInterval(){},setInterval(fn,ms){if(ms===20000)heartbeat=fn;return 1;},
     SignerChain:class{constructor(){return chain;}},location:{hash:'#request'},
     setupSignerLanguage(_doc,_store,_preferred,cb){languageChange=cb;},translate,uiText:(id,s)=>node(id).textContent=s,localStorage:{},
     document:{documentElement:{lang:'en'},getElementById:node,querySelectorAll:()=>[...nodes.values()],createElement:element},
@@ -371,19 +371,56 @@ test('interrupted recovery offers file import and explicit restart, never silent
   assert.notEqual(f.saved[vaultTools.vaultKey(wallet.owner)].signingPublicKey,original.signingPublicKey);assert.equal(f.node('interrupted-recovery').hidden,true);assert.equal(f.node('backups').hidden,false);
 });
 
+for(const v of [2,4,7])test(`migrated encrypted recovery v${v} accepts its original password separately from export authentication`,async()=>{
+  const original=master+'-old',initial=await oldPasswordVault(original);
+  initial.verified.recovery=false;
+  if(v!==2){
+    const binding=vaultTools.binding(wallet.owner,'recovery'),record=initial.records.recovery;
+    const seed=await portable.openSeed(record,original,binding);
+    try{
+      initial.records.recovery=await portable.sealSeed(seed,original,{
+        ...binding,v,public_key_sha256:record.public_key_sha256,peer_sha256:initial.records.signing.public_key_sha256,
+        ...(v===7?{algorithm:1}:{}),
+      });
+    }finally{seed.fill(0);}
+  }
+  const f=fixture(initial,false,false,false,{method:'connect',args:wallet,testPassword:original});
+  await f.ready();
+  assert.equal(f.node('legacy-export-wrap').hidden,false);
+  if(v===7){
+    f.node('legacy-export-password').value=master;
+    f.node('download-password').value=master;
+    await f.node('download').onclick();
+    assert.match(f.node('status').textContent,/Wrong backup password/);
+    assert.equal(f.node('legacy-export-password').value,'');
+    assert.deepEqual((await f.keyring.account(wallet.owner)).records.recovery,initial.records.recovery);
+  }
+  f.node('legacy-export-password').value=original;
+  await verifyNewBackup(f);
+  assert.equal(f.node('legacy-export-password').value,'');
+  assert.equal(f.node('legacy-export-wrap').hidden,true);
+  assert.equal((await f.keyring.account(wallet.owner)).records.recovery,undefined);
+  assert.equal(f.node('continue').hidden,false);
+});
+
 test('rotation approval requires a verified replacement backup before fee simulation',async()=>{
   const initial=await oldPasswordVault();
   const f=fixture(initial,true,false,false,{method:'sign',args:{...wallet,kind:'rotate'},testPassword:'old-password'});
   await f.ready();
   assert.equal(f.node('rotation-backup').hidden,false);
   assert.equal(f.node('prepare').hidden,true);
+  assert.equal(f.node('rotation-verify-wrap').hidden,true);
   f.node('rotation-password').value=master;await f.node('rotation-download').onclick();
   assert.equal(f.node('rotation-select').hidden,false);
+  assert.equal(f.node('rotation-password').value,'');
+  assert.equal(f.node('rotation-verify-wrap').hidden,false);
   assert.equal(f.node('rotation-target').disabled,true);
   f.languageChange('zh-CN');
   assert.equal(f.node('rotation-target').value,'1');
   f.languageChange('en');
-  f.node('rotation-password').value=master;await f.chooseDownload('rotation-file');
+  f.node('rotation-verify-password').value=master;await f.chooseDownload('rotation-file');
+  assert.equal(f.node('rotation-verify-password').value,'');
+  assert.equal(f.node('rotation-verify-wrap').hidden,true);
   assert.equal(f.node('rotation-backup').hidden,false);
   assert.equal(f.node('rotation-select').hidden,true);
   assert.equal(f.node('rotation-download').hidden,false);
@@ -397,6 +434,28 @@ test('rotation approval requires a verified replacement backup before fee simula
   assert.equal(f.node('review-card').hidden,false);
   assert.match(f.node('fingerprints').textContent,/Replacement signing key fingerprint/);
   assert.equal((await f.keyring.account(wallet.owner)).signingPublicKey,initial.signingPublicKey);
+});
+
+test('a rotation file saved before a password change still needs the password used at export',async()=>{
+  const initial=await oldPasswordVault();
+  const f=fixture(initial,true,false,false,{method:'sign',args:{...wallet,kind:'rotate'},testPassword:'old-password'});
+  await f.ready();
+  f.node('rotation-password').value=master;
+  await f.node('rotation-download').onclick();
+  const current=master+'-changed';
+  await f.keyring.changePassword(master,current,current);
+  f.node('rotation-password').value=master;
+  f.node('rotation-verify-password').value=current;
+  await f.chooseDownload('rotation-file');
+  assert.equal((await f.keyring.account(wallet.owner)).rotation.verified,false);
+  assert.equal(f.node('rotation-verify-password').value,'');
+  assert.equal(f.node('rotation-password').value,'');
+  f.node('rotation-password').value=current;
+  f.node('rotation-verify-password').value=master;
+  await f.chooseDownload('rotation-file');
+  assert.equal((await f.keyring.account(wallet.owner)).rotation.verified,true);
+  assert.equal(f.node('rotation-verify-password').value,'');
+  assert.equal(f.node('rotation-password').value,'');
 });
 
 test('rotation draft is discarded only after the inline confirmation',async()=>{

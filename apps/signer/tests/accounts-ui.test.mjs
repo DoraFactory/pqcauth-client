@@ -1,4 +1,4 @@
-import {exportOptions,resetExport} from '../src/backup-form.js';
+import {exportOptions,needsRecoveryPassword,resetExport} from '../src/backup-form.js';
 import * as algorithmUi from '../src/algorithm-ui.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,7 +20,7 @@ function fixture(manager=true, supplied={},failRead=false,hash='') {
   const node=id=>nodes.get(id)||null;
   const flush=()=>new Promise(r=>setTimeout(r,5));
   const set=async values=>{Object.assign(saved,structuredClone(values));writes.push(structuredClone(values));for(const cb of changes)cb(Object.fromEntries(Object.keys(values).map(k=>[k,{}])),'local');};
-  const ctx=vm.createContext({exportOptions,resetExport,...algorithmUi,...model,assessPassword,N,console,Blob,TextDecoder,URL:{createObjectURL:()=> 'blob:fixture',revokeObjectURL(){}},setTimeout(){},
+  const ctx=vm.createContext({exportOptions,needsRecoveryPassword,resetExport,...algorithmUi,...model,assessPassword,N,console,Blob,TextDecoder,URL:{createObjectURL:()=> 'blob:fixture',revokeObjectURL(){}},setTimeout(){},
     sha256:async()=> 'fingerprint',unb64:s=>s,
     mountKeyring:(_host,cb)=>{gateCallback=cb;Promise.resolve().then(()=>cb(gateState));return {state:()=>gateState,refresh:async()=>{},render(){}};},
     keyringCall:async(action,args)=>{calls.push({action,args});if(action==='focusRequest')return false;if(action==='syncRotation'||action==='verifyExport')return true;if(action==='changePassword'){if(passwordError)throw Error(passwordError);return true;}return new Promise((resolve,reject)=>{pendingExport=(error)=>error?reject(Error(error)):resolve({public_key_sha256:'new-fingerprint',role:'signing',owner:a,chain_id:N.chainId,network_id:N.networkId});});},generateStrongPassword:()=> 'synthetic',
@@ -62,6 +62,26 @@ test('export completion after account switch or closing is discarded; same-accou
   f.node('old-account-password').value='synthetic';const next=f.node('backup-actions').children[0].onclick();f.finishExport();await next;
   assert.deepEqual(f.downloads,[`pqcauth-signing-${b}.json`]);
   const closing=f.node('backup-actions').children[0].onclick();f.events.pagehide();f.finishExport();await closing;assert.equal(f.downloads.length,1);
+});
+test('only encrypted legacy recovery records require an original password in the account backup panel',async()=>{
+  for(const v of [2,3,4,5,6,7]){
+    const account=record(a);
+    account.records.recovery={v};
+    const f=fixture(true,{[vaultKey(a)]:account},false,'#backup:'+a);
+    await f.flush();
+    const encrypted=[2,4,7].includes(v);
+    assert.equal(f.node('legacy-export-wrap').hidden,!encrypted);
+    if(!encrypted)continue;
+    f.node('legacy-export-password').value='original';
+    f.node('download-password').value='current';
+    const pending=f.node('backup-actions').children[1].onclick();
+    const {args}=f.calls.find(call=>call.action==='export');
+    assert.equal(args.password,'original');
+    assert.equal(args.backupPassword,'current');
+    f.finishExport();await pending;
+    assert.equal(f.node('legacy-export-password').value,'');
+    assert.equal(f.node('download-password').value,'');
+  }
 });
 test('empty and stale preferences recover safely; storage updates refresh names and language clears input',async()=>{
   const f=fixture(true,{[model.selectionKey]:'deleted'});await f.flush();assert.equal(f.node('account-address').textContent,a);

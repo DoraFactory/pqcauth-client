@@ -1,3 +1,6 @@
+import type { SignerCapabilities } from './explorer.js';
+export type { SignerCapabilities };
+
 export interface ExplorerMessage {typeUrl:string;value:Record<string,unknown>;}
 export type PqcOperation = 'rotate' | 'cancelRecovery' | 'register' | 'transfer' | 'disable' | 'enable' | 'send' | 'delegate' | 'explorer';
 export interface WalletIdentity { owner: string; walletPublicKey: string; }
@@ -5,6 +8,11 @@ type TransferIntent = {kind:'send'; recipient:string; amount:string; memo:string
 type ManagementKind = Exclude<PqcOperation,TransferIntent['kind']>;
 export type PqcIntent = WalletIdentity & (TransferIntent | {kind:ManagementKind});
 export type PqcAlgorithm = 1 | 2;
+export interface SignerPing extends SignerCapabilities {
+  version: number;
+  actions?: PqcOperation[];
+  algorithms?: PqcAlgorithm[];
+}
 export interface PqcAccount { owner: string; signingPublicKey: string; recoveryPublicKey: string; backupReady: boolean; replacementPublicKey?:string; signingAlgorithm?:PqcAlgorithm; recoveryAlgorithm?:PqcAlgorithm; replacementAlgorithm?:PqcAlgorithm; }
 type PlanAction = TransferIntent | {kind:Exclude<ManagementKind,'rotate'|'cancelRecovery'>}
   | {kind:'cancelRecovery';pendingKeyId:string;pendingPolicyVersion:string;effectiveHeight:string};
@@ -24,7 +32,7 @@ export interface ChromeRuntimeTransport {
 }
 export class PqcSignerClient {
   constructor(runtime?: ChromeRuntimeTransport);
-  request(method: 'ping', args?: Record<string,never>): Promise<{version: number; extensionVersion?: string; actions?: PqcOperation[]; algorithms?: PqcAlgorithm[]}>;
+  request(method: 'ping', args?: Record<string,never>): Promise<SignerPing>;
   request(method: 'connect' | 'getAccount', args: WalletIdentity): Promise<PqcAccount>;
   request(method: 'sign', args: PqcIntent): Promise<PqcResult>;
   connect(wallet: WalletIdentity): Promise<PqcAccount>;

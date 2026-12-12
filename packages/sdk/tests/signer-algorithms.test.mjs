@@ -32,6 +32,7 @@ test('registration stays pending without querying key zero, then loads both live
   assert.deepEqual(requests,[]);
   height='101';
   const active=await chain.snapshot(owner);
+  assert.equal(active.slhEnabled,true);
   assert.equal(requiresPqc(active),true);
   assert.equal(active.recoveryKey.algorithm,2);
   recoveryId='0';
