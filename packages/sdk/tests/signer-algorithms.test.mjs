@@ -67,7 +67,7 @@ test('registration simulation reserves the full size of each role proof',()=>{
   const unsigned=unsignedParts(d);
   assert.deepEqual(unsigned.body,unsignedParts(d,{signing:b64(new Uint8Array(7856)),recovery:b64(new Uint8Array(3309))}).body);
   assert.throws(()=>unsignedParts(d,{signing:b64(new Uint8Array(3309))}));
-  const state={info:{account_number:'1',sequence:'2'},height:'100',policy:null,params:{params:{}}};
+  const state={info:{account_number:'1',sequence:'2'},height:'100',policy:null,params:{effective_emergency_mode:'EMERGENCY_MODE_NORMAL',params:{}}};
   assert.throws(()=>assertPlanState(d,state),/not enabled/);
   state.params.params.slh_verification_gas_floor='1800';
   assert.doesNotThrow(()=>assertPlanState(d,state));
@@ -90,13 +90,13 @@ test('a protected SLH account stops before an older extension can request approv
   const state={policy:{active_signing_key:{algorithm:'ALGORITHM_SLH_DSA_SHA2_128S'}}};
   const calls=[];
   const signer={request(method){calls.push(method);return {version:1};},getAccount(){assert.fail('must stop before requesting account');}};
-  const coordinator=new ExplorerCoordinator({chain:{},signer});
+  const coordinator=new ExplorerCoordinator({chain:{},signer,storage:{getItem:()=>null}});
   await assert.rejects(coordinator.hybrid({...wallet,kind:'transfer'},()=>{},undefined,state),{code:'SIGNER_UPDATE_REQUIRED'});
   assert.deepEqual(calls,['ping']);
 });
 test('a plan with a stale recovery role is rejected even when the signing key still matches',()=>{
   const d=plan(b64(new Uint8Array(32).fill(1)));
-  const snapshot={height:'100',params:{effective_enforcement_mode:'ENFORCEMENT_MODE_OPTIONAL',params:{slh_verification_gas_floor:'1800'}},
+  const snapshot={height:'100',params:{effective_emergency_mode:'EMERGENCY_MODE_NORMAL',effective_enforcement_mode:'ENFORCEMENT_MODE_OPTIONAL',params:{slh_verification_gas_floor:'1800'}},
     info:{account_number:d.accountNumber,sequence:d.sequence},
     policy:{policy:{self_enforced:true,policy_version:d.policyVersion},active_signing_key:{
       key_id:d.keyId,algorithm:'ALGORITHM_SLH_DSA_SHA2_128S',public_key:d.signingPublicKey}},
@@ -110,7 +110,7 @@ test('v1 verifies both ML roles on upgraded chains and supports legacy snapshots
   const base=plan(b64(new Uint8Array(1952).fill(7)));
   const {signingAlgorithm,recoveryAlgorithm,...legacy}=base;
   const d={...legacy,v:1};
-  const snapshot={height:'100',params:{effective_enforcement_mode:'ENFORCEMENT_MODE_OPTIONAL'},
+  const snapshot={height:'100',params:{effective_emergency_mode:'EMERGENCY_MODE_NORMAL',effective_enforcement_mode:'ENFORCEMENT_MODE_OPTIONAL'},
     info:{account_number:d.accountNumber,sequence:d.sequence},
     policy:{policy:{self_enforced:true,policy_version:d.policyVersion},active_signing_key:{
       key_id:d.keyId,algorithm:'ALGORITHM_ML_DSA_65',public_key:d.signingPublicKey}}};

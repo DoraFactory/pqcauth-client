@@ -14,7 +14,7 @@ export function address(bytes){
 export const owner=address(ripemd160(sha256(pub))),wallet={owner,walletPublicKey:b64(pub)};
 export function fakeChain(vault,registered=false){
   const state={height:'100',info:{account_number:'12',sequence:'0',pub_key:{'@type':'/cosmos.crypto.secp256k1.PubKey',key:wallet.walletPublicKey}},
-    params:{effective_enforcement_mode:'ENFORCEMENT_MODE_OPTIONAL'},policy:null};
+    params:{effective_emergency_mode:'EMERGENCY_MODE_NORMAL',effective_enforcement_mode:'ENFORCEMENT_MODE_OPTIONAL'},policy:null};
   let recovery;
   function setRegistered(account){
     const record=(role,key_id)=>({

@@ -1,3 +1,4 @@
+const plainExport={plaintext:true,confirmPlaintext:true};
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {RestoreSession} from '../src/restore.js';
@@ -10,7 +11,7 @@ import {verifySignerResult} from '@dorafactory/pqcauth-sdk/signer-protocol';
 import {prepare,approve} from '../src/engine.js';
 import { ExplorerCoordinator } from '@dorafactory/pqcauth-sdk/explorer';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
-import { directSignDoc, algorithmInfo } from '@dorafactory/pqcauth-core/protocol';
+import { directSignDoc, algorithmInfo, generateKeyPair } from '@dorafactory/pqcauth-core/protocol';
 import { sha256 } from '@dorafactory/pqcauth-core/bytes';
 import {wallet,fakeChain,address,oldPasswordVault,classicSeed,pub} from './fixtures.mjs';
 const password='fixture-master-R8mQ2vK9xT4pN7zF6bW3jH5c', nextPassword='fixture-new-master-A7fH3jK9pW2mV8rQ4xZ6nT5b';
@@ -69,7 +70,7 @@ test('orphaned managed ciphertext requires recovery before setting a new passwor
 test('pairing an unregistered backup requires independent signing and recovery keys before saving',async()=>{
   const {keyring}=await fixture(),other=await fixture(),owner=wallet.owner;
   await keyring.createAccount(owner);
-  const signing=await keyring.exportBackup(owner,'signing');
+  const signing=await keyring.exportBackup(owner,'signing',undefined,undefined,plainExport);
   await other.keyring.importBackup(owner,{...signing,peer_sha256:null});
   const before=await other.keyring.account(owner);
   const recovery={...signing,role:'recovery',peer_sha256:signing.public_key_sha256};
@@ -78,16 +79,16 @@ test('pairing an unregistered backup requires independent signing and recovery k
 });
 test('plaintext exports survive a password change and a fresh signer can import the pair',async()=>{
   const {keyring,storage}=await fixture(),v=await keyring.createAccount(wallet.owner);
-  const signing=await keyring.exportBackup(wallet.owner,'signing'),recovery=await keyring.exportBackup(wallet.owner,'recovery');
+  const signing=await keyring.exportBackup(wallet.owner,'signing',undefined,undefined,plainExport),recovery=await keyring.exportBackup(wallet.owner,'recovery',undefined,undefined,plainExport);
   assert.equal(signing.v,5);assert.equal(recovery.v,5);assert.notEqual(signing.seed,recovery.seed);
   assert.equal(signing.peer_sha256,recovery.public_key_sha256);assert.equal(recovery.peer_sha256,signing.public_key_sha256);
   const accountBefore=structuredClone(await keyring.account(wallet.owner)),headerBefore=structuredClone(storage.saved[KEYRING_KEY]);
   await assert.rejects(keyring.changePassword('wrong',nextPassword,nextPassword));assert.deepEqual(storage.saved[KEYRING_KEY],headerBefore);
   await keyring.changePassword(password,nextPassword,nextPassword);keyring.lock();
-  await assert.rejects(keyring.exportBackup(wallet.owner,'signing'),/locked/);
+  await assert.rejects(keyring.exportBackup(wallet.owner,'signing',undefined,undefined,plainExport),/locked/);
   await assert.rejects(keyring.unlock(password));await keyring.unlock(nextPassword);
   assert.deepEqual(await keyring.account(wallet.owner),accountBefore);
-  assert.deepEqual(await keyring.exportBackup(wallet.owner,'signing'),signing);
+  assert.deepEqual(await keyring.exportBackup(wallet.owner,'signing',undefined,undefined,plainExport),signing);
   const dst=new Keyring(memoryStorage());await dst.create(nextPassword,nextPassword);
   await dst.importBackup(wallet.owner,signing,'',null);
   await assert.rejects(dst.importBackup(wallet.owner,{...recovery,peer_sha256:'a'.repeat(64)},'',null),/different key pairs/);
@@ -208,12 +209,12 @@ test('new recovery ciphertext never reaches storage, and verified backups surviv
   const v=await keyring.createAccount(wallet.owner);
   assert.equal(v.records.recovery,undefined);assert.ok(v.recoveryProof);
   assert.equal((await keyring.accountView(wallet.owner)).recoveryAvailable,true);
-  const recovery=await keyring.exportBackup(wallet.owner,'recovery'),signing=await keyring.exportBackup(wallet.owner,'signing');
+  const recovery=await keyring.exportBackup(wallet.owner,'recovery',undefined,undefined,plainExport),signing=await keyring.exportBackup(wallet.owner,'signing',undefined,undefined,plainExport);
   await keyring.importBackup(wallet.owner,signing,password,null);
   await keyring.importBackup(wallet.owner,recovery,password,null);
   assert.equal(keyring.recoveryDrafts.size,0);
   for(const write of writes)for(const value of Object.values(write)){assert.equal(value.records?.recovery,undefined);assert.ok(!JSON.stringify(value).includes(recovery.seed));}
-  await assert.rejects(keyring.exportBackup(wallet.owner,'recovery'),/not stored/);
+  await assert.rejects(keyring.exportBackup(wallet.owner,'recovery',undefined,undefined,plainExport),/not stored/);
   const restarted=new Keyring(storage);await restarted.unlock(password);const saved=await restarted.account(wallet.owner);
   const intent={...wallet,kind:'register'},plan=await prepare(fakeChain(saved),intent,saved,null,()=>{},restarted.capture(),restarted.keys.bind(restarted));
   const result=await approve(fakeChain(saved),plan,restarted.capture());assert.equal(result.proofs.recovery,saved.recoveryProof);
@@ -239,9 +240,9 @@ test('recovery proof is bound to network, chain, owner and role; no recovery sig
 
 });
 test('lock discards temporary recovery; saved file restores verification without persisting the recovery seed',async()=>{
-  const {keyring,storage}=await fixture(),v=await keyring.createAccount(wallet.owner),file=await keyring.exportBackup(wallet.owner,'recovery');
+  const {keyring,storage}=await fixture(),v=await keyring.createAccount(wallet.owner),file=await keyring.exportBackup(wallet.owner,'recovery',undefined,undefined,plainExport);
   keyring.lock();assert.equal(keyring.recoveryDrafts.size,0);await keyring.unlock(password);
-  await assert.rejects(keyring.exportBackup(wallet.owner,'recovery'),/not stored/);
+  await assert.rejects(keyring.exportBackup(wallet.owner,'recovery',undefined,undefined,plainExport),/not stored/);
   await assert.rejects(keyring.importBackup(wallet.owner,{...file,seed:b64(new Uint8Array(32))},'',null),/fingerprint/);
   assert.equal(storage.saved[vaultKey(wallet.owner)].verified.recovery,false);
   await keyring.importBackup(wallet.owner,file,password,null);
@@ -274,7 +275,7 @@ test('restarting a lost unfinished draft requires matching identity, no connecti
 
 test('v4 encrypted export from an older signer needs its original password and keeps its pair binding',async()=>{
   const {keyring}=await fixture(),v=await keyring.createAccount(wallet.owner);
-  const file=await keyring.exportBackup(wallet.owner,'signing');
+  const file=await keyring.exportBackup(wallet.owner,'signing',undefined,undefined,plainExport);
   const {backupAAD}=await import('@dorafactory/pqcauth-core/backup');
   const {unb64}=await import('@dorafactory/pqcauth-core/bytes');
   const iv=crypto.getRandomValues(new Uint8Array(12)),salt=crypto.getRandomValues(new Uint8Array(16));
@@ -293,9 +294,9 @@ test('v4 encrypted export from an older signer needs its original password and k
 test('rotation survives restart and switches only after the active signing and recovery keys match',async()=>{
   const {keyring,storage}=await fixture(),owner=wallet.owner,guard=async()=>{};
   const old=await keyring.createAccount(owner);
-  const backup=await keyring.rotationBackup(owner,old,guard);
+  const backup=await keyring.rotationBackup(owner,old,guard,undefined,plainExport);
   assert.equal(JSON.stringify(storage.saved).includes(backup.seed),false);
-  const offlineBackup=await keyring.exportBackup(owner,'signing',undefined,()=>assert.fail('Unverified draft should not require a node'));
+  const offlineBackup=await keyring.exportBackup(owner,'signing',undefined,()=>assert.fail('Unverified draft should not require a node'),plainExport);
   assert.equal(offlineBackup.public_key_sha256,old.records.signing.public_key_sha256);
   const candidate=(await keyring.account(owner)).rotation.publicKey;
   const chain=fakeChain(old,true),intent={...wallet,kind:'rotate'};
@@ -305,7 +306,7 @@ test('rotation survives restart and switches only after the active signing and r
   await assert.rejects(keyring.verifyRotationBackup(owner,{...backup,seed:backup.seed.replace(/^./,backup.seed[0]==='A'?'B':'A')},guard));
   keyring.lock();
   await keyring.unlock(password);
-  assert.deepEqual(await keyring.rotationBackup(owner,old,guard),backup);
+  assert.deepEqual(await keyring.rotationBackup(owner,old,guard,undefined,plainExport),backup);
   await keyring.verifyRotationBackup(owner,backup,guard);
   chain.state.policy.key_histories=[{last_compacted_key_id:'9'}];
   chain.state.policy.next_key_id='13';
@@ -330,10 +331,10 @@ test('rotation survives restart and switches only after the active signing and r
   const active={signingPublicKey:candidate,recoveryPublicKey:old.recoveryPublicKey};
   const exportOnly=new Keyring(memoryStorage(storage.saved));
   await exportOnly.unlock(password);
-  await assert.rejects(exportOnly.exportBackup(owner,'signing'),/Check signing key activation/);
+  await assert.rejects(exportOnly.exportBackup(owner,'signing',undefined,undefined,plainExport),/Check signing key activation/);
   await assert.rejects(exportOnly.exportBackup(owner,'signing',undefined,async()=>null),/differ from the chain/);
   await assert.rejects(exportOnly.exportBackup(owner,'signing',undefined,async()=>old),/Finish or discard/);
-  assert.deepEqual(await exportOnly.exportBackup(owner,'signing',undefined,async()=>active),backup);
+  assert.deepEqual(await exportOnly.exportBackup(owner,'signing',undefined,async()=>active,plainExport),backup);
   assert.equal((await exportOnly.account(owner)).rotation,undefined);
 
   await restarted.unlock(password);
@@ -374,14 +375,14 @@ test('rotation survives restart and switches only after the active signing and r
   const receipt=await explorer.hybrid({...wallet,kind:'send',recipient:owner,amount:'1',memo:''},guard);
   assert.equal(receipt.state,'confirmed');
   assert.equal(receipt.txhash,txhash);
-  assert.deepEqual(await restarted.exportBackup(owner,'signing'),backup);
+  assert.deepEqual(await restarted.exportBackup(owner,'signing',undefined,undefined,plainExport),backup);
 });
 
 test('discard only the selected inactive draft after all released signatures expire',async()=>{
   const {keyring}=await fixture(),owner=wallet.owner,guard=async()=>{};
   const keys=await keyring.createAccount(owner);
   const chain=fakeChain(keys,true);
-  const backup=await keyring.rotationBackup(owner,keys,guard);
+  const backup=await keyring.rotationBackup(owner,keys,guard,undefined,plainExport);
   const publicKey=(await keyring.account(owner)).rotation.publicKey;
   await keyring.verifyRotationBackup(owner,backup,guard);
   const review={state:chain.state,keys};
@@ -407,13 +408,14 @@ for(const signingAlgorithm of [1,2])for(const recoveryAlgorithm of [1,2]){
     const restore=new RestoreSession(()=>100);
     const guard=target.capture();
     for(const [role,id] of [['signing',signingAlgorithm],['recovery',recoveryAlgorithm]]){
-      const backup=await keyring.exportBackup(owner,role);
+      const backup=await keyring.exportBackup(owner,role,undefined,undefined,plainExport);
       assert.equal(backup.v,id===1?5:6);
       assert.equal(backupAlgorithm(backup),id);
       assert.equal(backup.algorithm,id===1?undefined:2);
       assert.equal(unb64(backup.seed).length,algorithmInfo(id).seedBytes);
-      const record=await sealSeed(unb64(backup.seed),password,{...binding(owner,role),algorithm:id,
-        public_key_sha256:backup.public_key_sha256,peer_sha256:backup.peer_sha256});
+      const record=await keyring.exportBackup(owner,role,undefined,undefined,{backupPassword:password});
+      assert.ok(!record.seed && !record.private_key && record.ct);
+      assert.equal(record.peer_sha256,backup.peer_sha256);
       assert.equal(record.v,7);
       assert.equal(new TextDecoder().decode(backupAAD(record)),JSON.stringify([
         7,backup.chain_id,backup.network_id,owner,role,backup.public_key_sha256,'PBKDF2-SHA256-600000',id,backup.peer_sha256,
@@ -458,9 +460,9 @@ for(const signingAlgorithm of [1,2]){
   test(`rotate ${signingAlgorithm} to ${targetAlgorithm} with an independent recovery key`,async()=>{
     const {keyring}=await fixture(), guard=keyring.capture(), {owner}=wallet;
     const v=await keyring.createAccount(owner,undefined,undefined,{signingAlgorithm,recoveryAlgorithm:2});
-    const file=await keyring.rotationBackup(owner,v,guard,targetAlgorithm);
+    const file=await keyring.rotationBackup(owner,v,guard,targetAlgorithm,plainExport);
     await assert.rejects(keyring.rotationBackup(owner,v,guard,signingAlgorithm),/saved draft/);
-    assert.deepEqual(await keyring.rotationBackup(owner,v,guard),file);
+    assert.deepEqual(await keyring.rotationBackup(owner,v,guard,undefined,plainExport),file);
     assert.equal(backupAlgorithm(file),targetAlgorithm);
     await keyring.verifyRotationBackup(owner,file,guard);
     const vault=await keyring.accountView(owner),chain=fakeChain(v,true),intent={...wallet,kind:'rotate'};
@@ -480,7 +482,7 @@ for(const signingAlgorithm of [1,2]){
     assert.equal(promoted.signingAlgorithm,targetAlgorithm);
     assert.equal(promoted.signingPublicKey,active.signingPublicKey);
     assert.equal(promoted.recoveryPublicKey,v.recoveryPublicKey);
-    assert.deepEqual(await keyring.exportBackup(owner,'signing'),file);
+    assert.deepEqual(await keyring.exportBackup(owner,'signing',undefined,undefined,plainExport),file);
   });
 }
 
@@ -489,14 +491,14 @@ test('creating a draft preserves recovery access when the network goes offline a
   const beforeSave=async()=>{if(storage.saved[vaultKey(owner)])throw Error('network offline');};
   await keyring.createAccount(owner,beforeSave);
   assert.equal((await keyring.accountView(owner)).recoveryAvailable,true);
-  assert.equal((await keyring.exportBackup(owner,'recovery')).role,'recovery');
+  assert.equal((await keyring.exportBackup(owner,'recovery',undefined,undefined,plainExport)).role,'recovery');
   assert.equal(storage.saved[vaultKey(owner)].records.recovery,undefined);
 });
 
 test('registered recovery material stays offline and public refresh preserves the encrypted signing key',async()=>{
   const {keyring,storage}=await fixture(),{owner}=wallet;
   const before=await keyring.createAccount(owner);
-  const original=await keyring.exportBackup(owner,'recovery');
+  const original=await keyring.exportBackup(owner,'recovery',undefined,undefined,plainExport);
   const next={...before,recoveryAlgorithm:2,recoveryPublicKey:b64(new Uint8Array(32).fill(29))};
   const sync=(expected,registered,check=async()=>{})=>keyring.syncRecovery(owner,expected,registered,check);
   await assert.rejects(sync(before,next),/Saved keys changed/);
@@ -520,7 +522,7 @@ test('registered recovery material stays offline and public refresh preserves th
   await assert.rejects(sync(before,next),/Saved keys changed/);
   await sync(next,before);
   assert.deepEqual((await keyring.account(owner)).records,v.records);
-  await assert.rejects(keyring.exportBackup(owner,'recovery'),/not stored/);
+  await assert.rejects(keyring.exportBackup(owner,'recovery',undefined,undefined,plainExport),/not stored/);
 });
 
 test('legacy recovery backup can be verified once without returning ciphertext or issuing another proof',async()=>{
@@ -534,4 +536,38 @@ test('legacy recovery backup can be verified once without returning ciphertext o
   assert.equal(result.records.recovery,undefined);
   assert.equal(result.recoveryProof,undefined);
   await assert.rejects(keyring.importBackup(owner,legacy.records.recovery,password,legacy),/offline/);
+});
+
+test('default export requires the actual signer password and never silently falls back to plaintext',async()=>{
+ const {keyring}=await fixture(), {owner}=wallet;await keyring.createAccount(owner);
+ const write=options=>keyring.exportBackup(owner,'signing',undefined,undefined,options);
+ for(const options of [undefined,{plaintext:true},{confirmPlaintext:true},{backupPassword:nextPassword}])
+   await assert.rejects(write(options));
+ const backup=await write({backupPassword:password});
+ assert.equal(backup.v,7);assert.ok(backup.ct&&!backup.seed);
+ await keyring.changePassword(password,nextPassword,nextPassword);
+ await assert.rejects(keyring.verifyExport(owner,backup,nextPassword));
+ assert.equal(await keyring.verifyExport(owner,backup,password),true);
+});
+test('a verified signing candidate plus a different recovery key needs explicit sync and a fresh chain check',async()=>{
+ const {keyring}=await fixture(), {owner}=wallet;const v=await keyring.createAccount(owner);
+ const rec=await keyring.exportBackup(owner,'recovery',undefined,undefined,plainExport);
+ await keyring.importBackup(owner,rec,null,null);
+ const guard=keyring.capture();
+ await assert.rejects(keyring.rotationBackup(owner,v,guard,2,{backupPassword:nextPassword}));
+ assert.equal((await keyring.account(owner)).rotation,undefined);
+ const file=await keyring.rotationBackup(owner,v,guard,2,{backupPassword:password});
+ const draft=(await keyring.account(owner)).rotation;
+ const registered={...v,signingAlgorithm:2,signingPublicKey:draft.publicKey,recoveryPublicKey:b64(generateKeyPair(1).publicKey)};
+ await assert.rejects(keyring.syncRecovery(owner,v,registered,guard));
+ await assert.rejects(keyring.verifyRotationBackup(owner,file,guard,nextPassword));
+ await keyring.verifyRotationBackup(owner,file,guard,password);
+ assert.equal((await keyring.activateRotation(owner,registered)).signingPublicKey,v.signingPublicKey);
+ await assert.rejects(keyring.syncRecovery(owner,v,registered,()=>{throw Error('changed');}),/changed/);
+ assert.ok((await keyring.account(owner)).rotation);
+ await keyring.syncRecovery(owner,v,registered,guard);
+ const next=await keyring.account(owner);
+ assert.equal(next.signingPublicKey,draft.publicKey);assert.equal(next.signingAlgorithm,2);
+ assert.equal(next.recoveryPublicKey,registered.recoveryPublicKey);assert.equal(next.rotation,undefined);
+ assert.ok(!next.records.recovery&&!next.recoveryProof);
 });

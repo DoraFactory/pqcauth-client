@@ -1,3 +1,4 @@
+const plainExport={plaintext:true,confirmPlaintext:true};
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPair, signProtocol, verifyProtocol} from '@dorafactory/pqcauth-core/protocol';
@@ -32,7 +33,7 @@ test('registered expanded ML key restores, signs after password change, and expo
   const pair=await keyring.keys(account.records.signing,null,owner,'signing');
   const challenge=crypto.getRandomValues(new Uint8Array(32));
   assert.ok(verifyProtocol(1,signing.publicKey,'test',challenge,signProtocol(1,pair.secretKey,'test',challenge)));
-  const exported=await keyring.exportBackup(owner,'signing');
+  const exported=await keyring.exportBackup(owner,'signing',undefined,undefined,plainExport);
   assert.deepEqual(exported,args.record);
   assert.equal(await keyring.verifyExport(owner,exported),true);
   const damaged=pair.secretKey.slice();
@@ -95,3 +96,19 @@ for (const [signingId, recoveryId] of [[1,2], [2,1]]) {
     assert.equal(b64(await keyring.seed(account.records.signing,owner,'signing')),signing.seed);
   });
 }
+
+test('native ML encrypted v9 restores only with the original password and bound metadata',async()=>{
+  const {keyring,session,args}=await fixture();
+  await session.verify(args);
+  await keyring.create(password,password);
+  await session.save(args.id,owner,keyring,args.keys,args.guard,false,'Restored');
+  const record=await keyring.exportBackup(owner,'signing',undefined,undefined,{backupPassword:password});
+  assert.equal(record.v,9);assert.ok(record.ct&&!record.private_key&&!record.seed);
+  await keyring.changePassword(password,password+'x',password+'x');
+  assert.equal(await keyring.verifyExport(owner,record,password),true);
+  await assert.rejects(keyring.verifyExport(owner,record,password+'x'));
+  for(const delta of [{v:7},{v:8},{peer_sha256:'1'.repeat(64)},{role:'recovery'},{algorithm:2},{format:'seed'},{owner:'other'}])
+    await assert.rejects(session.verify({...args,record:{...record,...delta},password}));
+  await session.verify({...args,record,password});
+  session.clear();
+});

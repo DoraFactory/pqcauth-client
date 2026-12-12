@@ -14,6 +14,21 @@ const localManifest = JSON.parse(await read('apps/signer/dist-local/manifest.jso
 assert.deepEqual(localManifest.externally_connectable.matches, ['http://127.0.0.1/*']);
 assert.equal(signerManifest.content_scripts, undefined);
 assert.equal(signerManifest.web_accessible_resources, undefined);
+// Shipped recovery instructions must work for either key role and language.
+for (const dist of ['dist', 'dist-local', 'dist-store']) {
+  let expected;
+  for (const suffix of ['', '-zh']) {
+    const html = await read('apps/signer/' + dist + '/offline-signing-key-recovery' + suffix + '.html');
+    assert.match(html, /ML-DSA-65/);
+    assert.match(html, /SLH-DSA-SHA2-128s/);
+    assert.doesNotMatch(html, /--legacy-key-file|v1\.1\.1/);
+    const commands = Array.from(html.matchAll(/<code>([\s\S]*?)<\/code>/g), m => m[1]);
+    assert.match(commands.join('\n'), /pqc-key generate .*--algorithm NEW_ALG/);
+    assert.match(commands.join('\n'), /sign-recovery-bundle .*--pqc-key-file --expect-new-signing-key-sha256/);
+    if (expected) assert.deepEqual(commands, expected);
+    expected = commands;
+  }
+}
 for (const name of ['worker.js', 'approve.js', 'manager.js']) {
   const js = await read('apps/signer/dist/' + name);
   assert(!/from\s*['"]@dorafactory\//.test(js));

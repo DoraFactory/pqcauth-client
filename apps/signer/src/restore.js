@@ -1,6 +1,6 @@
 import {decryptNativeArmor} from '@dorafactory/pqcauth-core/native-armor';
 import {checkExpandedSigningKey,expandedMLKeyPair,generateKeyPair} from '@dorafactory/pqcauth-core/protocol';
-import {expandedMLFormat,isExpandedBackup,readExpandedBackup,readBackupSeed,backupAlgorithm} from '@dorafactory/pqcauth-core/backup';
+import {expandedMLFormat,isExpandedBackup,openExpandedBackup,readBackupSeed,backupAlgorithm} from '@dorafactory/pqcauth-core/backup';
 import {b64,sha256} from '@dorafactory/pqcauth-core/bytes';
 import {requiredAccountName} from './accounts.js';
 import {binding,erase,roleAlgorithm,sameKeys} from './vault.js';
@@ -20,7 +20,7 @@ export class RestoreSession {
       if(native){
         seed=await decryptNativeArmor(record.armor,password);
       }else if(expanded){
-        seed=readExpandedBackup(record,binding(owner,'signing'));
+        seed=await openExpandedBackup(record,password,binding(owner,'signing'));
       }else{
         seed=await readBackupSeed(record,password,binding(owner,'signing'));
       }

@@ -1,36 +1,40 @@
-# Recover a lost signing key on Dora Vota testnet (dorad v1.1.1)
+# Recover a signing key on Dora Vota testnet
 
-If you have the signing backup, import it directly. For a lost signing key, you need its registered recovery backup and access to the original Keplr account for classical signing. Keep the recovery private key on the offline device.
+If you still have the signing backup, import it directly. Otherwise use a trusted offline machine for both PQC keys and an online machine with the original classical account. Never send a private key or password to a website. Use a dorad build with pqc-key and SLH support.
 
-1. Online, query the account and parameters at one height. Replace OWNER and RPC with the account address and testnet RPC. Record next_key_id (NEXT_ID), policy.recovery_key_id (RECOVERY_ID), policy.policy_version (VERSION), params.network_id (NETWORK_ID) and params.recovery_delay_blocks. Wait for any pending change to finish.
+1. Online, replace RPC and OWNER. Use one committed HEIGHT for both queries. Check the chain and owner. Wait for any pending change to finish. Record NEXT_ID (next_key_id), VERSION (policy_version), RECOVERY_ID (recovery_key_id), NETWORK_ID (network_id), the recovery algorithm, trusted public key fingerprint and delay.
 
-       curl -fsS "RPC/status" | jq -er '.result.sync_info.latest_block_height'
-       dorad query pqcauth account OWNER --node RPC --height HEIGHT -o json
-       dorad query pqcauth params --node RPC --height HEIGHT -o json
+    curl -fsS "RPC/status" | jq -er '.result.sync_info.latest_block_height'
+    dorad query pqcauth account OWNER --node RPC --height HEIGHT -o json
+    dorad query pqcauth params --node RPC --height HEIGHT -o json
+    dorad query pqcauth key OWNER RECOVERY_ID --node RPC --height HEIGHT -o json
 
-Use the height printed by the first command for both HEIGHT placeholders.
+2. Offline, use the registered recovery backup. For v7 use recovery.json directly. For a v5 or v6 plaintext backup, first run this conversion with the full SHA-256 fingerprint from your trusted recovery record. The original file stays readable.
 
-2. Offline, from the client repository, generate a new signing backup and write down its full SHA-256 public key fingerprint. Use the original backup password only if the recovery file is encrypted. Transfer only the public proof JSON to the online machine.
+    dorad tx pqcauth pqc-key restore old.json recovery.json OWNER recovery --expect-key-sha256 RECOVERY_SHA256 --chain-id vota-testnet --network-id-base64 NETWORK_ID
 
-       node tools/backup-cli/backup-cli.mjs create-signing-backup OWNER new-signing.json
-       node tools/backup-cli/backup-cli.mjs new-signing.json new-signing.key
-       node tools/backup-cli/backup-cli.mjs recovery.json recovery.key
-       dorad tx pqcauth create-key-proof new-signing.key OWNER NEXT_ID signing recover-signing --legacy-key-file --chain-id vota-testnet --network-id-base64 NETWORK_ID --policy-version VERSION > new-key-proof.json
+For legacy encrypted v2 or v4 files only, use the client backup tool offline instead. This legacy conversion loses any paired key fingerprint. Verify both public keys separately.
 
-3. Online, replace OWNER_KEY with the classic account key name and GAS_PRICE with the testnet gas price including the peaka denomination. Prepare the bundle and take it to the offline device.
+    node tools/backup-cli/backup-cli.mjs export-factor old.json recovery.json
 
-       dorad tx pqcauth recover-key RECOVERY_ID NEXT_ID "$(jq -er .public_key_base64 new-key-proof.json)" "$(jq -er .proof_base64 new-key-proof.json)" --recovery-sign-bundle-output prepared.json --from OWNER_KEY --chain-id vota-testnet --node RPC --keyring-backend file --gas auto --gas-adjustment 1.5 --gas-prices GAS_PRICE
+3. Offline, verify the recovery key against the trusted record. Either ML-DSA-65 or SLH-DSA-SHA2-128s recovery can authorize either new signing algorithm. Use the same NEW_ALG for key generation and the online recover-key command. SLH requires chain activation. Generate an independent new key. Record its full public_key_sha256 as NEW_SHA256. Transfer only proof.json to the online machine.
 
-Use the keyring backend that holds OWNER_KEY. When dorad cannot check key independence locally, verify that the new PQC key was generated independently and add --acknowledge-independent-factors to recover-key. Broadcasting requires a classical signer with DIRECT support. A watch-only entry by itself cannot sign.
+    dorad tx pqcauth pqc-key show recovery.json
+    dorad tx pqcauth pqc-key generate new.json OWNER signing --algorithm NEW_ALG --chain-id vota-testnet --network-id-base64 NETWORK_ID
+    dorad tx pqcauth create-key-proof new.json OWNER NEXT_ID signing recover-signing --pqc-key-file --chain-id vota-testnet --network-id-base64 NETWORK_ID --policy-version VERSION > proof.json
 
-4. Offline, enter the trusted 64-character fingerprint recorded in step 2. Check the owner, replacement key and fee before signing. Return only signed.json to the online device.
+4. Online, use the original DIRECT-capable classic key OWNER_KEY and its keyring backend. Set GAS_PRICE including peaka. Only add --acknowledge-independent-factors if prompted and you have verified independent key generation. Take prepared.json offline.
 
-       dorad tx pqcauth sign-recovery-bundle prepared.json recovery.key signed.json --legacy-key-file --expect-new-signing-key-sha256 TRUSTED_SHA256
+    dorad tx pqcauth recover-key RECOVERY_ID NEXT_ID "$(jq -er .public_key_base64 proof.json)" "$(jq -er .proof_base64 proof.json)" --new-algorithm NEW_ALG --recovery-sign-bundle-output prepared.json --from OWNER_KEY --chain-id vota-testnet --node RPC --keyring-backend file --gas auto --gas-adjustment 1.5 --gas-prices GAS_PRICE
 
-5. Online, authorize with the classic account. Confirm inclusion and a successful transaction result. Query the account for pending_effective_height. The old signing key stays active during the recovery delay.
+5. Offline, use the independently recorded NEW_SHA256, never a value taken from the incoming bundle. Review the network, account, key IDs, algorithm, delay and fees before approving. Return only signed.json.
 
-       dorad tx pqcauth broadcast-recovery-bundle signed.json --from OWNER_KEY --chain-id vota-testnet --node RPC --keyring-backend file
-       dorad query tx TX_HASH --node RPC -o json
-       dorad query pqcauth account OWNER --node RPC -o json
+    dorad tx pqcauth sign-recovery-bundle prepared.json recovery.json signed.json --pqc-key-file --expect-new-signing-key-sha256 NEW_SHA256
 
-6. At or after the effective height, query again. When the pending height is zero and active_signing_key.public_key matches the public key from step 2, connect the same Keplr account in Explorer and import new-signing.json. Confirm the fingerprint in PQC Signer.
+6. Online, review and sign with the classical key. Confirm inclusion and code 0. If the result is unknown, check the hash before retrying. The old signing key remains active until pending_effective_height. A cancellation must be included before that height.
+
+    dorad tx pqcauth broadcast-recovery-bundle signed.json --from OWNER_KEY --chain-id vota-testnet --node RPC --keyring-backend file
+    dorad query tx TX_HASH --node RPC -o json
+    dorad query pqcauth account OWNER --node RPC -o json
+
+After activation, verify that there is no pending change and the active signing public key matches proof.json. Connect the same Keplr account and import new.json in PQC Signer using its export password. Keep recovery.json offline.

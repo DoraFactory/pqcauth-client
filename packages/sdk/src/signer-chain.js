@@ -121,7 +121,7 @@ export class SignerChain {
     });
     const [,{height,time,params,policy,account,recoveryKey}]=await Promise.all([nodeIdentity,pinnedState]);
     checkBlockTime(time);
-    if(params.params?.network_id!==N.networkId||params.effective_emergency_mode!=='EMERGENCY_MODE_NORMAL')throw Error('Testnet identity, version, freshness or emergency state mismatch');
+    if(params.params?.network_id!==N.networkId||!emergencyModes.includes(params.effective_emergency_mode))throw Error('Testnet identity, version, freshness or emergency state mismatch');
     if(!['ENFORCEMENT_MODE_OPTIONAL','ENFORCEMENT_MODE_REQUIRED_FOR_REGISTERED','ENFORCEMENT_MODE_REQUIRED'].includes(params.effective_enforcement_mode))throw Error('PQC enforcement is disabled or unknown');
     if(account?.info?.address!==owner)throw Error('Invalid chain account or block height');
     return {height:height.toString(),params,policy,info:account.info,...(recoveryKey?{recoveryKey}:{})};
@@ -141,7 +141,20 @@ export function cancellationTarget(s){
   return {pendingKeyId:String(id),pendingPolicyVersion:String(version),effectiveHeight:String(effective)};
 }
 
+const emergencyModes=['EMERGENCY_MODE_NORMAL','EMERGENCY_MODE_PAUSE_NEW_KEYS','EMERGENCY_MODE_PAUSE_PQC_TRANSACTIONS'];
+// Reading an account is safe during either pause. The chain still requires
+// the active signing factor for cancellation and rejects new key operations.
+export function assertOperationAllowed(state,kind){
+  const mode=state.params?.effective_emergency_mode;
+  if(!emergencyModes.includes(mode))throw Error('Unknown emergency mode. Refresh the account.');
+  if(kind==='cancelRecovery')return;
+  if(mode==='EMERGENCY_MODE_PAUSE_PQC_TRANSACTIONS')throw Error('PQC transactions are paused. You can still cancel a pending recovery.');
+  if(mode==='EMERGENCY_MODE_PAUSE_NEW_KEYS' && ['register','rotate'].includes(kind))
+    throw Error('New PQC keys are paused. Try again after the pause ends.');
+}
+
 export function assertPlanState(d,s){
+  assertOperationAllowed(s,d.kind);
   if(uint64(s.info.account_number).toString()!==d.accountNumber||uint64(s.info.sequence??'0').toString()!==d.sequence)throw Error('Account sequence changed; rebuild transaction');
   if(s.info.pub_key&&(s.info.pub_key['@type']!=='/cosmos.crypto.secp256k1.PubKey'||s.info.pub_key.key!==d.walletPublicKey))throw Error('Classical public key mismatch');
   const height=uint64(s.height),expiry=uint64(d.timeoutHeight);
@@ -184,5 +197,7 @@ export function requiresPqc(s) {
   if(s.policy!==null && typeof s.policy?.policy?.self_enforced!=='boolean')throw Error('Incomplete PQC account state');
   if(s.policy && uint64(s.policy.policy.pending_effective_height??'0')!==0n)throw Error('Protection is changing. Refresh after activation.');
   if(s.policy && !s.policy.active_signing_key)throw Error('Incomplete PQC account state');
-  return !!s.policy?.policy.self_enforced || mode==='ENFORCEMENT_MODE_REQUIRED' || (mode==='ENFORCEMENT_MODE_REQUIRED_FOR_REGISTERED'&&!!s.policy);
+  const required=!!s.policy?.policy.self_enforced || mode==='ENFORCEMENT_MODE_REQUIRED' || (mode==='ENFORCEMENT_MODE_REQUIRED_FOR_REGISTERED'&&!!s.policy);
+  if(required)assertOperationAllowed(s,'send');
+  return required;
 }

@@ -54,8 +54,9 @@ export function txResult(response, included = false) {
     const height = uint64(response.height, 'inclusion height');
     if (height === 0n || height > 0x7fffffffffffffffn) throw new Error('The transaction has no valid inclusion height yet');
   }
+  if(!included && response.code===0)return {txhash:response.txhash,state:'pending'};
   return { ...response, state: included ? (response.code === 0 ? 'confirmed' : 'failed') :
-    (response.code === 0 ? 'pending' : 'rejected') };
+    'rejected' };
 }
 export const isExpectedRejection = result => ['rejected', 'failed'].includes(result?.state) &&
   result.codespace === 'pqcauth' && result.code === 11;

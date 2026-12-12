@@ -208,3 +208,49 @@ test('only asks for PQC confirmation when dispatching sign, after any required c
     assert.deepEqual(calls,['checkingSigner','ping','account',...(granted?[]:['connect','popup-connect']),'pqc','popup-sign']);
   }
 });
+
+import {SIGNER_NETWORK as N} from '../src/signer-config.js';
+import {assertOperationAllowed} from '../src/signer-chain.js';
+import {txResult} from '../src/index.js';
+test('the two pause modes allow cancellation, never downgrade protected transfers and reject new keys',()=>{
+ const {chain}=setup(true),s=chain.state;
+ for(const mode of ['PAUSE_PQC_TRANSACTIONS','PAUSE_NEW_KEYS','UNKNOWN']){
+   s.params.effective_emergency_mode='EMERGENCY_MODE_'+mode;
+   for(const kind of ['register','rotate'])assert.throws(()=>assertOperationAllowed(s,kind));
+   if(mode==='UNKNOWN')assert.throws(()=>assertOperationAllowed(s,'cancelRecovery'));
+   else assert.doesNotThrow(()=>assertOperationAllowed(s,'cancelRecovery'));
+   if(mode==='PAUSE_NEW_KEYS')assert.equal(routeTransaction(tx(),s),'hybrid');
+   else assert.throws(()=>routeTransaction(tx(),s));
+ }
+});
+test('pending status has no success code; only a validated receipt supplies it',()=>{
+ const txhash='C'.repeat(64);
+ assert.deepEqual(txResult({txhash,code:0}),{state:'pending',txhash});
+ assert.equal(txResult({txhash,code:0,height:'2'},true).state,'confirmed');
+ assert.equal(txResult({txhash,code:1,height:'2'},true).state,'failed');
+ assert.throws(()=>txResult({txhash,state:'pending'},true));
+});
+test('only an expired and consumed sequence can yield to separately approved cancellation',async()=>{
+ const {chain,c}=setup(true),s=chain.state;
+ Object.assign(s.info,{address:owner,sequence:'4'});
+ Object.assign(s.policy.policy,{pending_change_kind:'POLICY_CHANGE_KIND_RECOVER_SIGNING',pending_signing_key_id:'3',pending_policy_version:'2',pending_effective_height:'105'});
+ s.policy.active_signing_key.inactive_from_height='105';
+ const old={owner,chainId:N.chainId,networkId:N.networkId,kind:'send',accountNumber:'12',timeoutHeight:'99',sequence:'3',state:'pending',txhash:'A'.repeat(64)};
+ c.identity=async()=>wallet;let started=0;
+ c.hybrid=async(intent,guard)=>{started++;guard();assert.equal(intent.kind,'cancelRecovery');};
+ for(const patch of [{timeoutHeight:'100'},{sequence:'4'},{sequence:'5'},{networkId:'other'},{accountNumber:'88'},{timeoutHeight:null},{txhash:'invalid'}]){
+   c.persist(owner,{...old,...patch});await assert.rejects(c.manage('cancelRecovery',owner));
+ }
+ c.persist(owner,old);
+ await assert.rejects(c.manage('rotate',owner),/pending/);
+ assert.equal(started,0);
+ await c.manage('cancelRecovery',owner);
+ assert.equal(started,1);assert.deepEqual(c.pending(owner),old);
+ s.height='104';await assert.rejects(c.manage('cancelRecovery',owner),/window/);
+});
+test('manage observes page closure during the chain read',async()=>{
+ const {c,chain}=setup();let active=true;
+ chain.snapshot=async()=>{active=false;return chain.state;};
+ c.identity=async()=>assert.fail('stale request reached the wallet');
+ await assert.rejects(c.manage('register',owner,()=>{if(!active)throw Error('page closed');}),/page closed/);
+});

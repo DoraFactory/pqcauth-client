@@ -77,7 +77,7 @@ test('registered account requires its original backup; saved managed account onl
   const f=fixture(false,{}, {accountState:'loading'});await f.flush();f.gate.setAccountState('registered');
   assert.ok(f.nodes.some(n=>n.textContent==='Set up this device'));
   assert.ok(f.nodes.some(n=>n.textContent.includes('No new PQC key will be created.')));
-  assert.ok(f.nodes.some(n=>n.textContent.includes('It can be shorter than 15 characters')));
+  assert.ok(f.nodes.some(n=>n.textContent.includes('Older passwords may be shorter than 15 characters')));
   assert.equal(f.button('Continue to backup import').hidden,false);
   const managed=fixture(true,{}, {accountState:'saved'});await managed.flush();
   assert.equal(managed.button('Unlock signer').hidden,false);assert.equal(managed.get('signer-password-confirm').hidden,true);

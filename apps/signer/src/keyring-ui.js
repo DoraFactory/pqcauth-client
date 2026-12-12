@@ -13,7 +13,7 @@ export function mountKeyring(host,onChange=()=>{},options={}){
   const title=node('h2'),help=node('p'),requirements=node('p'),match=node('p'),password=node('input'),confirm=node('input'),feedback=node('p'),strength=node('p');
   const restoreSteps=node('ol');restoreSteps.className='restore-steps';
   const deviceStep=node('li','Set a new password for this device'),backupStep=node('li','Import your backup file');restoreSteps.append(deviceStep,backupStep);
-  const oldPasswordHelp=node('p','Only older encrypted backups ask for their original password. It can be shorter than 15 characters.');oldPasswordHelp.className='restore-password-note';
+  const oldPasswordHelp=node('p','Use the password from the time of export. Older passwords may be shorter than 15 characters.');oldPasswordHelp.className='restore-password-note';
   password.type=confirm.type='password';password.autocomplete='current-password';confirm.autocomplete='new-password';
   password.id='signer-password';confirm.id='signer-password-confirm';
   const label=node('label','Signer password');label.htmlFor=password.id;
@@ -52,7 +52,7 @@ export function mountKeyring(host,onChange=()=>{},options={}){
     if(restoring){title.textContent=tr('Set up this device');help.textContent=tr('Your account is already registered, but its signing key is not saved in this extension. First create a password to protect imported keys on this device. No new PQC key will be created.');}
     restoreSteps.hidden=oldPasswordHelp.hidden=!restoring;
     deviceStep.textContent=tr('Set a new password for this device');backupStep.textContent=tr('Import your backup file');
-    oldPasswordHelp.textContent=tr('Only older encrypted backups ask for their original password. It can be shorter than 15 characters.');
+    oldPasswordHelp.textContent=tr('Use the password from the time of export. Older passwords may be shorter than 15 characters.');
     if(restoring&&accountState==='restore-verified'){
       title.textContent=tr('Backup verified. Protect this device.');
       help.textContent=tr('Your signing key was verified. Set a device password to save it here.');
@@ -63,11 +63,11 @@ export function mountKeyring(host,onChange=()=>{},options={}){
     recoveryGuide.href=document.documentElement.lang==='zh-CN'?'offline-signing-key-recovery-zh.html':'offline-signing-key-recovery.html';
     recoveryGuide.textContent=tr('Only have the recovery key? View the offline CLI recovery guide.');
     recoverySummary.textContent=tr(restore?'How to restore access':'Forgot your password?');
-    backupPasswordNote.textContent=tr('New key files open without a password. Older encrypted backups need the password used when they were saved.');
+    backupPasswordNote.textContent=tr('Encrypted backups require the password used when they were saved. A new signer password cannot unlock them.');
     openProfile.textContent=tr('Open a new Chrome profile and install PQC Signer there. Keep your current profile intact.');
     importSigning.textContent=tr('In Explorer, connect the same Keplr account. Open PQCAuth, connect PQC Signer and select your signing key file.');
     finishSetup.textContent=tr('Set a new device password when prompted. If the account has not completed PQC registration, also import its recovery key file.');
-    lockText.textContent=tr('Locking clears temporary recovery and restore data. Save your recovery backup first. You may need to verify your backup again.');
+    lockText.textContent=tr('Locking cancels the open request and clears temporary keys. Save your recovery backup before locking.');
     lockConfirm.textContent=tr('Lock and stop this step');lockBack.textContent=tr('Keep working');
     if(!state.unlocked)lockWarning.hidden=true;
     for(const e of [label,password,submit])e.hidden=blocked();
@@ -108,7 +108,7 @@ export function mountKeyring(host,onChange=()=>{},options={}){
     try{await keyringCall(state.exists?'unlock':'setup',{password:value,confirm:confirmation},options.requestId);clear();await refresh();}
     catch(e){clear();setFeedback(e.message);}finally{value='';confirmation='';busy=false;render();}
   };
-  lockConfirm.onclick=async()=>{try{await keyringCall('lock');lockWarning.hidden=true;await refresh();}catch(e){setFeedback(e.message);}};
+  lockConfirm.onclick=async()=>{try{await keyringCall('lock',{},options.requestId);lockWarning.hidden=true;await refresh();}catch(e){setFeedback(e.message);}};
   lock.onclick=()=>{if(state.pendingRequest||options.hasTemporaryData?.()){lockWarning.hidden=false;lockWarning.scrollIntoView?.({block:'nearest'});}else lockConfirm.click();};
   password.oninput=confirm.oninput=()=>{setFeedback('');render();};
   reveal.onclick=()=>{password.type=confirm.type=password.type==='password'?'text':'password';render();};

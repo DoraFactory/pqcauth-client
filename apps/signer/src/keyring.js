@@ -1,7 +1,7 @@
 import { algorithmInfo, checkExpandedSigningKey, expandedMLKeyPair, generateKeyPair, REGISTER_CONTEXT, signProtocol, verifyProtocol } from '@dorafactory/pqcauth-core/protocol';
 import { assertStrongPassword } from '@dorafactory/pqcauth-core/password';
 import { b64, unb64, sha256 } from '@dorafactory/pqcauth-core/bytes';
-import { expandedMLFormat, isExpandedBackup, makeExpandedBackup, readExpandedBackup, openSeed, makePlainBackup, readBackupSeed, isPlainBackup, backupAlgorithm } from '@dorafactory/pqcauth-core/backup';
+import { expandedMLFormat, sealExpandedBackup, sealSeed, isExpandedBackup, makeExpandedBackup, openExpandedBackup, openSeed, makePlainBackup, readBackupSeed, isPlainBackup, backupAlgorithm } from '@dorafactory/pqcauth-core/backup';
 import { binding, vaultKey, erase, selectedAlgorithm, roleAlgorithm, sameRole, sameKeys } from './vault.js';
 import { registerDoc } from '@dorafactory/pqcauth-sdk/signer-protocol';
 
@@ -230,23 +230,33 @@ export class Keyring {
   });}
   syncRecovery(owner,previous,registered,checkChain){return this.serial(async()=>{
     const guard=this.capture(),v=await this.account(owner);
+    const draft=v?.rotation;
+    const promote=!sameRole(v,registered,'signing') && draft?.verified &&
+      draft.publicKey===registered.signingPublicKey && selectedAlgorithm(draft.algorithm)===roleAlgorithm(registered,'signing');
     if(v?.owner!==owner || v.records.signing?.v!==3 || v.records.recovery || this.recoveryDrafts.has(owner) ||
-       !v.recoveryPublicKey || !sameKeys(v,previous) || !sameRole(v,registered,'signing') ||
-       !registered.recoveryPublicKey || registered.recoveryPublicKey===v.signingPublicKey ||
+       !v.recoveryPublicKey || !sameKeys(v,previous) || (!promote&&!sameRole(v,registered,'signing')) ||
+       !registered.recoveryPublicKey || registered.recoveryPublicKey===registered.signingPublicKey ||
        registered.recoveryPublicKey===v.recoveryPublicKey)
       throw Error('Saved keys changed. Reopen the connection request.');
     const id=roleAlgorithm(registered,'recovery');
     if(unb64(registered.recoveryPublicKey).length!==algorithmInfo(id).publicKeyBytes)
       throw Error('Invalid key size');
     // Check the actual encrypted signing record, not only its public metadata.
-    const signing=v.records.signing;
-    if(selectedAlgorithm(signing.algorithm)!==roleAlgorithm(v,'signing') ||
-       await sha256(unb64(v.signingPublicKey))!==signing.public_key_sha256)throw Error('Signing key mismatch');
+    const signing=promote?draft.record:v.records.signing;
+    if(selectedAlgorithm(signing.algorithm)!==roleAlgorithm(registered,'signing') ||
+       await sha256(unb64(registered.signingPublicKey))!==signing.public_key_sha256)throw Error('Signing key mismatch');
     // seed() checks the derived public fingerprint before returning.
     const seed=await this.seed(signing,owner,'signing');
     seed.fill(0);
     const next={...v,recoveryAlgorithm:id,recoveryPublicKey:registered.recoveryPublicKey,
       verified:{...v.verified,recovery:false}};
+    if(promote){
+      next.signingAlgorithm=roleAlgorithm(registered,'signing');
+      next.signingPublicKey=draft.publicKey;
+      next.records={signing};
+      next.verified.signing=true;
+      delete next.rotation;
+    }
     // An external rotation cannot attest to a backup or reuse the old registration proof.
     delete next.recoveryProof;
     delete next.expectedRecoveryHash;
@@ -256,7 +266,25 @@ export class Keyring {
       if(!sameStoredValue(v,await this.account(owner)))throw Error('Saved keys changed. Reopen the connection request.');
     });
   });}
-  rotationBackup(owner, registered, beforeSave, newSigningAlgorithm) {
+  async portableBackup(material,owner,role,record,peer,id,options,guard){
+    const base=binding(owner,role), hash=record.public_key_sha256;
+    const expanded=record.material_format===expandedMLFormat;
+    if(options?.plaintext===true && options.confirmPlaintext===true){
+      return expanded?makeExpandedBackup(material,base,hash,peer):makePlainBackup(material,base,hash,peer,id);
+    }
+    const password=options?.backupPassword;
+    if(!password)throw Error('Enter your signer password to encrypt this backup.');
+    // Reauthenticate without keeping a reusable password in the unlocked session.
+    const raw=await unwrap(this.check().header,password);
+    raw.fill(0);guard();
+    try { assertStrongPassword(password,owner); }
+    catch { throw Error('Update your old signer password in Settings before making an encrypted backup.'); }
+    const meta={...base,algorithm:id,public_key_sha256:hash,peer_sha256:peer};
+    const output=await (expanded?sealExpandedBackup:sealSeed)(material,password,meta);
+    guard();
+    return output;
+  }
+  rotationBackup(owner, registered, beforeSave, newSigningAlgorithm, options) {
     return this.serial(async () => {
       const guard=this.capture(), vault=await this.account(owner);
       if(!vault || vault.records.signing?.v!==3 || vault.records.recovery || !registered ||
@@ -274,21 +302,22 @@ export class Keyring {
           try {
             draft={algorithm:id,authorizedThrough:'0',publicKey:b64(pair.publicKey),record:await this.seal(seed,owner,'signing',pair.publicKey,id),verified:false};
           } finally { erase(pair); }
-          await this.save(owner,{...vault,rotation:draft},guard,beforeSave);
         }
         const peer=await sha256(unb64(vault.recoveryPublicKey));
+        const file=await this.portableBackup(seed,owner,'signing',draft.record,peer,id,options,guard);
+        if(!vault.rotation)await this.save(owner,{...vault,rotation:draft},guard,beforeSave);
         await beforeSave();guard();
-        return makePlainBackup(seed,binding(owner,'signing'),draft.record.public_key_sha256,peer,id);
+        return file;
       } finally { seed?.fill(0); }
     });
   }
-  verifyRotationBackup(owner, record, beforeSave) {
+  verifyRotationBackup(owner, record, beforeSave, password) {
     return this.serial(async()=>{
       const guard=this.capture(),vault=await this.account(owner), draft=vault?.rotation;
-      if(!draft || !isPlainBackup(record) || backupAlgorithm(record)!==selectedAlgorithm(draft.algorithm) || record.public_key_sha256!==draft.record.public_key_sha256 ||
+      if(!draft || !(isPlainBackup(record)||record?.v===7) || backupAlgorithm(record)!==selectedAlgorithm(draft.algorithm) || record.public_key_sha256!==draft.record.public_key_sha256 ||
          record.peer_sha256!==await sha256(unb64(vault.recoveryPublicKey)))
         throw Error('Choose the backup for the replacement signing key.');
-      const seed=await readBackupSeed(record,undefined,binding(owner,'signing'));
+      const seed=await readBackupSeed(record,password,binding(owner,'signing'));
       try {
         const pair=generateKeyPair(backupAlgorithm(record),seed);
         try {
@@ -341,7 +370,7 @@ export class Keyring {
     await this.storage.set({[vaultKey(owner)]:next});
     return next;
   }
-  exportBackup(owner,role,password,readActiveKeys){return this.serial(async()=>{
+  exportBackup(owner,role,password,readActiveKeys,options){return this.serial(async()=>{
     const guard=this.capture();
     let v=await this.account(owner);
     if(role==='signing' && v?.rotation?.verified){
@@ -369,8 +398,7 @@ export class Keyring {
       const peer=v[role==='signing'?'recoveryPublicKey':'signingPublicKey'];
       const peerHash=peer?await sha256(unb64(peer)):v.expectedRecoveryHash;
       guard();this.touch();
-      if(record.material_format===expandedMLFormat)return makeExpandedBackup(seed,binding(owner,role),record.public_key_sha256,peerHash);
-      return makePlainBackup(seed,binding(owner,role),record.public_key_sha256,peerHash,id);
+      return await this.portableBackup(seed,owner,role,record,peerHash,id,options,guard);
     }finally{seed.fill(0);}
   });}
   verifyExport(owner,record,password){return this.serial(async()=>{
@@ -379,7 +407,7 @@ export class Keyring {
     if(role==='recovery'&&!v.records.recovery&&!this.recoveryDrafts.has(owner))
       throw Error('Keep your recovery backup offline.');
     const expanded=isExpandedBackup(record);
-    const seed=expanded?readExpandedBackup(record,binding(owner,role)):await readBackupSeed(record,password,binding(owner,role));
+    const seed=expanded?await openExpandedBackup(record,password,binding(owner,role)):await readBackupSeed(record,password,binding(owner,role));
     try{const id=backupAlgorithm(record);
       if(id!==roleAlgorithm(v,role))throw Error('Backup algorithm mismatch');
       const pair=expanded?expandedMLKeyPair(seed):generateKeyPair(id,seed);try{

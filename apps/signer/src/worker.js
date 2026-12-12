@@ -1,5 +1,5 @@
 import { ACTIONS, SIGNER_IDLE_MS, SIGNER_SETUP_MAX_MS } from '@dorafactory/pqcauth-sdk/signer-config';
-import { SignerChain } from '@dorafactory/pqcauth-sdk/signer-chain';
+import { SignerChain, assertOperationAllowed } from '@dorafactory/pqcauth-sdk/signer-chain';
 import { validateExternal,isApprovalSender,PendingApproval,grantKey } from './gateway.js';
 import { publicAccount,vaultKey,erase,roleAlgorithm,selectedAlgorithm,sameKeys } from './vault.js';
 import { readReviewAccount,prepare,approve,requireEnabled } from './engine.js';
@@ -89,7 +89,13 @@ async function handleKeyring(message,sender,receivedEpoch,receivedReview,reviewe
     guard();
     return action==='setup'?keyring.create(args.password,args.confirm,guard):keyring.unlock(args.password,guard);
   }
-  if(action==='lock'){keyring.lock();return keyring.status();}
+  if(action==='lock'){
+    if(isRequest)await approvalContext(message,sender);
+    admittingTabs.clear();
+    keyring.lock();
+    fail('Signer locked. Start a new request.');
+    return keyring.status();
+  }
   if(action==='changePassword'){
     if(isRequest||approvals.current||passwordChanging)throw Error('Finish or cancel the open request before changing your password.');
     passwordChanging=true;
@@ -155,7 +161,7 @@ async function handleKeyring(message,sender,receivedEpoch,receivedReview,reviewe
   if(['rotationBackup','verifyRotationBackup','discardRotation'].includes(action)){
     if(p?.request.method!=='sign'||p.request.args.kind!=='rotate')throw Error('Signing key rotation request required.');
     if(action==='verifyRotationBackup'){
-      await keyring.verifyRotationBackup(owner,args.record,guard);
+      await keyring.verifyRotationBackup(owner,args.record,guard,args.password);
       return true;
     }
     const {state,keys}=await readReviewAccount(chain,owner,guard);
@@ -167,6 +173,7 @@ async function handleKeyring(message,sender,receivedEpoch,receivedReview,reviewe
       return true;
     }
     const vault=await keyring.account(owner);
+    assertOperationAllowed(state,'rotate');
     const id=selectedAlgorithm(args.newSigningAlgorithm===undefined?
       (vault?.rotation?selectedAlgorithm(vault.rotation.algorithm):keys.signingAlgorithm):args.newSigningAlgorithm);
     requireEnabled(state,id);
@@ -175,9 +182,12 @@ async function handleKeyring(message,sender,receivedEpoch,receivedReview,reviewe
       const latest=await readReviewAccount(chain,owner,guard);
       if(!sameKeys(keys,latest.keys)||BigInt(latest.state.policy.policy.pending_effective_height??0)!==0n)
         throw Error('Registered keys changed. Prepare the rotation again.');
+      assertOperationAllowed(latest.state,'rotate');
       requireEnabled(latest.state,id);
     };
-    return keyring.rotationBackup(owner,keys,rotationGuard,id);
+    const record=await keyring.rotationBackup(owner,keys,rotationGuard,id,args);
+    await guard();
+    return record;
   }
   if(!p && action==='syncRotation'){
     const vault=await keyring.account(owner);
@@ -196,7 +206,7 @@ async function handleKeyring(message,sender,receivedEpoch,receivedReview,reviewe
       if(BigInt(state.policy?.policy.pending_effective_height??0)!==0n)
         throw Error('Protection is changing. Refresh after activation.');
       return keys;
-    });
+    },args);
     await guard();
     return record;
   }
@@ -214,6 +224,7 @@ async function handleKeyring(message,sender,receivedEpoch,receivedReview,reviewe
       await guard();
       const state=await chain.snapshot(owner);
       if(state.policy!==null)throw Error('Account is already registered. Import its backup.');
+      assertOperationAllowed(state,'register');
       requireEnabled(state,algorithms.signingAlgorithm,algorithms.recoveryAlgorithm);
       await guard();
     };

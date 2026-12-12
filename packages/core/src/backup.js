@@ -6,7 +6,7 @@ const encoder = new TextEncoder();
 const fingerprint = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 export const expandedMLFormat = 'ML-DSA-65-expanded';
 export function isExpandedBackup(record) {
-  return record?.v === 8 && record.algorithm === 1 && record.format === expandedMLFormat && record.role === 'signing';
+  return [8,9].includes(record?.v) && record.algorithm === 1 && record.format === expandedMLFormat && record.role === 'signing';
 }
 export function backupAlgorithm(record) {
   if (isExpandedBackup(record)) return 1;
@@ -21,6 +21,9 @@ export function backupAAD(record) {
   if(record.v===4){
     if(!/^[a-f0-9]{64}$/.test(record.peer_sha256||''))throw Error('Invalid backup pair fingerprint');
     fields.push(record.peer_sha256);
+  }else if(record.v===9){
+    if(!isExpandedBackup(record)||!fingerprint(record.peer_sha256))throw Error('Invalid expanded signing backup');
+    fields.push(record.algorithm,record.peer_sha256,record.format);
   }else if(record.v===7){
     if(record.peer_sha256!==null&&!fingerprint(record.peer_sha256))throw Error('Invalid backup pair fingerprint');
     fields.push(record.algorithm,record.peer_sha256);
@@ -33,27 +36,41 @@ async function aesKey(password, salt) {
     { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
 export async function sealSeed(seed, password, binding) {
+  if(binding.v===9)throw Error('Invalid seed backup version');
+  return encryptMaterial(seed,password,binding);
+}
+export function sealExpandedBackup(material,password,binding) {
+  if(binding.role!=='signing'||binding.algorithm!==1)throw Error('Invalid expanded signing backup');
+  return encryptMaterial(material,password,{...binding,v:9});
+}
+async function encryptMaterial(seed,password,binding){
   assertStrongPassword(password, binding.owner);
   const {chain_id,network_id,owner,role,public_key_sha256}=binding;
   const v=binding.v??(Object.hasOwn(binding,'algorithm')?7:2);
   const record={v,chain_id,network_id,owner,role,public_key_sha256,kdf:'PBKDF2-SHA256-600000'};
   if(Object.hasOwn(binding,'algorithm'))record.algorithm=binding.algorithm;
+  if(v===9)record.format=expandedMLFormat;
   if(v===7)record.peer_sha256=binding.peer_sha256??null;
   else if(Object.hasOwn(binding,'peer_sha256'))record.peer_sha256=binding.peer_sha256;
   const aad=backupAAD(record);
-  bytes(seed,'seed',algorithmInfo(backupAlgorithm(record)).seedBytes);
+  const info=algorithmInfo(backupAlgorithm(record));
+  bytes(seed,'key material',v===9?info.secretKeyBytes:info.seedBytes);
   const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await aesKey(password, salt);
   record.ct = b64(new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad }, key, seed)));
   return { ...record, salt: b64(salt), iv: b64(iv) };
 }
 export async function openSeed(record, password, binding) {
-  if (![2,4,7].includes(record?.v) || record.kdf !== 'PBKDF2-SHA256-600000' ||
+  if (![2,4,7].includes(record?.v))throw Error('Backup format, network, account, or key role mismatch');
+  return decryptMaterial(record,password,binding);
+}
+async function decryptMaterial(record,password,binding){
+  if (record.kdf !== 'PBKDF2-SHA256-600000' ||
       !['signing', 'recovery'].includes(record.role) || !/^[a-f0-9]{64}$/.test(record.public_key_sha256 || '') ||
       Object.entries(binding).some(([key, value]) => record[key] !== value)) throw new Error('Backup format, network, account, or key role mismatch');
   try {
     const salt = unb64(record.salt), iv = unb64(record.iv), ct = unb64(record.ct);
-    if (salt.length !== 16 || iv.length !== 12 || ct.length !== algorithmInfo(backupAlgorithm(record)).seedBytes+16) throw new Error('invalid size');
+    if (salt.length !== 16 || iv.length !== 12 || ct.length !== (record.v===9?algorithmInfo(1).secretKeyBytes:algorithmInfo(backupAlgorithm(record)).seedBytes)+16) throw new Error('invalid size');
     return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: backupAAD(record) },
       await aesKey(password, salt), ct));
   } catch { throw new Error('Wrong backup password or corrupted file'); }
@@ -71,7 +88,7 @@ export async function saveNewSeed({ session, storage, chain, seed, password, bin
   return record;
 }
 
-export const isPlainBackup = record => record?.v === 5 || record?.v === 6 || isExpandedBackup(record);
+export const isPlainBackup = record => record?.v === 5 || record?.v === 6 || (record?.v===8 && isExpandedBackup(record));
 
 export function makePlainBackup(seed, binding, publicHash, peerHash, id = Object.hasOwn(binding,'algorithm') ? binding.algorithm : 1) {
   if (![1,2].includes(id) || (Object.hasOwn(binding,'algorithm') && binding.algorithm !== id)) throw Error('Invalid backup algorithm');
@@ -89,7 +106,13 @@ export function makeExpandedBackup(material, binding, publicHash, peerHash) {
     public_key_sha256:publicHash, peer_sha256:peerHash};
 }
 
+export async function openExpandedBackup(record,password,binding){
+  if(record?.v===8)return readExpandedBackup(record,binding);
+  if(!isExpandedBackup(record)||!acceptsBackup(record,binding)||!password)throw Error('Invalid encrypted signing backup or missing password');
+  return decryptMaterial(record,password,binding);
+}
 export function readExpandedBackup(record, binding) {
+  if(record?.v!==8)throw Error('Invalid expanded signing backup');
   if (!isExpandedBackup(record) || !acceptsBackup(record, binding)) throw Error('Invalid expanded signing backup');
   return unb64(record.private_key);
 }
@@ -98,6 +121,10 @@ export function acceptsBackup(record, binding) {
   if (!record || !['signing','recovery'].includes(record.role) || typeof record.owner !== 'string' || !record.owner || Object.entries(binding).some(([k,v]) => record[k] !== v)) return false;
   let info;
   try { info=algorithmInfo(backupAlgorithm(record)); } catch { return false; }
+  if (record.v===9) return isExpandedBackup(record) && fingerprint(record.public_key_sha256) &&
+    fingerprint(record.peer_sha256) && record.kdf==='PBKDF2-SHA256-600000' &&
+    !Object.hasOwn(record,'private_key') && !Object.hasOwn(record,'seed') &&
+    typeof record.ct==='string' && record.ct.length===5400;
   if (isExpandedBackup(record)) return fingerprint(record.public_key_sha256) && fingerprint(record.peer_sha256) &&
     typeof record.private_key === 'string' && /^[A-Za-z0-9+/]{5376}$/.test(record.private_key);
   if (!isPlainBackup(record)) {

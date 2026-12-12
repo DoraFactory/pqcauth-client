@@ -7,7 +7,7 @@ import { b64, unb64, bytesEqual, sha256, storageKey } from '@dorafactory/pqcauth
 import { assertWalletBinding, assertSigned, submitOnce, txResult, transactionTimeout, assessExpiredTransaction } from './index.js';
 import { PqcSignerClient } from './signer-client.js';
 import { verifySignerResult, intentRequest } from './signer-protocol.js';
-import { SignerChain, assertPlanState, requiresPqc } from './signer-chain.js';
+import { SignerChain, assertPlanState, requiresPqc, cancellationTarget, assertOperationAllowed } from './signer-chain.js';
 import { SIGNER_NETWORK as N } from './signer-config.js';
 export { SIGNER_NETWORK, SIGNER_ORIGINS } from './signer-config.js';
 export { SignerChain } from './signer-chain.js';
@@ -50,6 +50,19 @@ export class ExplorerCoordinator {
   pendingKey(owner){return storageKey(N.chainId,owner,'pending');}
   pending(owner){return JSON.parse(this.storage.getItem(this.pendingKey(owner))||'null');}
   persist(owner,result){result?this.storage.setItem(this.pendingKey(owner),JSON.stringify(result)):this.storage.removeItem(this.pendingKey(owner));}
+  historyKey(owner){return storageKey(N.chainId,owner,'unresolved');}
+  unresolved(owner){return JSON.parse(this.storage.getItem(this.historyKey(owner))||'[]');}
+  // Only a fresh cancellation can replace an expired journal entry whose
+  // sequence was consumed. This does not imply the old transaction succeeded.
+  canCancelPastPending(owner,state){
+    const r=this.pending(owner);
+    if(!r)return true;
+    if(r.owner!==owner || r.chainId!==N.chainId || r.networkId!==N.networkId ||
+       r.state!=='pending' || !/^[0-9a-f]{64}$/i.test(r.txhash) ||
+       state.policy?.policy?.owner!==owner || state.info.address!==owner)return false;
+    cancellationTarget(state);
+    return assessExpiredTransaction(r,{height:state.height,accountNumber:state.info.account_number,sequence:state.info.sequence??'0'})==='review';
+  }
   async finishReceipt(owner,hash,result,guard){
     if(!this.locks)throw Error('Use a browser with account-lock support');
     return this.locks.request('pqcauth:'+N.chainId+':'+owner,{},()=>{
@@ -99,25 +112,30 @@ export class ExplorerCoordinator {
     guard();
     return account;
   }
-  async withAccount(owner,work,assertActive=()=>{}){
+  async withAccount(owner,work,assertActive=()=>{},cancel=false){
     if(!this.locks)throw Error('Use a browser with account-lock support');
     const accountGuard=this.capture(owner);
     const guard=()=>{accountGuard();assertActive();};
     guard();
     return this.locks.request('pqcauth:'+N.chainId+':'+owner,{ifAvailable:true},async lock=>{
       if(!lock)throw Error('Another tab is preparing a transaction for this account');guard();
-      if(this.pending(owner)){const e=Error('A transaction is pending. Check its result before sending again.');e.txhash=this.pending(owner).txhash;throw e;}
+      if(!cancel&&this.pending(owner)){const e=Error('A transaction is pending. Check its result before sending again.');e.txhash=this.pending(owner).txhash;throw e;}
       return work(guard);
     });
   }
-  async manage(kind,owner){
+  async manage(kind,owner,assertActive=()=>{}){
     if(!['register','enable','disable','rotate','cancelRecovery'].includes(kind))throw Error('Unsupported management operation');
     return this.withAccount(owner,async guard=>{
-      const intent={...await this.identity(owner,guard),kind};
       const state=await this.chain.snapshot(owner);
       guard();
+      assertOperationAllowed(state,kind);
+      if(kind==='cancelRecovery'){
+        cancellationTarget(state);
+        if(!this.canCancelPastPending(owner,state))throw Error('A transaction is pending. Check its result before sending again.');
+      }
+      const intent={...await this.identity(owner,guard),kind};
       return this.hybrid(intent,guard,undefined,state);
-    });
+    },assertActive,kind==='cancelRecovery');
   }
   async execute({transaction:input,wallet,manualFeesEdited=false,assertActive=()=>{},onBroadcast=()=>{}},classic){
     assertActive();
@@ -132,7 +150,7 @@ export class ExplorerCoordinator {
         // Validate support before asking the user to connect the plugin.
         const key=await this.identity(owner,guard),intent=transferIntent(transaction,key);
         const r=await this.hybrid(intent,guard,onBroadcast,state);
-        return {tx_response:{...r,code:r.code??0}};
+        return {tx_response:r};
       }
       let attempted=false,deadline;
       const checkpoint=async(stage,details)=>{
@@ -154,20 +172,21 @@ export class ExplorerCoordinator {
         const r=txResult(response.tx_response);
         if(r.txhash.toUpperCase()!==this.pending(owner)?.txhash?.toUpperCase())throw Error('Broadcast hash mismatch');
         if(r.state==='rejected')this.persist(owner,null);
-        this.receipt(r);this.progress(r.state);return response;
+        this.receipt(r);this.progress(r.state);return {...response,tx_response:r};
       }catch(e){
         if(e.code==='BROADCAST_NOT_ATTEMPTED') { if(attempted)this.persist(owner,null); throw e; }
         if(e.txResponse&&attempted){const r=txResult(e.txResponse);if(r.state==='rejected'&&r.txhash.toUpperCase()===this.pending(owner)?.txhash?.toUpperCase()){this.persist(owner,null);this.receipt(r);}}
         if(attempted&&this.pending(owner)){
           const pending=this.pending(owner);this.receipt(pending);this.progress('pending');
           // The widget receives a hash for polling, not a claim of inclusion.
-          return {tx_response:{txhash:pending.txhash,code:0},broadcastUnknown:true};
+          return {tx_response:pending,broadcastUnknown:true};
         }
         throw e;
       }
     },assertActive);
   }
   async hybrid(intent,guard,onBroadcast=()=>{},state){
+    const previous=this.pending(intent.owner);
     this.progress('checkingSigner');
     const capabilities=await this.signer.request('ping');guard();
     assertSignerCapabilities(capabilities,state,intent.kind);
@@ -190,10 +209,19 @@ export class ExplorerCoordinator {
     assertSigned(expected,signed,unb64(intent.walletPublicKey));const sig=unb64(signed.signature.signature);
     if(!secp256k1.verify(sig,p.directSignDoc(built.body,built.auth,N.chainId,d.accountNumber),unb64(intent.walletPublicKey)))throw Error('Invalid Keplr signature');
     const current=await this.identity(intent.owner,guard);if(current.walletPublicKey!==intent.walletPublicKey)throw Error('Keplr account changed');
-    this.progress('verifying');assertPlanState(d,await this.chain.snapshot(intent.owner));guard();
+    this.progress('verifying');
+    const latest=await this.chain.snapshot(intent.owner);guard();assertPlanState(d,latest);
     const raw=p.txRaw(built.body,built.auth,sig),hash=(await sha256(raw)).toUpperCase();guard();
     this.progress('submitting');
     const meta={owner:intent.owner,chainId:N.chainId,networkId:N.networkId,kind:intent.kind,accountNumber:d.accountNumber,sequence:d.sequence,timeoutHeight:d.timeoutHeight};
+    if(previous){
+      if(intent.kind!=='cancelRecovery'||this.pending(intent.owner)?.txhash!==previous.txhash||
+         !this.canCancelPastPending(intent.owner,latest))throw Error('Pending transaction changed. Refresh and retry.');
+      // Preserve the original hash even if the cancellation is rejected.
+      const history=this.unresolved(intent.owner);
+      if(!history.some(r=>r.txhash===previous.txhash))
+        this.storage.setItem(this.historyKey(intent.owner),JSON.stringify([...history,previous]));
+    }
     onBroadcast(hash);guard();
     const r=await submitOnce({hash,raw,meta,guard,persist:value=>this.persist(intent.owner,value),broadcast:async bytes=>(await this.chain.query('/cosmos/tx/v1beta1/txs',{tx_bytes:b64(bytes),mode:'BROADCAST_MODE_SYNC'})).tx_response,query:async h=>(await this.chain.query('/cosmos/tx/v1beta1/txs/'+h)).tx_response});
     this.receipt(r);this.progress(r.state);return r;

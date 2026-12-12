@@ -1,5 +1,6 @@
 import {algorithmLabel} from './algorithm-ui.js';
 import { downloadBackup } from './download.js';
+import {exportOptions,resetExport} from './backup-form.js';
 import { setupSignerLanguage } from './language.js';
 import { keyringCall } from './keyring-client.js';
 import { openExplorer } from './explorer-link.js';
@@ -28,7 +29,7 @@ export function startAccounts(manager = false) {
   };
   const label = a => a.name || tr('Account') + ' ' + (accounts.findIndex(item => item.key === a.key) + 1);
   const message = (text, error = false) => { statusSource = text; statusError = error; $('status').textContent = tr(text); $('status').setAttribute('data-tone', error ? 'error' : 'info'); };
-  const clearPassword = () => { for (const id of ['old-account-password','old-recovery-password','old-signer-password','new-signer-password','confirm-signer-password','legacy-export-password']) { const input=$(id); if(input){input.value='';input.type='password';} } passwordAttempted=false; };
+  const clearPassword = () => { resetExport($,'download');$('export-password').value='';for (const id of ['old-account-password','old-recovery-password','old-signer-password','new-signer-password','confirm-signer-password','legacy-export-password']) { const input=$(id); if(input){input.value='';input.type='password';} } passwordAttempted=false; };
   let rotationCheck, exportRevision=0;
   function invalidate(activatedVault) {
     if (!activatedVault) exportRevision++;
@@ -169,11 +170,11 @@ export function startAccounts(manager = false) {
         button.disabled = true;
         try {
           const guard = () => { if (closed || exportToken !== exportRevision || selected?.key !== current.key) throw Error('Account changed. Start again.'); };
-          const record = await keyringCall('export',{owner:current.owner,role,password:role==='recovery'?$('legacy-export-password').value:undefined}); guard();
+          const record = await keyringCall('export',{...exportOptions($,'download'),owner:current.owner,role,password:role==='recovery'?$('legacy-export-password').value:undefined}); guard();
           const file=new Blob([JSON.stringify(record)],{type:'application/json'});
           const digest=await sha256(await file.arrayBuffer());guard();
           downloadBackup(file, `pqcauth-${role}-${current.owner}.json`);
-          backupCheck={owner:current.owner,role,digest,algorithm:current.vault[role+'Algorithm'],fingerprint:record.public_key_sha256,record:null};$('export-file').value='';$('export-check').hidden=false;$('export-verify').hidden=true;$('export-filename').textContent='';
+          $('export-password').value='';$('export-password-wrap').hidden=true;backupCheck={owner:current.owner,role,digest,algorithm:current.vault[role+'Algorithm'],fingerprint:record.public_key_sha256,record:null};$('export-file').value='';$('export-check').hidden=false;$('export-verify').hidden=true;$('export-filename').textContent='';
           message('Select the downloaded file to verify its key.');
         } catch (e) { if (exportToken === exportRevision && !closed) message(e.message, true); await gate.refresh(); }
         finally { $('legacy-export-password').value='';button.disabled = false; }
@@ -430,7 +431,7 @@ export function startAccounts(manager = false) {
       if(algorithmLabel(record.algorithm,lang)!==algorithmLabel(check.algorithm,lang)){
         throw Error('Backup algorithm does not match the account key');
       }
-      check.record=record;$('export-filename').textContent=file.name;$('export-verify').hidden=false;$('export-verify').focus();
+      $('export-password-wrap').hidden=!record.ct;check.record=record;$('export-filename').textContent=file.name;$('export-verify').hidden=false;$('export-verify').focus();
     }catch(e){if(backupCheck===check&&check.selection===selection)message(e instanceof SyntaxError?'This is not a valid backup file. Choose the JSON file you downloaded.':e.message, true);}
   };
   $('export-verify').onclick=async()=>{
@@ -438,7 +439,8 @@ export function startAccounts(manager = false) {
     const selection=check.selection;
     $('export-verify').disabled=true;
     try{
-      await keyringCall('verifyExport',{owner:check.owner,record:check.record});
+      const password=$('export-password').value;$('export-password').value='';
+      await keyringCall('verifyExport',{owner:check.owner,record:check.record,password});
       if(backupCheck===check&&check.selection===selection){$('export-check').hidden=true;backupCheck=null;message('Backup verified.');}
     }catch(e){if(backupCheck===check&&check.selection===selection)message(e.message, true);}
     finally{$('export-verify').disabled=false;}

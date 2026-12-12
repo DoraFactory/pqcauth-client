@@ -5,7 +5,7 @@ import { argon2idAsync } from '@noble/hashes/argon2.js';
 import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
 import { assertStrongPassword } from '@dorafactory/pqcauth-core/password';
 import { algorithmInfo, checkExpandedSigningKey, expandedMLKeyPair, generateKeyPair } from '@dorafactory/pqcauth-core/protocol';
-import { readExpandedBackup, isExpandedBackup, acceptsBackup, backupAAD, backupAlgorithm, makePlainBackup, isPlainBackup, readBackupSeed, sealSeed } from '@dorafactory/pqcauth-core/backup';
+import { openExpandedBackup, isExpandedBackup, acceptsBackup, backupAAD, backupAlgorithm, isPlainBackup, readBackupSeed, sealSeed } from '@dorafactory/pqcauth-core/backup';
 import { decodeAddress } from '@dorafactory/pqcauth-sdk';
 import { SIGNER_NETWORK } from '@dorafactory/pqcauth-sdk/signer-config';
 import { b64, unb64, sha256 } from '@dorafactory/pqcauth-core/bytes';
@@ -14,7 +14,7 @@ async function withBackupKey(record,password,write){
   const algo=algorithmInfo(backupAlgorithm(record));
   const binding={chain_id:SIGNER_NETWORK.chainId,network_id:SIGNER_NETWORK.networkId,owner:record.owner,role:record.role};
   const expanded=isExpandedBackup(record);
-  const seed=expanded?readExpandedBackup(record,binding):await readBackupSeed(record,password,binding);
+  const seed=expanded?await openExpandedBackup(record,password,binding):await readBackupSeed(record,password,binding);
   let keys;
   try {
     keys=expanded?expandedMLKeyPair(seed):generateKeyPair(algo.id,seed);
@@ -29,6 +29,8 @@ export async function exportLegacyKey(record,password,destination){
 }
 export async function exportFactorKey(record,password,destination,factorPassword){
   if(isExpandedBackup(record))throw Error('This SDK key has no keygen seed. Use the ML-DSA raw key export.');
+  if(record.peer_sha256)console.warn('Legacy export-factor drops the paired key fingerprint. '+
+    (record.v===4?'Keep the original file and check both public keys separately.':'Use dorad tx pqcauth pqc-key restore to preserve it.'));
   decodeAddress(record.owner);
   assertStrongPassword(factorPassword,record.owner);
   return withBackupKey(record,password,async(algo,seed,keys)=>{
@@ -56,9 +58,7 @@ export async function createReplacementBackup(owner,destination,algorithm=1,pass
     pair=generateKeyPair(info.id,seed);
     const binding={owner,chain_id:SIGNER_NETWORK.chainId,network_id:SIGNER_NETWORK.networkId,role:'signing'};
     const fingerprint=await sha256(pair.publicKey);
-    const record=info.id===1
-      ? makePlainBackup(seed,binding,fingerprint,null)
-      : await sealSeed(seed,password,{...binding,algorithm:info.id,public_key_sha256:fingerprint,peer_sha256:null});
+    const record=await sealSeed(seed,password,{...binding,algorithm:info.id,public_key_sha256:fingerprint,peer_sha256:null});
     await writeFile(destination,JSON.stringify(record),{mode:0o600,flag:'wx'});
     return b64(pair.publicKey);
   } finally { seed.fill(0);pair?.secretKey.fill(0); }
@@ -120,12 +120,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         throw Error('Usage: create-signing-backup OWNER NEW-FILE.json [--algorithm ML-DSA-65|SLH-DSA-SHA2-128s]');
       const algorithm=algorithmInfo(name??'ML-DSA-65');
       decodeAddress(owner);await checkNewDestination(destination);
-      let password;
-      if(algorithm.id===2){
-        password=await hiddenPassword('New backup password (hidden): ');
-        assertStrongPassword(password,owner);
-        if(await hiddenPassword('Confirm backup password (hidden): ')!==password)throw Error('Passwords do not match');
-      }else console.error('This ML-DSA-65 backup contains a plaintext private seed. Keep the file offline and private.');
+      const password=await hiddenPassword('New backup password (hidden): ');
+      assertStrongPassword(password,owner);
+      if(await hiddenPassword('Confirm backup password (hidden): ')!==password)throw Error('Passwords do not match');
       const publicKey=await createReplacementBackup(owner,destination,algorithm.id,password);
       console.error('Replacement signing public key SHA-256: '+await sha256(Buffer.from(publicKey,'base64')));
       console.log(publicKey);

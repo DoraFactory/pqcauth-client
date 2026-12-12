@@ -31,7 +31,9 @@ export class ExplorerCoordinator {
   feeMode(owner: string): Promise<'signer' | 'manual'>;
   refresh(owner: string): Promise<unknown>;
   pending(owner: string): unknown;
-  manage(kind: 'register' | 'enable' | 'disable' | 'rotate' | 'cancelRecovery', owner: string): Promise<unknown>;
+  canCancelPastPending(owner: string, snapshot: unknown): boolean;
+  unresolved(owner: string): Array<{txhash: string}>;
+  manage(kind: 'register' | 'enable' | 'disable' | 'rotate' | 'cancelRecovery', owner: string, assertActive?: () => void): Promise<unknown>;
   execute<T>(context: {transaction: ExplorerTransaction; wallet: string; manualFeesEdited?: boolean; assertActive?: () => void; onBroadcast?: (hash: string) => void}, classic: (checkpoint?: (stage: string, details?: {hash: string; timeoutHeight: string; sequence: string}) => Promise<void | string>) => Promise<T>): Promise<T | {tx_response: unknown}>;
 }
 export const SIGNER_NETWORK: Readonly<{chainId: string; networkId: string; rpc: string; rest: string; commit: string; gasPrice: string; maxGas: string; origin: string}>;

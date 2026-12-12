@@ -40,12 +40,14 @@ test('offline replacement JSON imports as the same signing key used for the CLI 
   const dir=await mkdtemp(join(tmpdir(),'pqc-replacement-'));
   try{
     const json=join(dir,'signing.json'),binary=join(dir,'signing.key');
-    const pub=await createReplacementBackup(owner,json);
+    const password='Local-fixture-Password-42!';
+    await assert.rejects(createReplacementBackup(owner,json));
+    const pub=await createReplacementBackup(owner,json,1,password);
     const record=JSON.parse(await readFile(json,'utf8'));
-    assert.equal(record.owner,owner);assert.equal(record.role,'signing');assert.equal(record.v,5);
+    assert.equal(record.owner,owner);assert.equal(record.role,'signing');assert.equal(record.v,7);assert.equal(record.seed,undefined);
     assert.equal((await stat(json)).mode & 0o777,0o600);
-    await assert.rejects(createReplacementBackup(owner,json),{code:'EEXIST'});
-    await exportLegacyKey(record,undefined,binary);
+    await assert.rejects(createReplacementBackup(owner,json,1,password),{code:'EEXIST'});
+    await exportLegacyKey(record,password,binary);
     const msg=Uint8Array.of(1,2,3);
     assert.ok(ml_dsa65.verify(ml_dsa65.sign(msg,await readFile(binary)),msg,Buffer.from(pub,'base64')));
   }finally{await rm(dir,{recursive:true,force:true});}
@@ -79,7 +81,7 @@ test('factor CLI checks metadata and output before prompting, and password stren
   const dir=await mkdtemp(join(tmpdir(),'factor-preflight-'));
   const source=join(dir,'source.json'),output=join(dir,'new.json');
   try{
-    await createReplacementBackup(owner,source);
+    await createReplacementBackup(owner,source,1,'Local-fixture-Password-42!');
     const record=JSON.parse(await readFile(source,'utf8'));
     const never=()=>assert.fail('unexpected password prompt');
     await assert.rejects(exportFactorFromFile(source,source,never),/already exists/);
@@ -88,7 +90,7 @@ test('factor CLI checks metadata and output before prompting, and password stren
     await writeFile(source,JSON.stringify(record));
     const prompts=[];
     await assert.rejects(exportFactorFromFile(source,output,label=>{prompts.push(label);return 'weak';}));
-    assert.deepEqual(prompts,['New dorad factor password (hidden): ']);
+    assert.deepEqual(prompts,['Existing backup password (hidden): ','New dorad factor password (hidden): ']);
     await assert.rejects(stat(output),{code:'ENOENT'});
   }finally{await rm(dir,{recursive:true,force:true});}
 });
