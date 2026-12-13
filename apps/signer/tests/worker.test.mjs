@@ -102,7 +102,10 @@ test('actual external gateway accepts the delegation envelope and forwards all r
   await internal('reject',win);assert.equal((await done).ok,false);
 });
 
-test('two accounts keep grants and request-bound keys separate from manager selection',async()=>{
+test('two accounts keep grants and request-bound keys separate from manager selection',async t=>{
+  const before=structuredClone(saved);
+  t.after(()=>{for(const key of Object.keys(saved))delete saved[key];Object.assign(saved,before);});
+  saved[vaultKey(wallet.owner)]={owner:wallet.owner,signingPublicKey:'A signing',recoveryPublicKey:'A recovery',verified:{signing:true,recovery:true},records:{signing:{ct:'A ciphertext'}}};
   const pubB=secp256k1.getPublicKey(new Uint8Array(32).fill(8));
   const walletB={owner:address(ripemd160(sha256(pubB))),walletPublicKey:b64(pubB)};
   saved[vaultKey(walletB.owner)]={owner:walletB.owner,signingPublicKey:'B signing',recoveryPublicKey:'B recovery',verified:{signing:true,recovery:true},records:{signing:{ct:'B ciphertext'}}};

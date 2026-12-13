@@ -178,7 +178,7 @@ test('local hash is announced before submission; cancelled broadcast retains the
  });
  assert.equal(result.broadcastUnknown,true);assert.equal(c.pending(owner).txhash,hash);
  const resumed=new ExplorerCoordinator({storage:c.storage,locks:c.locks,capture:()=>()=>{}});
- await assert.rejects(resumed.execute({transaction:tx()},()=>assert.fail('second transaction')),e=>e.txhash===hash);
+ await assert.rejects(resumed.execute({transaction:tx()},()=>assert.fail('second transaction')),e=>e.previousTxhash===hash&&!e.txhash);
 });
 test('malformed or wrong-hash classic replies never clear the locally identified pending transaction',async()=>{
  for(const response of [{txhash:'B'.repeat(64),code:0},{txhash:'A'.repeat(64),code:null},{txhash:'A'.repeat(64),code:false}]){
@@ -380,5 +380,29 @@ test('archived receipt 404 means not found, other failures remain errors, no rec
     if(status===404)assert.equal(await c.settleArchived(owner,hash),null);
     else await assert.rejects(c.settleArchived(owner,hash),{status});
     assert.deepEqual(c.unresolved(owner),[old]);
+  }
+});
+
+test('checking an earlier delegation never confirms, signs or submits a new payment',async()=>{
+  const hash='A'.repeat(64);
+  for(const [response,state] of [
+    [{txhash:hash,code:0,height:'42'},'confirmed'],
+    [{txhash:hash,code:11,height:'42'},'failed'],
+    [{txhash:hash,code:0,height:'0'},'pending'],
+    [{txhash:'B'.repeat(64),code:0,height:'42'},'pending'],
+    [null,'pending']
+  ]){
+    const {c,calls,chain}=setup();
+    const previous={owner,chainId:tx().chainId,networkId:N.networkId,kind:'delegate',txhash:hash,state:'pending'};
+    c.persist(owner,previous);
+    c.receipt=()=>calls.push('receipt');
+    const paths=[];
+    chain.query=async path=>{paths.push(path);if(!response)throw Error('404');return {tx_response:response};};
+    await assert.rejects(c.execute({transaction:tx(),wallet:'Keplr',onBroadcast:()=>calls.push('broadcast')},
+      ()=>calls.push('classic')),e=>e.code==='PREVIOUS_TRANSACTION'&&e.previousTxhash===hash&&
+        e.previousState===state&&!e.txhash&&/was not sent/.test(e.message));
+    assert.deepEqual(paths,['/cosmos/tx/v1beta1/txs/'+hash]);
+    assert.deepEqual(calls,[]);
+    assert.deepEqual(c.pending(owner),state==='pending'?previous:null);
   }
 });
