@@ -6,7 +6,7 @@ Status: local fixes and regression validation. No GitHub push, production deploy
 
 - Widget: `DoraFactory/ping-widget`, baseline `2a30b325853186d722d8316344f5a4bbd36a19eb`.
 - Client SDK: `DoraFactory/pqcauth-client`, baseline `a51a741e7123e8f7863a574aedf525c9e9d3b09b`.
-- Explorer: `DoraFactory/maci-explorer`, baseline `064f4facc4456c18fc48c5e06e4bc7a5df673d1c`.
+- Explorer: `DoraFactory/vota-explorer`, baseline `064f4facc4456c18fc48c5e06e4bc7a5df673d1c`.
 - The reviewed report was a partial source review. Its external reproduction tests were not rerun here; the regressions below exercise the actual local implementations with explicit synthetic wallet and transport boundaries.
 
 ## Planned checks
