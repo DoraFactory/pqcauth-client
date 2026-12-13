@@ -23,10 +23,10 @@ All transaction-producing entry points must pass through the routing boundary. S
 
 GitHub connector returned 404 for the repository. Refreshed the existing Git remote instead. Latest default `origin/master` inspected: **70fc834**. Also inspected `origin/codex/vercel-testnet` **6135ad1**; no assertion that either is currently deployed. Local checkout is on a different historical branch and was not modified.
 
-- [Wallet store](https://github.com/DoraFactory/maci-explorer/blob/70fc834/src/stores/useWalletStore.ts): connected wallet/account context.
-- [Transaction store](https://github.com/DoraFactory/maci-explorer/blob/70fc834/src/stores/useTxDialog.ts): common operation-dialog state.
-- [Dialog wrapper](https://github.com/DoraFactory/maci-explorer/blob/70fc834/src/components/TxDialog.vue): delegates to `ping-tx-dialog`; adding a PQCAuth menu alone does not change signing.
-- [Widget manifest](https://github.com/DoraFactory/maci-explorer/blob/70fc834/widget-manifest.json): pins `DoraFactory/ping-widget` at **66bca0dfdd0f92442e1b20e391e15170d1cc65cc**, with per-file hashes.
+- [Wallet store](https://github.com/DoraFactory/vota-explorer/blob/70fc834/src/stores/useWalletStore.ts): connected wallet/account context.
+- [Transaction store](https://github.com/DoraFactory/vota-explorer/blob/70fc834/src/stores/useTxDialog.ts): common operation-dialog state.
+- [Dialog wrapper](https://github.com/DoraFactory/vota-explorer/blob/70fc834/src/components/TxDialog.vue): delegates to `ping-tx-dialog`; adding a PQCAuth menu alone does not change signing.
+- [Widget manifest](https://github.com/DoraFactory/vota-explorer/blob/70fc834/widget-manifest.json): pins `DoraFactory/ping-widget` at **66bca0dfdd0f92442e1b20e391e15170d1cc65cc**, with per-file hashes.
 - [Widget transaction submission](https://github.com/DoraFactory/ping-widget/blob/66bca0dfdd0f92442e1b20e391e15170d1cc65cc/lib/components/TxDialog/index.vue): builds messages, estimates fees, calls `UniClient.sign`, broadcasts and observes outcomes.
 - [Keplr adapter](https://github.com/DoraFactory/ping-widget/blob/66bca0dfdd0f92442e1b20e391e15170d1cc65cc/lib/wallet/wallets/KeplerWallet.ts): reconstructs TxBody from messages and memo. A prepared PQC extension cannot be passed through this unchanged; the hybrid adapter must preserve the authorized final body/auth bytes and enforce unchanged wallet output.
 - [Token conversion](https://github.com/DoraFactory/ping-widget/blob/66bca0dfdd0f92442e1b20e391e15170d1cc65cc/lib/components/TokenConvert/index.vue): contains separate `signAndBroadcast` paths and a `broadcastTx` path. Inventory and route these explicitly; modifying only `useTxDialog` does not cover them.

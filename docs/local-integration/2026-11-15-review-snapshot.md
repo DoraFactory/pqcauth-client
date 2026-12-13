@@ -12,7 +12,7 @@ This development snapshot combines wallet-style signer navigation, existing-key 
 | Transaction lifecycle | `packages/sdk/src/explorer.js` | Bind outcomes to the locally computed hash, preserve unknown submissions, stop cancelled work before the next signature or broadcast |
 | New-account queries | `packages/sdk/src/signer-chain.js` | Explain missing on-chain account records without treating network errors as absence of registration |
 | Companion widget | [DoraFactory/ping-widget at f4be645](https://github.com/DoraFactory/ping-widget/commit/f4be6457b8e58d4a29cd272c30e2739d0e90471b) | Strict receipt validation, persistent pending hashes, cancellation propagation and no automatic duplicate submission |
-| Explorer integration | `DoraFactory/maci-explorer`, branch `feat/local-pqcauth-integration` | Manifests pin the final client/widget source commits and generated asset checksums |
+| Explorer integration | `DoraFactory/vota-explorer`, branch `feat/local-pqcauth-integration` | Manifests pin the final client/widget source commits and generated asset checksums |
 
 ## Local validation before submission
 

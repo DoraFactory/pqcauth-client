@@ -16,7 +16,7 @@ Use Dora Vota Explorer as the user-facing entry point. Its PQCAuth tab registers
 | Component | Snapshot | Purpose |
 | --- | --- | --- |
 | [pqcauth-client](https://github.com/DoraFactory/pqcauth-client/tree/feat/local-pqcauth-integration) | This document's commit; signer 0.1.22 | Signer, shared crypto/protocol, SDK, tests and review documentation |
-| [maci-explorer](https://github.com/DoraFactory/maci-explorer/tree/064f4facc4456c18fc48c5e06e4bc7a5df673d1c) | `064f4facc4456c18fc48c5e06e4bc7a5df673d1c` | PQCAuth page, account-aware transaction routing and progress UI |
+| [vota-explorer](https://github.com/DoraFactory/vota-explorer/tree/064f4facc4456c18fc48c5e06e4bc7a5df673d1c) | `064f4facc4456c18fc48c5e06e4bc7a5df673d1c` | PQCAuth page, account-aware transaction routing and progress UI |
 | [ping-widget](https://github.com/DoraFactory/ping-widget/tree/2a30b325853186d722d8316344f5a4bbd36a19eb) | `2a30b325853186d722d8316344f5a4bbd36a19eb` | Existing transaction forms, Delegate and transaction-progress integration |
 
 The latter two repositories have no new local changes in this update. The focused client delta starts at `67fe5a65c7b1340c8e185cbfad5b180560f79531`; review that commit through the commit containing this guide for multi-account/keyring/password changes. A PR against main also includes the earlier transaction-support/UI commit; distinguish that broader integration scope.
