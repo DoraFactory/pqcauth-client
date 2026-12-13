@@ -169,16 +169,26 @@ test('closing while PQC approval is pending stops before Keplr',async()=>{
  await new Promise(r=>setImmediate(r));assert.equal(requested,true);active=false;gate.resolve();
  await assert.rejects(operation,/UI cancelled/);assert.equal(c.pending(owner),null);
 });
-test('local hash is announced before submission; cancelled broadcast retains the pending record across instances',async()=>{
- const {c}=setup(),hash='A'.repeat(64);let active=true,announced;
+test('local hash is announced before submission; cancelled broadcast retains the pending record across instances',async t=>{
+ const network=t.mock.method(globalThis,'fetch',async()=>{throw Error('Unexpected network request');});
+ const {c,chain}=setup(),hash='A'.repeat(64);let active=true,announced;
  const context={transaction:tx(),wallet:'Keplr',assertActive(){if(!active)throw Error('UI cancelled');},onBroadcast:h=>announced=h};
  const result=await c.execute(context,async checkpoint=>{
   const timeoutHeight=await checkpoint('sign');await checkpoint('broadcast',{timeoutHeight,sequence:'0',hash});assert.equal(announced,hash);assert.equal(c.pending(owner).txhash,hash);
   active=false;throw Error('transport timeout');
  });
  assert.equal(result.broadcastUnknown,true);assert.equal(c.pending(owner).txhash,hash);
- const resumed=new ExplorerCoordinator({storage:c.storage,locks:c.locks,capture:()=>()=>{}});
- await assert.rejects(resumed.execute({transaction:tx()},()=>assert.fail('second transaction')),e=>e.previousTxhash===hash&&!e.txhash);
+ const pending=c.pending(owner),queries=[];
+ chain.query=async(path,body)=>{
+   queries.push({path,body});
+   throw Object.assign(Error('Receipt not found'),{status:404});
+ };
+ const resumed=new ExplorerCoordinator({chain,storage:c.storage,locks:c.locks,capture:()=>()=>{}});
+ await assert.rejects(resumed.execute({transaction:tx()},()=>assert.fail('second transaction')),
+   e=>e.code==='PREVIOUS_TRANSACTION'&&e.previousTxhash===hash&&e.previousState==='pending'&&!e.txhash);
+ assert.deepEqual(queries,[{path:'/cosmos/tx/v1beta1/txs/'+hash,body:undefined}]);
+ assert.equal(network.mock.callCount(),0);
+ assert.deepEqual(resumed.pending(owner),pending);
 });
 test('malformed or wrong-hash classic replies never clear the locally identified pending transaction',async()=>{
  for(const response of [{txhash:'B'.repeat(64),code:0},{txhash:'A'.repeat(64),code:null},{txhash:'A'.repeat(64),code:false}]){
