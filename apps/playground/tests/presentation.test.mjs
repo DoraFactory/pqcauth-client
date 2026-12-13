@@ -51,12 +51,12 @@ test('language switching updates the current dialog and persists preference with
   const doc = { documentElement: {}, getElementById: element, querySelectorAll: query => query === '[data-i18n]' ? labels : query === '[data-language]' ? buttons : [] };
   const stored = new Map(); let renders = 0;
   setupLanguage(doc, { getItem: key => stored.get(key), setItem: (key, value) => stored.set(key, value) }, 'en', () => renders++);
-  element('password').value = 'synthetic-test-password'; element('confirm-check').checked = true;
+  element('password').value = 'synthetic-test-password-R8mQ2vK9xT4pN7zF6bW3jH5c'; element('confirm-check').checked = true;
   const summary = 'Operation: Disable PQC self-protection\nGas limit: 123456';
   uiText('preview-text', summary); buttons[1].onclick();
   assert.equal(doc.documentElement.lang, 'zh-CN'); assert.notEqual(element('preview-text').textContent, summary);
   assert.equal(stored.get('pqcauth-ui-language'), 'zh-CN');
-  assert.equal(element('password').value, 'synthetic-test-password'); assert.equal(element('confirm-check').checked, true);
+  assert.equal(element('password').value, 'synthetic-test-password-R8mQ2vK9xT4pN7zF6bW3jH5c'); assert.equal(element('confirm-check').checked, true);
   buttons[0].onclick(); assert.equal(element('preview-text').textContent, summary); assert.equal(labels[0].textContent, 'Connect Keplr'); assert.equal(renders, 2);
 });
 

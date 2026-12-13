@@ -100,10 +100,19 @@ export function msgSend(from, to, denom, amount) {
   return any("/cosmos.bank.v1beta1.MsgSend", concat(ld(1, from), ld(2, to), ld(3, coin(denom, amount))));
 }
 
+export function msgDelegate(owner, validator, denom, amount) {
+  return any('/cosmos.staking.v1beta1.MsgDelegate', concat(ld(1, owner), ld(2, validator), ld(3, coin(denom, amount))));
+}
+
 // proto3 omits enabled=false; the owner remains part of the signed message.
 export function msgSetProtection(owner, enabled) {
   if (typeof enabled !== 'boolean') throw new Error('enabled must be a boolean');
   return any('/doravota.pqcauth.v1.MsgSetProtection', concat(ld(1, owner), vi(2, enabled ? 1 : 0)));
+}
+
+export function msgRotateKey(owner, newKeyId, newPublicKey, proof) {
+  return any('/doravota.pqcauth.v1.MsgRotateKey', concat(ld(1, owner), vi(2, newKeyId),
+    vi(3, ALGORITHM_ML_DSA_65), ld(4, newPublicKey), ld(5, proof)));
 }
 
 export function msgRegisterKey(m) {
@@ -159,4 +168,24 @@ export function attachPqcSignature(mldsa, { secretKey, networkId, chainId, accou
   const signature = mldsa.sign(domainSeparated(TX_CONTEXT, doc), secretKey, { extraEntropy: false });
   const ext = pqcExtension({ signer, keyId, policyVersion, signature });
   return { body: txBody(messages, memo, [ext], timeoutHeight), bodyWithoutPqcAuth, signDoc: doc, signature };
+}
+
+// Canonical messages reviewed by the explicit Explorer allowlist in the SDK.
+export function encodeExplorerMessage({typeUrl,value:v}) {
+  let data;
+  switch(typeUrl){
+    case '/cosmos.bank.v1beta1.MsgSend':data=concat(ld(1,v.fromAddress),ld(2,v.toAddress),...v.amount.map(c=>ld(3,coin(c.denom,c.amount))));break;
+    case '/cosmos.staking.v1beta1.MsgDelegate':case '/cosmos.staking.v1beta1.MsgUndelegate':data=concat(ld(1,v.delegatorAddress),ld(2,v.validatorAddress),ld(3,coin(v.amount.denom,v.amount.amount)));break;
+    case '/cosmos.staking.v1beta1.MsgBeginRedelegate':data=concat(ld(1,v.delegatorAddress),ld(2,v.validatorSrcAddress),ld(3,v.validatorDstAddress),ld(4,coin(v.amount.denom,v.amount.amount)));break;
+    case '/cosmos.distribution.v1beta1.MsgWithdrawDelegatorReward':data=concat(ld(1,v.delegatorAddress),ld(2,v.validatorAddress));break;
+    case '/cosmos.distribution.v1beta1.MsgWithdrawValidatorCommission':data=ld(1,v.validatorAddress);break;
+    case '/cosmos.gov.v1.MsgVote':data=concat(vi(1,v.proposalId),ld(2,v.voter),vi(3,v.option),ld(4,v.metadata));break;
+    case '/cosmos.gov.v1.MsgDeposit':data=concat(vi(1,v.proposalId),ld(2,v.depositor),...v.amount.map(c=>ld(3,coin(c.denom,c.amount))));break;
+    case '/ibc.applications.transfer.v1.MsgTransfer':{
+      const h=concat(vi(1,v.timeoutHeight.revisionNumber),vi(2,v.timeoutHeight.revisionHeight));
+      data=concat(ld(1,v.sourcePort),ld(2,v.sourceChannel),ld(3,coin(v.token.denom,v.token.amount)),ld(4,v.sender),ld(5,v.receiver),h.length?ld(6,h):Uint8Array.of(50,0),vi(7,v.timeoutTimestamp),ld(8,v.memo));break;
+    }
+    default:throw Error('Unsupported Explorer message');
+  }
+  return any(typeUrl,data);
 }

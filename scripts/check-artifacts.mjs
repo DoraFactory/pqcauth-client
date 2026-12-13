@@ -1,14 +1,17 @@
 // Offline migration checks: packaged assets, shared-code boundaries and local HTTP allowlist.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import net from 'node:net';
+import { createHash } from 'node:crypto';
+import { UNPACKED_SIGNER_ID, STORE_SIGNER_ID } from '../packages/sdk/src/signer-id.js';
 import { once } from 'node:events';
 const root = new URL('../', import.meta.url);
 const read = p => readFile(new URL(p, root), 'utf8');
 const signerManifest = JSON.parse(await read('apps/signer/dist/manifest.json'));
 assert.equal(signerManifest.manifest_version, 3);
-assert.deepEqual(signerManifest.externally_connectable.matches, ['http://127.0.0.1/*']);
+const localManifest = JSON.parse(await read('apps/signer/dist-local/manifest.json'));
+assert.deepEqual(localManifest.externally_connectable.matches, ['http://127.0.0.1/*']);
 assert.equal(signerManifest.content_scripts, undefined);
 assert.equal(signerManifest.web_accessible_resources, undefined);
 for (const name of ['worker.js', 'approve.js', 'manager.js']) {
@@ -16,7 +19,60 @@ for (const name of ['worker.js', 'approve.js', 'manager.js']) {
   assert(!/from\s*['"]@dorafactory\//.test(js));
   assert(!js.includes('8790'), 'New signer must not depend on the Keplr bridge');
 }
-assert(!(await read('apps/portal/dist/app.js')).includes('PBKDF2-SHA256-600000'), 'Portal must not bundle backup decryption');
+const publicManifest = JSON.parse(await read('apps/signer/dist-testnet/manifest.json'));
+const explorer = 'https://vota-testnet-explorer.dorafactory.org';
+assert.deepEqual(publicManifest.externally_connectable, { matches: [explorer + '/*'] });
+assert.deepEqual(publicManifest.host_permissions.toSorted(), [
+  explorer + '/*', 'https://vota-testnet-rest.dorafactory.org/*', 'https://vota-testnet-rpc.dorafactory.org/*',
+].toSorted());
+assert.deepEqual(signerManifest, publicManifest);
+const signerId = createHash('sha256').update(Buffer.from(publicManifest.key, 'base64')).digest('hex')
+  .slice(0, 32).replace(/[0-9a-f]/g, digit => String.fromCharCode(97 + parseInt(digit, 16)));
+assert.equal(signerId, UNPACKED_SIGNER_ID, 'Unpacked identity must match the manifest key');
+if (STORE_SIGNER_ID !== null) assert.match(STORE_SIGNER_ID, /^[a-p]{32}$/);
+const sdk = await import('../apps/portal/dist/explorer.js');
+globalThis.chrome = {runtime: {sendMessage(id, request, reply) {
+  assert.equal(id, STORE_SIGNER_ID ?? UNPACKED_SIGNER_ID);
+  assert.equal(request.method, 'ping'); reply({ok:true,result:true});
+}}};
+try { await new sdk.ExplorerCoordinator({}).signer.request('ping'); } finally { delete globalThis.chrome; }
+for (const entry of ['popup', 'manager', 'worker']) {
+  const bundled = await read('apps/signer/dist/' + entry + '.js');
+  assert.equal(bundled, await read('apps/signer/dist-testnet/' + entry + '.js'));
+  assert(bundled.includes(explorer), entry + ' missing public Explorer origin');
+  if (entry !== 'worker') {
+    const route = '/doravotatestnet/pqcauth';
+    const local = await read('apps/signer/dist-local/' + entry + '.js');
+    assert(!bundled.includes('http://127.0.0.1:5173' + route), entry + ' contains local navigation in public build');
+    assert(local.includes('http://127.0.0.1:5173' + route), entry + ' missing local navigation in development build');
+  }
+}
+const {key:unpackedKey,...expectedStoreManifest}=signerManifest;
+assert(unpackedKey);
+assert.deepEqual((await readdir(new URL('apps/signer/dist-store/assets/', root))).sort(), ['fonts', 'icons']);
+assert.deepEqual(JSON.parse(await read('apps/signer/dist-store/manifest.json')),expectedStoreManifest);
+for(const entry of ['worker','approve','manager','popup']){
+  const storeBundle=await read('apps/signer/dist-store/'+entry+'.js');
+  assert.equal(storeBundle,await read('apps/signer/dist/'+entry+'.js'));
+  assert(!storeBundle.includes('127.0.0.1'),entry+' contains a loopback address in the public release');
+}
+// Every signer surface must ship the shared design and offline font assets.
+for (const entry of ['popup', 'manager', 'approve']) {
+  const html = await read('apps/signer/dist/' + entry + '.html');
+  for (const [, asset] of html.matchAll(/href="([^"]+\.css)"/g)) {
+    assert((await read('apps/signer/dist/' + asset)).length > 0, entry + ' missing ' + asset);
+  }
+  assert(html.includes('href="product-ui.css"'), entry + ' missing shared product styles');
+  const js = await read('apps/signer/dist/' + entry + '.js');
+  assert(!js.includes('synthetic-no-key') && !js.includes('previewCase'), entry + ' must not ship visual fixtures');
+}
+const localPortal = await read('apps/portal/dist/app.js');
+assert(!localPortal.includes('PBKDF2-SHA256-600000'), 'Portal must not bundle backup decryption');
+assert(localPortal.includes('http://127.0.0.1:8787'), 'Development portal must use the local signer configuration');
+assert(localPortal.includes(UNPACKED_SIGNER_ID), 'Development portal must target the unpacked signer');
+if (STORE_SIGNER_ID && STORE_SIGNER_ID !== UNPACKED_SIGNER_ID) {
+  assert(!localPortal.includes(STORE_SIGNER_ID), 'Store identity must stay out of the development portal');
+}
 const manifest = JSON.parse(await read('apps/extension/dist/manifest.json'));
 assert.equal(manifest.manifest_version, 3);
 for (const name of ['app.js', manifest.background.service_worker, ...manifest.content_scripts.flatMap(x => x.js)]) {
@@ -77,6 +133,16 @@ try {
   const pinned = await fetch(origin + accountRoute, { headers: { 'X-Cosmos-Block-Height': '123' } });
   assert.equal(pinned.status, 200); assert.equal(pinned.headers.get('x-cosmos-block-height'), '123');
   assert.equal((await pinned.json()).requestedHeight, '123');
+  const keysRoute = '/rest/doravota/pqcauth/v1/accounts/dora1rnl0x4c644dlzct5a8fej29drft3va5njyvp52/keys?pagination.limit=1';
+  const keys = await fetch(origin + keysRoute, { headers: { 'X-Cosmos-Block-Height': '123' } });
+  assert.equal(keys.status, 200); assert.equal(keys.headers.get('x-cosmos-block-height'), '123');
+  const keysResult = await keys.json();
+  assert.equal(keysResult.requestedHeight, '123');
+  assert.equal(keysResult.requestedUrl, 'https://vota-testnet-rest.dorafactory.org' + keysRoute.slice(5));
+  for (const suffix of ['&pagination.offset=1', '&url=https://evil.invalid', '0']) {
+    assert.equal((await fetch(origin + keysRoute + suffix)).status, 404);
+  }
+  assert.equal((await fetch(origin + keysRoute, { method: 'POST' })).status, 404);
   for (const height of ['0', '-1', '01', '9223372036854775808', 'not-a-height']) {
     assert.equal((await fetch(origin + accountRoute, { headers: { 'X-Cosmos-Block-Height': height } })).status, 400);
   }

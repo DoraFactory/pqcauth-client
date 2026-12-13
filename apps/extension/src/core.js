@@ -26,7 +26,7 @@ export function formatDora(value) {
 }
 export const binding = owner => ({ chain_id: CONFIG.chainId, network_id: CONFIG.networkId, owner, role: 'signing' });
 export async function unlockBackup(record, password, owner, expectedPublicKey) {
-  if (record?.v !== 2 || record.kdf !== 'PBKDF2-SHA256-600000' || !/^[a-f0-9]{64}$/.test(record.public_key_sha256 || '') ||
+  if (![2,4].includes(record?.v) || record.kdf !== 'PBKDF2-SHA256-600000' || !/^[a-f0-9]{64}$/.test(record.public_key_sha256 || '') ||
       Object.entries(binding(owner)).some(([k, v]) => record[k] !== v)) throw new Error('Backup format, account, network, or role mismatch; import a signing backup');
   let seed, pair;
   try {
@@ -41,6 +41,7 @@ export async function unlockBackup(record, password, owner, expectedPublicKey) {
 }
 export function safeRecord(r) {
   const keys = ['v', 'chain_id', 'network_id', 'owner', 'role', 'public_key_sha256', 'kdf', 'salt', 'iv', 'ct'];
+  if (r.v === 4) keys.push('peer_sha256');
   return Object.fromEntries(keys.map(k => [k, r[k]]));
 }
 export function makeProbe({ wallet, info, policy, secretKey, nonce }) {

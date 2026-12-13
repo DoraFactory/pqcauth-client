@@ -4,12 +4,13 @@ import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { bytesEqual } from '@dorafactory/pqcauth-core/bytes';
 
 // Decode a DORA account address and verify its checksum; binding is checked below.
-export function decodeAddress(address) {
+export function decodeAddress(address, prefix = 'dora') {
+  if (!['dora', 'doravaloper'].includes(prefix)) throw new Error('Invalid address prefix');
   const alphabet = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
-  if (typeof address !== 'string' || !/^dora1[0-9a-z]{38}$/.test(address)) throw new Error('Invalid DORA address');
-  const values = [...address.slice(5)].map(c => alphabet.indexOf(c));
+  if (typeof address !== 'string' || !new RegExp('^'+prefix+'1[0-9a-z]{38}$').test(address)) throw new Error('Invalid DORA address');
+  const values = [...address.slice(prefix.length + 1)].map(c => alphabet.indexOf(c));
   if (values.some(v => v < 0)) throw new Error('Invalid address characters');
-  const hrp = [...'dora'].map(c => c.charCodeAt(0));
+  const hrp = [...prefix].map(c => c.charCodeAt(0));
   let chk = 1;
   for (const v of [...hrp.map(x => x >> 5), 0, ...hrp.map(x => x & 31), ...values]) {
     const top = chk >>> 25; chk = ((chk & 0x1ffffff) << 5) ^ v;

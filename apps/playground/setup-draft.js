@@ -2,15 +2,19 @@
 import { b64, unb64, sha256 } from './client-core.js';
 const fields = ['v', 'chain_id', 'network_id', 'owner', 'role', 'public_key_sha256', 'kdf', 'salt', 'iv', 'ct'];
 function envelope(record, binding, role) {
-  if (record?.v !== 2 || record.role !== role || record.kdf !== 'PBKDF2-SHA256-600000' ||
+  if (![2,4].includes(record?.v) || record.role !== role || record.kdf !== 'PBKDF2-SHA256-600000' ||
       Object.entries(binding).some(([name, value]) => record[name] !== value) ||
       !/^[a-f0-9]{64}$/.test(record.public_key_sha256 || '') ||
       unb64(record.salt).length !== 16 || unb64(record.iv).length !== 12 || unb64(record.ct).length !== 48) {
     throw new Error('Saved setup does not match this account or network. Keep your files and check the account.');
   }
-  return Object.fromEntries(fields.map(name => [name, record[name]]));
+  return Object.fromEntries((record.v === 4 ? [...fields, 'peer_sha256'] : fields).map(name => [name, record[name]]));
 }
 export function setupDraft(signing, recovery, binding, previous) {
+  if ((signing?.v === 4 && signing.peer_sha256 !== recovery?.public_key_sha256) ||
+      (recovery?.v === 4 && recovery.peer_sha256 !== signing?.public_key_sha256)) {
+    throw new Error('These backups belong to different key pairs.');
+  }
   const draft = { v: 1, ...binding, signing: envelope(signing, binding, 'signing'), recovery: envelope(recovery, binding, 'recovery'),
     downloaded: {}, receipts: {} };
   for (const role of ['signing', 'recovery']) {

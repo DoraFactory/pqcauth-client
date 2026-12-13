@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), 'dist');
 const portalRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '../portal/dist');
-const portalAssets = new Map([['/signer/', 'index.html'], ['/signer/index.html', 'index.html'], ['/signer/app.js', 'app.js'], ['/signer/style.css', 'style.css']]);
+const portalAssets = new Map([['/signer/', 'index.html'], ['/signer/index.html', 'index.html'], ['/signer/app.js', 'app.js'], ['/signer/style.css', 'style.css'], ['/signer/base.css', 'base.css']]);
 for (const name of ['dora-factory-wordmark.png', 'plex-regular.ttf', 'plex-semibold.ttf', 'space-semibold.ttf']) portalAssets.set('/signer/assets/' + name, 'assets/' + name);
 const port = Number(process.env.PQC_TEST_PORT || 8787);
 const origin = `http://127.0.0.1:${port}`;
@@ -22,6 +22,7 @@ for (const name of ['dora-factory-wordmark.png', 'plex-regular.ttf', 'plex-semib
 const readRoutes = [ /^\/cosmos\/base\/tendermint\/v1beta1\/(node_info|blocks\/latest)$/,
   /^\/doravota\/pqcauth\/v1\/params$/,
   /^\/doravota\/pqcauth\/v1\/accounts\/dora1[0-9a-z]{38}(\/keys\/[0-9]+)?$/,
+  /^\/doravota\/pqcauth\/v1\/accounts\/dora1[0-9a-z]{38}\/keys\?pagination\.limit=1$/,
   /^\/cosmos\/auth\/v1beta1\/account_info\/dora1[0-9a-z]{38}$/,
   /^\/cosmos\/bank\/v1beta1\/balances\/dora1[0-9a-z]{38}$/,
   /^\/cosmos\/tx\/v1beta1\/txs\/[A-Fa-f0-9]{64}$/ ];

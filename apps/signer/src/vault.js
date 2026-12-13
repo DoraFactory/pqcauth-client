@@ -1,4 +1,5 @@
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
+import { assertStrongPassword } from '@dorafactory/pqcauth-core/password';
 import { sealSeed, openSeed } from '@dorafactory/pqcauth-core/backup';
 import { b64, sha256 } from '@dorafactory/pqcauth-core/bytes';
 import { SIGNER_NETWORK as N } from '@dorafactory/pqcauth-sdk/signer-config';
@@ -13,6 +14,7 @@ export async function unlock(record,password,owner,role){
   catch(e){erase(keys);throw e;} finally{seed.fill(0);}
 }
 export async function generateVault(owner,password){
+  assertStrongPassword(password,owner);
   const records={},pubs={};
   for(const role of ['signing','recovery']){
     const seed=crypto.getRandomValues(new Uint8Array(32)),keys=ml_dsa65.keygen(seed);

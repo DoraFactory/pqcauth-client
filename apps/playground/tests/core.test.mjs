@@ -13,7 +13,7 @@ test('encrypting for account A cannot overwrite account B after an account switc
   const session = new core.Session(), store = storage(); session.change(owner);
   const destinationB = core.storageKey('vota-testnet', 'other-owner'); store.setItem(destinationB, 'preserved');
   const saving = core.saveNewSeed({ session, storage: store, chain: 'vota-testnet', seed: new Uint8Array(32).fill(7),
-    password: 'synthetic-password', binding: bind });
+    password: 'synthetic-password-R8mQ2vK9xT4pN7zF6bW3jH5c', binding: bind });
   session.change('other-owner');
   await assert.rejects(saving, /state changed/);
   assert.equal(store.getItem(destinationB), 'preserved');
@@ -22,19 +22,19 @@ test('encrypting for account A cannot overwrite account B after an account switc
 
 test('encrypted backup round-trip, wrong password, binding and tamper rejection', async () => {
   const seed = new Uint8Array(32).fill(31);
-  const record = await core.sealSeed(seed, 'synthetic-password', bind);
-  assert.deepEqual(await core.openSeed(record, 'synthetic-password', bind), seed);
+  const record = await core.sealSeed(seed, 'synthetic-password-R8mQ2vK9xT4pN7zF6bW3jH5c', bind);
+  assert.deepEqual(await core.openSeed(record, 'synthetic-password-R8mQ2vK9xT4pN7zF6bW3jH5c', bind), seed);
   await assert.rejects(core.openSeed(record, 'wrong-password', bind), /Wrong backup password/);
-  await assert.rejects(core.openSeed(record, 'synthetic-password', { ...bind, owner: 'other' }), /mismatch/);
+  await assert.rejects(core.openSeed(record, 'synthetic-password-R8mQ2vK9xT4pN7zF6bW3jH5c', { ...bind, owner: 'other' }), /mismatch/);
   const changed = { ...record, owner: 'other' };
-  await assert.rejects(core.openSeed(changed, 'synthetic-password', { ...bind, owner: 'other' }), /corrupted/);
-  await assert.rejects(core.openSeed({ ...record, role: 'recovery' }, 'synthetic-password', { ...bind, role: 'recovery' }), /corrupted/);
+  await assert.rejects(core.openSeed(changed, 'synthetic-password-R8mQ2vK9xT4pN7zF6bW3jH5c', { ...bind, owner: 'other' }), /corrupted/);
+  await assert.rejects(core.openSeed({ ...record, role: 'recovery' }, 'synthetic-password-R8mQ2vK9xT4pN7zF6bW3jH5c', { ...bind, role: 'recovery' }), /corrupted/);
 });
 
 test('existing seed is never silently overwritten', async () => {
   const session = new core.Session(), store = storage(); session.change(owner);
   store.setItem(core.storageKey(bind.chain_id, owner), 'original');
-  await assert.rejects(core.saveNewSeed({ session, storage: store, chain: bind.chain_id, seed: new Uint8Array(32), password: 'synthetic-password', binding: bind }), /overwrite refused/);
+  await assert.rejects(core.saveNewSeed({ session, storage: store, chain: bind.chain_id, seed: new Uint8Array(32), password: 'synthetic-password-R8mQ2vK9xT4pN7zF6bW3jH5c', binding: bind }), /overwrite refused/);
 });
 
 test('reject every Keplr sign-document mutation and a different public key', () => {

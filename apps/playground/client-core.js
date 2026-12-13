@@ -2,3 +2,4 @@
 export * from '@dorafactory/pqcauth-core/bytes';
 export * from '@dorafactory/pqcauth-core/backup';
 export * from '@dorafactory/pqcauth-sdk';
+export * from '@dorafactory/pqcauth-core/password';

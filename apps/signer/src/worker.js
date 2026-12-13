@@ -1,66 +1,356 @@
-import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
+import { ACTIONS, SIGNER_IDLE_MS, SIGNER_SETUP_MAX_MS } from '@dorafactory/pqcauth-sdk/signer-config';
+import { SignerChain } from '@dorafactory/pqcauth-sdk/signer-chain';
 import { validateExternal,isApprovalSender,PendingApproval,grantKey } from './gateway.js';
-import { publicAccount,vaultKey } from './vault.js';
-import { verifySignerResult } from '@dorafactory/pqcauth-sdk/signer-protocol';
+import { publicAccount,vaultKey,erase } from './vault.js';
+import { registeredKeys,readReviewAccount,prepare,approve } from './engine.js';
+import { requiredAccountName } from './accounts.js';
+import { Keyring } from './keyring.js';
+import { RestoreSession } from './restore.js';
+import { b64 } from '@dorafactory/pqcauth-core/bytes';
 const ready=chrome.storage.local.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'});
-const approvals=new PendingApproval();let timer;
-const fail=message=>{const p=approvals.current;if(!p)return;approvals.finish(p.id,null,message);clearTimeout(timer);if(p.windowId)chrome.windows.remove(p.windowId).catch(()=>{});};
+const approvals=new PendingApproval(),chain=new SignerChain();let timer,prepared,activeSigning;
+let passwordChanging=false;
+const removingAccounts = new Set();
+const admittingTabs = new Map();
+const preparing=new Set(),restoreSession=new RestoreSession();
+const REVIEW_REUSE_MS=30000;
+const discard=()=>{if(approvals.current)delete approvals.current.preview;restoreSession.clear();erase(prepared?.signing);erase(activeSigning?.signing);prepared=null;};
+const keyring=new Keyring(chrome.storage.local,Date.now,discard);
+// Timers are best effort in MV3. Every private operation also checks the deadline;
+// service-worker suspension discards the in-memory session and locks earlier.
+setInterval(()=>keyring.status().catch(()=>keyring.lock()),10000).unref?.();
+const fail=message=>{const p=approvals.current;if(!p)return;keyring.clearRecovery(p.request.args.owner);discard();clearTimeout(timer);if(p.inTab)chrome.tabs.remove(p.uiTabId).catch(()=>{});else if(p.windowId)chrome.windows.remove(p.windowId).catch(()=>{});approvals.cancel(p.id,message);};
+function scheduleExpiry(p){clearTimeout(timer);timer=setTimeout(()=>{if(approvals.current===p)fail('Signer request expired');},Math.max(0,p.expires-Date.now()));}
+async function signerStatus(){
+  if(approvals.current&&Date.now()>=approvals.current.expires)fail('Signer request expired');
+  const status=await keyring.status(),p=approvals.current;
+  return {...status,pendingRequest:p?{id:p.id,owner:p.request.args.owner,method:p.request.method,expires:p.expires,maxExpires:p.maxExpires}:null};
+}
+async function approvalContext(message,sender){
+  const p=approvals.take(message.id);
+  if(!isApprovalSender(sender,chrome.runtime.id,p))throw Error('Untrusted approval context');
+  const contexts=await chrome.runtime.getContexts({documentIds:[sender.documentId]});
+  if(!contexts.some(c=>c.tabId===p.uiTabId&&c.windowId===p.windowId&&c.documentUrl===sender.url&&c.frameId===0))throw Error('Approval document no longer belongs to this window');
+  const tab=await chrome.tabs.get(p.sender.tab.id);
+  if(!tab.url)throw Error('Allow PQC Signer to access the Explorer site in Chrome, then reopen the request.');
+  if(new URL(tab.url).origin!==p.sender.origin)throw Error('Requesting page changed');
+  if(approvals.current!==p||Date.now()>=p.expires)throw Error('Request closed or expired');
+  return p;
+}
+async function trustedPage(sender){
+  if(sender.id!==chrome.runtime.id||typeof sender.url!=='string'||(sender.frameId!==undefined&&sender.frameId!==0))throw Error('Untrusted signer page');
+  const allowed=['popup.html','manager.html','approve.html'].map(p=>chrome.runtime.getURL(p));
+  if(!allowed.includes(sender.url.split('#')[0]))throw Error('Untrusted signer page');
+  // Chromium may omit documentId and frameId for toolbar messages without a tab.
+  // Only the exact toolbar entry point may use the live POPUP context fallback.
+  // Approval windows still require their document ID and request/window binding.
+  if(sender.documentId===undefined){
+    const origin=chrome.runtime.getURL('').replace(/\/$/,'');
+    if(sender.url!==chrome.runtime.getURL('popup.html')||sender.tab!==undefined||sender.origin!==origin)throw Error('Untrusted signer page');
+    const contexts=await chrome.runtime.getContexts({contextTypes:['POPUP'],documentUrls:[sender.url]});
+    if(contexts.length!==1||!contexts.some(c=>c.contextType==='POPUP'&&c.documentUrl===sender.url&&c.documentOrigin===origin&&c.tabId===-1&&c.frameId===0&&typeof c.documentId==='string'&&!!c.documentId))throw Error('Signer page is closed');
+    return;
+  }
+  if(typeof sender.documentId!=='string'||!sender.documentId)throw Error('Untrusted signer page');
+  const contexts=await chrome.runtime.getContexts({documentIds:[sender.documentId]});
+  if(!contexts.some(c=>c.documentId===sender.documentId&&c.documentUrl===sender.url&&c.frameId===0))throw Error('Signer page is closed');
+}
+async function handleKeyring(message,sender,receivedEpoch){
+  await trustedPage(sender);
+  const {action,args={}}=message;
+  if(action==='status')return signerStatus();
+  if(action==='focusRequest'){
+    const p=approvals.current;if(!p||Date.now()>=p.expires)return false;
+    if(args.owner&&p.request.args.owner!==args.owner)throw Error('Another account has an open request. Complete or cancel it first.');
+    if(!Number.isInteger(p.windowId))throw Error('The request window is opening. Try again shortly.');
+    const win = await chrome.windows.get(p.windowId);
+    if (approvals.current !== p || Date.now() >= p.expires) return false;
+    if (p.inTab) await chrome.tabs.update(p.uiTabId,{active:true});
+    await chrome.windows.update(p.windowId, win.state === 'minimized' ? {state:'normal', focused:true} : {focused:true});
+    return true;
+  }
+  if(action==='activity'){
+    // Only a live extension document can renew an unlocked session. Website
+    // messages and polling never renew it, and a signature deadline never moves.
+    if(new URL(sender.url).pathname==='/approve.html'){
+      const p=await approvalContext(message,sender);
+      if(p.request.method==='connect'){p.expires=Math.min(Date.now()+SIGNER_IDLE_MS,p.maxExpires);scheduleExpiry(p);}
+    }
+    if((await keyring.status()).unlocked)keyring.touch();
+    return signerStatus();
+  }
+  const isRequest=new URL(sender.url).pathname==='/approve.html';
+  if(action==='setup'||action==='unlock'){
+    const p=isRequest?await approvalContext(message,sender):null;
+    const guard=()=>{
+      if(receivedEpoch!==keyring.epoch)throw Error('Signer was locked. Start again.');
+      if(p)approvals.take(p.id);
+    };
+    guard();
+    return action==='setup'?keyring.create(args.password,args.confirm,guard):keyring.unlock(args.password,guard);
+  }
+  if(action==='lock'){keyring.lock();return keyring.status();}
+  if(action==='changePassword'){
+    if(isRequest||approvals.current||passwordChanging)throw Error('Finish or cancel the open request before changing your password.');
+    passwordChanging=true;
+    try{return await keyring.changePassword(args.oldPassword,args.password,args.confirm);}finally{passwordChanging=false;}
+  }
+  const p=isRequest?await approvalContext(message,sender):null;
+  const owner=p?p.request.args.owner:args.owner;
+  if(typeof owner!=='string')throw Error('Account is required');
+  if (action === 'removeAccount') {
+    if (isRequest || args.confirm !== true) throw Error('Confirm removal in account settings.');
+    if (approvals.current?.request.args.owner === owner)
+      throw Error('Finish or cancel the open request for this account first.');
+    if (removingAccounts.has(owner)) throw Error('Account removal is in progress.');
+    removingAccounts.add(owner);
+    try { return await keyring.removeAccount(owner, args.signingPublicKey); }
+    finally { removingAccounts.delete(owner); }
+  }
+  if(action==='accountView')return keyring.accountView(owner);
+  if(action==='reviewAccount'){
+    if(!p)throw Error('Start this operation from Explorer.');
+    delete p.preview;
+    const started=performance.now(),epoch=keyring.epoch;
+    const result=await readReviewAccount(chain,owner,()=>approvalContext(message,sender));
+    if((await keyring.account(owner))?.rotation)await keyring.activateRotation(owner,result.keys);
+    // Registration releases proofs during simulation and always rechecks after consent.
+    if(p.request.method==='sign'&&p.request.args.kind!=='register'&&epoch===keyring.epoch)
+      p.preview={result,epoch,started};
+    return result;
+  }
+  if(action==='discard'&&p){discard();return true;}
+  if(action==='verifyRestore'){
+    restoreSession.clear();
+    if(!p||p.request.method!=='connect')throw Error('Connection request required');
+    const epoch=keyring.epoch;
+    const check=async()=>{await approvalContext(message,sender);if(keyring.epoch!==epoch)throw Error('Signer was locked. Start again.');};
+    await check();
+    if((await keyring.status()).recoveryRequired)throw Error('Signer keyring is missing. Restore from your backups.');
+    const state=await chain.snapshot(owner),keys=await registeredKeys(chain,owner,state.policy,state.height);await check();
+    const existing=await keyring.account(owner);
+    if(existing&&(!args.replaceMismatch||!keys||(existing.signingPublicKey===keys.signingPublicKey&&existing.recoveryPublicKey===keys.recoveryPublicKey)))throw Error('Keys already exist; overwrite refused');
+    if(args.replaceMismatch&&(!keys||keys.signingPublicKey!==args.expectedRegistered?.signingPublicKey||keys.recoveryPublicKey!==args.expectedRegistered?.recoveryPublicKey))throw Error('Registered keys changed. Verify the backup again.');
+    if(args.replaceMismatch&&(!existing||existing.signingPublicKey!==args.expectedLocalSigning||existing.recoveryPublicKey!==args.expectedLocalRecovery))throw Error('Saved keys changed. Reopen the connection request.');
+    if(existing&&keyring.recoveryDrafts.has(owner))throw Error('A temporary recovery key is still present. Restore the registered account in a separate browser profile.');
+    return restoreSession.verify({id:p.id,owner,previous:existing,record:args.record,password:args.password,keys,expires:p.maxExpires,guard:check});
+  }
+  const sessionGuard=keyring.capture();
+  const guard=async()=>{sessionGuard();if(p){await approvalContext(message,sender);sessionGuard();}};
+  await guard();
+  if(['rotationBackup','verifyRotationBackup','discardRotation'].includes(action)){
+    if(p?.request.method!=='sign'||p.request.args.kind!=='rotate')throw Error('Signing key rotation request required.');
+    if(action==='verifyRotationBackup'){
+      await keyring.verifyRotationBackup(owner,args.record,guard);
+      return true;
+    }
+    const {state,keys}=await readReviewAccount(chain,owner,guard);
+    if(!keys || BigInt(state.policy.policy.pending_effective_height??0)!==0n)throw Error('A registered account with no pending change is required.');
+    if(action==='discardRotation'){
+      if(args.confirm!==true || prepared || preparing.has(p.id) || activeSigning)throw Error('Cancel the transaction review before discarding this replacement.');
+      await keyring.discardRotation(owner,args.publicKey,{state,keys},guard);
+      delete p.preview;
+      return true;
+    }
+    return keyring.rotationBackup(owner,keys,guard);
+  }
+  if(!p && action==='syncRotation'){
+    const vault=await keyring.account(owner);
+    if(!vault?.rotation)return !!vault;
+    const {state,keys}=await readReviewAccount(chain,owner,guard);
+    if(BigInt(state.policy?.policy.pending_effective_height??0)!==0n)
+      throw Error('Protection is changing. Refresh after activation.');
+    const current=await keyring.activateRotation(owner,keys);
+    if(!current || !keys || keys.signingPublicKey!==current.signingPublicKey || keys.recoveryPublicKey!==current.recoveryPublicKey)throw Error('Saved keys differ from the chain. Reconnect this account and restore its registered signing backup.');
+    return !current.rotation;
+  }
+  if(action==='migrate')return keyring.migrate(owner,args.password,args.recoveryPassword||args.password,guard);
+  if(action==='export'){
+    const record=await keyring.exportBackup(owner,args.role,args.password,async()=>{
+      const {keys,state}=await readReviewAccount(chain,owner,guard);
+      if(BigInt(state.policy?.policy.pending_effective_height??0)!==0n)
+        throw Error('Protection is changing. Refresh after activation.');
+      return keys;
+    });
+    await guard();
+    return record;
+  }
+  if(action==='verifyExport'){const result=await keyring.verifyExport(owner,args.record,args.password);await guard();return result;}
+  if(!p)throw Error('Start this operation from Explorer.');
+  if(action==='create'){
+    if(p.request.method!=='connect')throw Error('Connection request required');
+    if((await chain.snapshot(owner)).policy)throw Error('Account is already registered. Import its backup.');
+    await guard();await keyring.createAccount(owner,guard,requiredAccountName(args.name));return keyring.accountView(owner);
+  }
+  if(action==='abandonPartialImport'){
+    if(p.request.method!=='connect'||args.confirm!==true)throw Error('Confirm abandoning this partial import.');
+    const check=async()=>{await guard();if((await chain.snapshot(owner)).policy)throw Error('Account is already registered. Import its backup.');await guard();};
+    await keyring.abandonPartialImport(owner,args.signingPublicKey,check);discard();return true;
+  }
+  if(action==='restartDraft'){
+    if(!p||p.request.method!=='connect'||args.confirm!==true)throw Error('Confirm restarting this unfinished account first.');
+    const check=async()=>{await guard();if((await chain.snapshot(owner)).policy)throw Error('Account is already registered. Import its backup.');await guard();};
+    await check();await keyring.restartDraft(owner,args.signingPublicKey,check);return keyring.accountView(owner);
+  }
+  if(action==='saveRestore'){
+    if(p.request.method!=='connect')throw Error('Connection request required');
+    const state=await chain.snapshot(owner),keys=await registeredKeys(chain,owner,state.policy,state.height);await guard();
+    return restoreSession.save(p.id,owner,keyring,keys,guard,args.confirmReplacement===true,args.name);
+  }
+  if(action==='import'){
+    if(p.request.method!=='connect')throw Error('Connection request required');
+    if(!await keyring.account(owner))throw Error('Verify the backup again before saving.');
+    const state=await chain.snapshot(owner),keys=await registeredKeys(chain,owner,state.policy,state.height);await guard();
+    await keyring.importBackup(owner,args.record,args.password,keys,guard,args.confirmLegacyPair===true);return keyring.accountView(owner);
+  }
+  if(action==='connect'){
+    if(p.request.method!=='connect')throw Error('Connection request required');
+    const v=await keyring.account(owner),state=await chain.snapshot(owner),keys=await registeredKeys(chain,owner,state.policy,state.height);await guard();
+    if(keys&&(keys.signingPublicKey!==v?.signingPublicKey||keys.recoveryPublicKey!==v?.recoveryPublicKey))throw Error('Stored keys do not match the registered account');
+    if(v?.records.recovery)throw Error('Verify your recovery backup to remove the older local recovery key.');
+    if(!keys&&(!v?.verified.signing||!v?.verified.recovery))throw Error('Save and verify both backups first');
+    const pair=await keyring.keys(v.records.signing,null,owner,'signing');
+    try{if(b64(pair.publicKey)!==v.signingPublicKey)throw Error('Signing key mismatch');}finally{erase(pair);}
+    await guard();const next=v;keyring.clearRecovery(owner);
+    const grant=grantKey(p.sender.origin,owner);await chrome.storage.local.set({[grant]:p.request.args.walletPublicKey});
+    try{await guard();}catch(e){await chrome.storage.local.remove(grant);throw e;}
+    keyring.touch();approvals.finish(p.id,publicAccount(next));clearTimeout(timer);return true;
+  }
+  if(action==='discard'){discard();return true;}
+  const signingGuard=async()=>{
+    await guard();
+    const grant=grantKey(p.sender.origin,owner);
+    if((await chrome.storage.local.get(grant))[grant]!==p.request.args.walletPublicKey)throw Error('Website permission was revoked');
+    approvals.take(p.id);
+    sessionGuard();
+  };
+  if(action==='prepare'){
+    if(p.request.method!=='sign')throw Error('Signature request required');
+    if(p.request.args.kind==='rotate'&&args.allowRotationProof!==true)throw Error('Approve sharing the replacement key proof to estimate the fee.');
+    if(p.request.args.kind==='register'&&args.allowRegistrationProofs!==true)throw Error('Approve sharing the registration proofs to estimate the fee.');
+    if(prepared||preparing.has(p.id))throw Error('An operation is already prepared');
+    preparing.add(p.id);
+    try {
+    const v=await keyring.account(owner);
+    const preview=p.preview;
+    delete p.preview;
+    const recent=preview&&preview.epoch===keyring.epoch&&performance.now()-preview.started<REVIEW_REUSE_MS;
+    const result=await prepare(chain,p.request.args,v,null,()=>{},signingGuard,keyring.keys.bind(keyring),recent?preview.result:undefined);
+    try{await guard();if(prepared)throw Error('An operation is already prepared');prepared={...result,requestId:p.id,sessionGuard};keyring.touch();return {plan:result.plan};}catch(e){erase(result.signing);throw e;}
+    }finally{preparing.delete(p.id);}
+  }
+  if(action==='approve'){
+    if(p.request.method!=='sign'||prepared?.requestId!==p.id)throw Error('Prepare and review the operation first');
+    const current=prepared;prepared=null;activeSigning=current;
+    const reviewGuard=async()=>{await signingGuard();current.sessionGuard();};
+    try{
+      const result=await approve(chain,current,reviewGuard);
+      await reviewGuard();
+      if(current.plan.kind==='rotate')await keyring.recordRotationAuthorization(owner,current.plan,reviewGuard);
+      await reviewGuard();
+      keyring.touch();approvals.finish(p.id,result);clearTimeout(timer);return true;
+    }finally{erase(current.signing);if(activeSigning===current)activeSigning=null;}
+  }
+  throw Error('Unknown keyring operation');
+}
+// Connection tickets carry only public approval results. Worker restart invalidates them.
+const completedConnections = new Map();
+function sameRequester(a,b) {
+  return a.documentId === b.documentId && a.tab.id === b.tab.id && a.origin === b.origin;
+}
+function connectionStatus(id,sender) {
+  const pending = approvals.current;
+  if (pending?.id === id && pending.polled && sameRequester(pending.sender,sender)) {
+    if (Date.now() < pending.expires) return {ok:true,result:{pending:true}};
+    fail('Signer request expired');
+  }
+  const completed = completedConnections.get(id);
+  if (!completed || !sameRequester(completed.sender,sender)) throw Error('Connection interrupted. Reconnect in Explorer.');
+  return completed.response;
+}
 chrome.runtime.onMessageExternal.addListener((message,sender,reply)=>{
   (async()=>{
-    await ready;validateExternal(message,sender);
-    if(message.method==='ping'){reply({ok:true,result:{version:1}});return;}
+    validateExternal(message,sender);
+    if(message.method==='ping'){await ready;reply({ok:true,result:{version:1,extensionVersion:chrome.runtime.getManifest().version,actions:[...ACTIONS]}});return;}
+    if(message.method==='connectionStatus'){await ready;reply(connectionStatus(message.args.requestId,sender));return;}
+    const polled = message.method === 'startConnect';
+    if (polled) message = {...message, method:'connect'};
+    // Navigation must also cancel requests that are still waiting for storage.
+    const tabId=sender.tab.id;
+    const admission=admittingTabs.get(tabId)??{readers:0};
+    admission.readers++;
+    admittingTabs.set(tabId,admission);
     const grant=grantKey(sender.origin,message.args.owner);
-    const saved=await chrome.storage.local.get([grant,vaultKey(message.args.owner)]);
+    let saved;
+    try{
+      await ready;
+      saved=await chrome.storage.local.get([grant,vaultKey(message.args.owner)]);
+      if(admittingTabs.get(tabId)!==admission)throw Error('Requesting page navigated; request cancelled');
+    }finally{
+      if(--admission.readers===0&&admittingTabs.get(tabId)===admission)admittingTabs.delete(tabId);
+    }
+    if(removingAccounts.has(message.args.owner))throw Error('Account removal is in progress.');
     if(message.method!=='connect'&&saved[grant]!==message.args.walletPublicKey)throw Error('Connect and approve this account in PQC Signer first');
     if(message.method==='getAccount'){
-      const v=saved[vaultKey(message.args.owner)];if(!v)throw Error('Account key is not saved');
-      reply({ok:true,result:publicAccount(v)});return;
+      const vault=saved[vaultKey(message.args.owner)];
+      if(!vault)throw Error('Account key is not saved');
+      const account=publicAccount(vault);
+      if(vault.rotation?.verified)account.replacementPublicKey=vault.rotation.publicKey;
+      reply({ok:true,result:account});return;
     }
-    const p=approvals.begin(message,sender,reply);
-    timer=setTimeout(()=>fail('Signer request expired'),300000);
-    try{
-      const win=await chrome.windows.create({url:chrome.runtime.getURL('approve.html#'+p.id),type:'popup',width:540,height:780,focused:true});
-      if(approvals.current!==p){await chrome.windows.remove(win.id).catch(()=>{});return;}
-      p.windowId=win.id;p.uiTabId=win.tabs?.[0]?.id;
-    }catch(e){fail(e.message);}
-  })().catch(e=>reply({ok:false,error:e.message}));
-  return true;
+    if(passwordChanging)throw Error('Password change is in progress. Try connecting again when it finishes.');
+    if(approvals.current&&Date.now()>=approvals.current.expires)fail('Signer request expired');
+    const p = approvals.begin(message, sender, polled ? response => {
+      completedConnections.set(p.id, {sender, response: response.ok ? {ok:true,result:{account:response.result}} : response});
+      setTimeout(() => completedConnections.delete(p.id), SIGNER_SETUP_MAX_MS).unref?.();
+    } : reply);
+    p.polled = polled;
+    scheduleExpiry(p);
+    if (polled) reply({ok:true,result:{requestId:p.id}});
+    const url = chrome.runtime.getURL('approve.html#'+p.id);
+    try {
+      let win;
+      try {
+        win = await chrome.windows.create({url,type:'popup',width:420,height:680,focused:true});
+      } catch {
+        if (approvals.current !== p) return;
+        const tab = await chrome.tabs.create({url,active:true,windowId:sender.tab.windowId});
+        if (approvals.current !== p) { await chrome.tabs.remove(tab.id).catch(()=>{}); return; }
+        p.inTab = true;
+        p.uiTabId = tab.id;
+        p.windowId = tab.windowId;
+        return;
+      }
+      if (approvals.current !== p) { await chrome.windows.remove(win.id).catch(()=>{}); return; }
+      p.windowId = win.id;
+      const tab = win.tabs?.[0] ?? (await chrome.tabs.query({windowId:win.id}))[0];
+      if (!Number.isInteger(tab?.id)) throw Error('Could not open the signer approval window.');
+      p.uiTabId = tab.id;
+    }catch(e){if(approvals.current===p)fail(e.message);}
+  })().catch(e=>reply({ok:false,error:e.message}));return true;
 });
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
+  const receivedEpoch=keyring.epoch;
   (async()=>{
     await ready;
-    if(!message||!['context','alive','finish','reject'].includes(message.op))throw Error('Unknown internal operation');
-    const p=approvals.take(message.id);
-    if(!isApprovalSender(sender,chrome.runtime.id,p))throw Error('Untrusted approval context');
-    // Extension pages may omit sender.tab; bind the browser document to our approval window.
-    const contexts=await chrome.runtime.getContexts({documentIds:[sender.documentId]});
-    if(!contexts.some(c=>c.tabId===p.uiTabId&&c.windowId===p.windowId&&c.documentUrl===sender.url&&c.frameId===0))throw Error('Approval document no longer belongs to this window');
-    // A real tab must still exist. Navigation and closure also cancel via events below.
-    const tab=await chrome.tabs.get(p.sender.tab.id);
-    if(new URL(tab.url||'').origin!==p.sender.origin)throw Error('Requesting page changed');
-    if(message.op==='context'){reply({ok:true,result:{id:p.id,request:p.request,origin:p.sender.origin,expires:p.expires}});return;}
-    if(message.op==='alive'){reply({ok:true,result:true});return;}
-    if(message.op==='reject'){fail('Request rejected');reply({ok:true,result:true});return;}
-    const v=(await chrome.storage.local.get(vaultKey(p.request.args.owner)))[vaultKey(p.request.args.owner)];
-    if(!v?.signingPublicKey||!v?.recoveryPublicKey)throw Error('Complete key setup first');
-    let result;
-    if(p.request.method==='connect'){
-      result=publicAccount(v);
-      const key=grantKey(p.sender.origin,v.owner);
-      await chrome.storage.local.set({[key]:p.request.args.walletPublicKey});
-      if(approvals.current!==p){await chrome.storage.local.remove(key);throw Error('Connection request closed');}
-    }else{
-      const grant=grantKey(p.sender.origin,v.owner);
-      if((await chrome.storage.local.get(grant))[grant]!==p.request.args.walletPublicKey)throw Error('Website permission was revoked');
-      if(p.request.args.kind==='register'&&!publicAccount(v).backupReady)throw Error('Both backups must be verified before registration');
-      verifySignerResult(p.request.args,publicAccount(v),message.result,ml_dsa65);result=message.result;
-    }
-    // Any asynchronous check may have raced with closing/navigation.
-    approvals.take(p.id);approvals.finish(p.id,result);clearTimeout(timer);reply({ok:true,result:true});
-  })().catch(e=>reply({ok:false,error:e.message}));
-  return true;
+    if(message?.op==='keyring'){reply({ok:true,result:await handleKeyring(message,sender,receivedEpoch)});return;}
+    if(!message||!['context','alive','reject'].includes(message.op))throw Error('Unknown internal operation');
+    const p=await approvalContext(message,sender);
+    if(message.op==='context'){reply({ok:true,result:{id:p.id,request:p.request,origin:p.sender.origin,expires:p.expires,maxExpires:p.maxExpires}});return;}
+    if(message.op==='alive'){reply({ok:true,result:{expires:p.expires,maxExpires:p.maxExpires}});return;}
+    fail('Request rejected');reply({ok:true,result:true});
+  })().catch(e=>reply({ok:false,error:e.message}));return true;
 });
-chrome.tabs.onUpdated.addListener((id,change)=>{if(approvals.current?.sender.tab.id===id&&(change.status==='loading'||change.url))fail('Requesting page navigated; request cancelled');});
-chrome.tabs.onRemoved.addListener(id=>{const p=approvals.current;if(p&&(p.sender.tab.id===id||p.uiTabId===id))fail('Signer or requesting page closed');});
+chrome.tabs.onUpdated.addListener((id,change)=>{
+  if(change.status!=='loading'&&!change.url)return;
+  admittingTabs.delete(id);
+  if(approvals.current?.sender.tab.id===id)fail('Requesting page navigated; request cancelled');
+});
+function tabGone(id){
+  admittingTabs.delete(id);
+  const p=approvals.current;
+  if(p&&(p.sender.tab.id===id||p.uiTabId===id))fail('Signer or requesting page closed');
+}
+chrome.tabs.onRemoved.addListener(tabGone);
+chrome.tabs.onReplaced.addListener((_added,removed)=>tabGone(removed));
 chrome.windows.onRemoved.addListener(id=>{if(approvals.current?.windowId===id)fail('Signer window closed');});
-chrome.action.onClicked.addListener(()=>chrome.tabs.create({url:chrome.runtime.getURL('manager.html')}));

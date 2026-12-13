@@ -1,0 +1,258 @@
+/* Dora PQC Signer shared structural rules across popup, manager and approval surfaces. */
+.language-feedback{flex:none;margin:0;padding:8px 16px;background:var(--danger-soft);border-bottom:1px solid var(--danger-line);color:var(--danger);font-size:12px;line-height:18px}
+
+/* ---------- Shell ---------- */
+.signer-popup,.signer-approval{
+  display:flex;flex-direction:column;overflow:hidden;
+  background-color:var(--paper);
+  background-image:radial-gradient(420px 200px at 96% -40px,rgba(255,130,0,.09),transparent 72%);
+}
+.signer-popup{width:376px;height:600px}
+.signer-approval{height:100vh;min-width:320px}
+
+.signer-popup>header,.signer-approval>header{
+  flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  height:56px;padding:0 16px;border-bottom:1px solid var(--line);
+  background:rgba(10,10,13,.92);backdrop-filter:blur(12px);
+}
+.wallet-brand{display:flex;align-items:center;gap:10px;flex-shrink:0;white-space:nowrap;font:700 14.5px/18px var(--font-display);letter-spacing:-.02em;color:var(--ink)}
+.wallet-brand>.pqc-mark{width:28px;height:28px;flex:none;display:block;border-radius:8px;box-shadow:0 4px 12px -4px rgba(255,122,0,.45)}
+.wallet-brand small{display:block;margin-top:1px;font:600 8.5px/11px var(--font-copy);letter-spacing:.14em;color:var(--muted)}
+
+.signer-popup main,.signer-approval main{flex:1;min-height:0;width:100%;margin:0;padding:16px;overflow-y:auto;overscroll-behavior:contain}
+.signer-popup h1,.signer-approval h1{font:700 22px/28px var(--font-display);letter-spacing:var(--display-tracking);color:var(--ink)}
+.signer-popup h2,.signer-approval h2{font:600 14px/20px var(--font-copy);color:var(--ink)}
+.signer-popup p,.signer-approval p{font-size:13px;line-height:20px}
+
+#status{
+  margin:10px 0 0;padding:9px 12px;
+  border:1px solid var(--orange-line);border-radius:var(--radius-sm);
+  background:var(--orange-soft);color:var(--orange-text);
+  font-size:12px;line-height:18px;white-space:pre-wrap;overflow-wrap:anywhere;
+}
+#status:empty{display:none}
+
+/* ---------- Network badge ---------- */
+.network-badge{
+  display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 8px;border-radius:999px;
+  background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2);
+  font:600 11px/16px var(--font-copy);white-space:nowrap;
+}
+.network-badge:before{content:'';width:6px;height:6px;border-radius:50%;background:var(--orange)}
+
+/* ---------- Approval window ---------- */
+.signer-approval main{padding:18px 18px 22px}
+.request-heading{margin-bottom:14px}
+.request-eyebrow{
+  display:flex;align-items:center;gap:8px;margin-bottom:8px;
+  font:600 11px/16px var(--font-display);letter-spacing:.12em;text-transform:uppercase;color:var(--orange-text);
+}
+.request-eyebrow:before{content:'';width:10px;height:3px;border-radius:1px;background:var(--orange);transform:skewX(-36deg)}
+.signer-approval h1{font-size:23px;line-height:29px;letter-spacing:var(--display-tracking)}
+.signer-approval:lang(zh-CN) h1{letter-spacing:0}
+#operation-intent{margin-top:6px;font-size:13px;line-height:20px;color:var(--ink-2)}
+
+.request-context{
+  margin:0 0 14px;border:1px solid var(--line);border-radius:var(--radius-lg);
+  background:var(--surface);box-shadow:var(--shadow-card);overflow:hidden;
+}
+.request-site{display:flex;align-items:center;gap:10px;padding:11px 14px}
+.request-site>div{min-width:0;flex:1}
+.request-site small,.account-caption small{
+  display:block;font:600 10.5px/15px var(--font-copy);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);
+}
+#site-origin{display:block;margin-top:2px;font:600 13px/19px var(--font-copy);color:var(--ink);overflow-wrap:anywhere}
+.request-account{padding:11px 14px 13px;border-top:1px solid var(--line);background:var(--surface-2)}
+.request-context:has(#site-context[hidden]) .request-account{border-top:0}
+.account-caption{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px}
+#request-network{
+  padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid var(--line);
+  font:500 10.5px/16px var(--font-mono);color:var(--ink-2);
+}
+#request-account-name{display:block;margin:2px 0 3px;font-size:14px;line-height:20px;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+#request-owner{display:block;font:500 12px/18px var(--font-mono);color:var(--ink-2);overflow-wrap:anywhere;user-select:all}
+
+.request-feedback{
+  display:flex;align-items:flex-start;gap:10px;margin:0 0 14px;padding:11px 13px;
+  border:1px solid var(--orange-line);border-radius:var(--radius);background:var(--orange-soft);
+}
+.request-feedback #status{margin:0;padding:0;border:0;background:transparent;color:var(--ink);font-size:12px;line-height:19px}
+.request-spinner{flex:0 0 14px;width:14px;height:14px;margin-top:3px;border:2px solid var(--orange-line);border-top-color:var(--orange);border-radius:50%;animation:spin .8s linear infinite}
+
+.setup-options{display:grid;gap:10px;margin:4px 0 14px}
+.setup-option{
+  display:flex;align-items:center;gap:13px;width:100%;min-height:74px;padding:14px;text-align:left;
+  border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface);box-shadow:var(--shadow-card);color:var(--ink);
+}
+.setup-option:hover:not(:disabled){border-color:var(--orange-line);background:var(--surface-2);color:var(--ink);box-shadow:0 12px 28px -18px rgba(255,122,0,.45)}
+.setup-option>span:nth-child(2){flex:1;min-width:0}
+.setup-option strong{display:block;font:600 14px/20px var(--font-copy);color:var(--ink)}
+.setup-option small{display:block;margin-top:3px;font:400 12px/18px var(--font-copy);color:var(--muted)}
+.option-icon{
+  flex:0 0 40px;width:40px;height:40px;display:grid;place-items:center;
+  border-radius:12px;background:var(--orange-soft);border:1px solid var(--orange-line);
+  color:var(--orange-text);font-size:18px;font-weight:700;
+}
+
+.signer-approval section{
+  margin:0 0 14px;padding:16px;border:1px solid var(--line);border-radius:var(--radius-lg);
+  background:var(--surface);box-shadow:var(--shadow-card);
+}
+.signer-approval section h2{margin-bottom:6px;font:700 15px/21px var(--font-display);letter-spacing:var(--display-tracking)}
+.signer-approval section p{font-size:13px;line-height:20px;color:var(--ink-2)}
+#import-select{width:100%;margin-top:12px}
+#import-filename{
+  margin:10px 0;padding:9px 12px;border-radius:var(--radius-sm);
+  background:var(--surface-2);border:1px solid var(--line);box-shadow:inset 3px 0 0 var(--orange);
+  font:500 12px/18px var(--font-mono);color:var(--ink);overflow-wrap:anywhere;
+}
+#backups{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+#backup-step,#verification-step{font:600 11.5px/18px var(--font-copy);color:var(--orange-text);margin:0 0 8px}
+
+#password-wrap{margin:6px 0 12px}
+#password-wrap label{font-size:12.5px;line-height:18px}
+#password-wrap #reveal-backup-password{
+  display:block;min-height:30px;padding:4px 0;margin-left:auto;border:0;background:transparent;
+  box-shadow:none;font:500 12px/18px var(--font-copy);color:var(--orange-text);
+}
+#password-wrap #reveal-backup-password:hover:not(:disabled){text-decoration:underline;background:transparent}
+
+#review-card h2{margin-bottom:12px}
+#review-card details{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+#review-card summary{font:600 12.5px/18px var(--font-copy);color:var(--orange-text)}
+#fingerprints{
+  display:block;margin-top:8px;padding:11px 12px;border-radius:var(--radius-sm);
+  background:#16161f;border:1px solid var(--line);
+  font-size:11.5px;line-height:18px;color:var(--ink-2);white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;
+}
+
+.signer-approval:has(#review-card:not([hidden])) main{padding:14px 18px 18px}
+.signer-approval:has(#review-card:not([hidden])) .request-heading{margin-bottom:10px}
+.signer-approval:has(#review-card:not([hidden])) .request-heading h1{font-size:20px;line-height:26px}
+.signer-approval:has(#review-card:not([hidden])) :is(#request-kind,#operation-intent){display:none}
+.signer-approval:has(#review-card:not([hidden])) .request-context{margin-bottom:12px}
+.signer-approval:has(#review-card:not([hidden])) :is(.request-site,.request-account){padding:9px 12px}
+
+.signer-approval .actions{
+  flex:0 0 auto;display:flex;flex-wrap:nowrap;gap:10px;margin:0;padding:12px 18px 14px;
+  border-top:1px solid var(--line);background:rgba(16,16,22,.96);backdrop-filter:blur(10px);
+}
+.signer-approval .actions button{flex:1;min-height:44px;min-width:0;white-space:normal;height:auto;padding:10px 14px}
+.signer-approval .actions #back{flex:0 0 76px;color:var(--ink-2)}
+.signer-approval .approval-actions:not(:has(button:not([hidden]))){display:none}
+@media(max-width:359px){.signer-approval .actions{padding:12px;gap:6px}.signer-approval .actions button{font-size:12px;padding:8px}.signer-approval .actions #back{flex-basis:58px}}
+
+/* ---------- Feedback & Review ---------- */
+#feedback-title{display:block;font:600 12.5px/18px var(--font-copy);color:var(--orange-text);margin-bottom:2px}
+.request-feedback.feedback-error{background:var(--danger-soft);border-color:var(--danger-line)}
+.feedback-error #feedback-title{color:var(--danger)}
+.feedback-error .request-spinner{display:none}
+.feedback-error:before{
+  content:'!';display:grid;place-items:center;width:20px;height:20px;flex:0 0 20px;
+  border:1px solid var(--danger-line);border-radius:50%;color:var(--danger);font-weight:700;font-size:12px;margin-top:1px;
+}
+.manager-empty{
+  padding:16px;border:1px dashed var(--line-strong);border-radius:var(--radius);
+  background:var(--surface);color:var(--muted);font-size:12.5px;line-height:20px;text-align:center;
+}
+#backups button{width:100%}
+#verify{background:var(--ghost-bg);color:var(--ink)}
+
+/* Structured transaction review */
+#review-card:has(#explorer-review:not([hidden]))>h2{
+  font:600 11px/16px var(--font-copy);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:10px;
+}
+.transaction-message+.transaction-message{margin-top:12px}
+.transaction-heading{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.transaction-heading h3{flex:1;min-width:0;margin:0;font:700 18px/24px var(--font-display);letter-spacing:var(--display-tracking);color:var(--ink)}
+.transaction-icon{
+  flex:0 0 30px;height:30px;display:grid;place-items:center;
+  border-radius:9px;background:var(--orange-soft);border:1px solid var(--orange-line);color:var(--orange-text);font-size:15px;
+}
+.transaction-count{
+  font:600 11px/16px var(--font-mono);color:var(--ink-2);white-space:nowrap;
+  padding:2px 7px;border-radius:6px;background:rgba(255,255,255,.08);
+}
+.transaction-fields,.transaction-meta{margin:0}
+.transaction-fields .transaction-row{padding:0 0 10px}
+.transaction-row dt{font:500 11.5px/17px var(--font-copy);color:var(--muted);margin-bottom:3px}
+.transaction-row dd{margin:0;font:500 13px/20px var(--font-copy);color:var(--ink);overflow-wrap:anywhere;white-space:pre-wrap;font-variant-numeric:tabular-nums}
+#review-card .transaction-note{font:400 12.5px/19px var(--font-copy);color:var(--ink-2);padding:0;margin:0;background:transparent}
+.transaction-meta{
+  margin-top:12px;padding:4px 12px;border-radius:var(--radius);
+  background:var(--surface-2);border:1px solid var(--line);
+}
+.transaction-meta .transaction-row{
+  display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;
+  padding:9px 0;border-bottom:1px solid var(--line);
+}
+.transaction-meta .transaction-row:last-child{border-bottom:0}
+.transaction-meta dt{margin:0;font-size:12px;color:var(--ink-2)}
+.transaction-meta dd{min-width:0;max-width:100%;margin-inline-start:auto;text-align:right;font-size:12.5px;line-height:19px;font-family:var(--font-mono);color:var(--ink)}
+.transaction-meta .transaction-row:first-child dd{font-weight:700;color:var(--orange-text);font-size:14px}
+#review-card .transaction-next{font:500 12px/18px var(--font-copy);margin:12px 0 0;color:var(--muted)}
+#review-card:has(#explorer-review:not([hidden])) details{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+
+/* ---------- Keyring gate & shared states ---------- */
+.account-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.account-option{justify-content:space-between;min-height:58px;width:100%;padding:12px 14px;border:1px solid var(--line);box-shadow:none;text-align:left;border-radius:14px;background:var(--surface)}
+.account-option>span:first-child{min-width:0}
+.account-option strong{display:block;font-size:14px;line-height:20px;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.account-option small{display:block;font-size:11.5px;line-height:17px;font-weight:400;font-family:var(--font-mono);color:var(--muted);margin-top:2px}
+.account-tick{color:var(--orange-text);flex:none;font-size:15px;font-weight:700}
+#account-no-results{padding:12px 8px;font-size:12.5px;color:var(--muted);text-align:center}
+
+.keyring-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px;font-size:11.5px;color:var(--ink-2)}
+.keyring-bar>span{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--ink-2);font-weight:500}
+.keyring-bar>span:before{content:'';display:inline-block;width:6px;height:6px;background:var(--ok-dot);border-radius:50%;box-shadow:0 0 0 3px rgba(34,197,94,.18)}
+#keyring-host[data-keyring-state=locked] .keyring-bar>span:before{background:var(--muted);box-shadow:none}
+.keyring-bar button{min-height:28px;padding:4px 10px;font-size:11.5px;border-radius:8px;background:var(--ghost-bg);border:1px solid var(--line);color:var(--ink-2);box-shadow:none}
+.keyring-bar button:hover:not(:disabled){background:var(--ghost-hover);color:var(--ink);border-color:var(--line-strong)}
+.keyring-gate{padding:18px;margin:10px 0;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface);box-shadow:var(--shadow-card)}
+.keyring-gate h2{font-size:20px;line-height:26px;margin-bottom:8px;font-weight:700;letter-spacing:var(--display-tracking)}
+.keyring-gate p{font-size:12.5px;line-height:19px;margin:8px 0;color:var(--ink-2)}
+.keyring-gate label{font-size:12px;margin-top:12px;color:var(--ink-2)}
+.keyring-gate input{min-height:44px;font-size:14px}
+.keyring-gate button{min-height:40px;font-size:13px;margin-top:8px;width:100%}
+.keyring-gate .primary{min-height:46px}
+.keyring-strength:empty,.keyring-feedback:empty{display:none}
+.keyring-gate .keyring-strength{font-size:12px;line-height:18px;color:var(--muted)}
+.keyring-gate .keyring-feedback{font-size:12.5px;color:var(--danger)}
+.keyring-gate .password-requirements{margin:6px 0 0;color:var(--muted);font-size:12px;line-height:18px}
+.keyring-gate .password-actions{display:flex;justify-content:space-between;gap:12px;margin:4px 0 8px}
+.keyring-gate .password-actions button{width:auto;min-height:28px;padding:2px 0;margin:0;border:0;border-radius:0;background:transparent;box-shadow:none;font-size:12px;font-weight:500;color:var(--orange-text)}
+.keyring-gate .password-actions button:hover:not(:disabled){background:transparent;color:#ffd085;text-decoration:underline}
+.keyring-gate .validation-error{color:var(--danger);font-size:12px;line-height:18px}
+.keyring-gate .validation-ok{color:var(--ok)}
+.keyring-gate input[aria-invalid="true"]{border-color:var(--danger);background:var(--danger-soft)}
+.keyring-gate .restore-steps{list-style:decimal;margin:12px 0;padding-left:20px;color:var(--muted);font-size:12.5px;line-height:20px}
+.keyring-gate .restore-steps li:first-child{color:var(--ink);font-weight:600}
+.keyring-gate .restore-password-note{padding:10px 12px;background:var(--orange-soft);border:1px solid var(--orange-line);border-radius:10px;color:var(--orange-text)}
+
+.approval-header-tools{display:flex;align-items:center;gap:8px}
+.signer-approval .approval-cancel{min-height:30px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--ghost-bg);box-shadow:none;font:500 12px/18px var(--font-copy);color:var(--ink-2)}
+.signer-approval .approval-cancel:hover:not(:disabled){background:var(--ghost-hover);color:var(--ink);border-color:var(--line-strong)}
+
+#import-backup #verification-step{margin:0 0 8px;padding:0;border:0;background:transparent;font:600 11.5px/16px var(--font-copy);color:var(--orange-text)}
+#import-backup #import-description{margin:0 0 14px}
+#import-backup #verify,#import-backup #import-select{display:block;width:100%;min-height:46px;padding:12px 16px;border-radius:var(--radius);font:600 13.5px/20px var(--font-copy);white-space:normal}
+#import-backup:has(#import-filename[hidden]) :is(#verify,#import-select){background:var(--action);border:0;color:var(--sun-ink);font-weight:700;box-shadow:var(--shadow-orange)}
+#import-backup:has(#import-filename:not([hidden])) :is(#verify,#import-select){background:var(--ghost-bg);color:var(--ink);border:1px solid var(--line-strong);box-shadow:none}
+#import-backup #backup-back{display:block;width:100%;min-height:36px;margin:10px 0 0;padding:8px 12px;border:0;background:transparent;box-shadow:none;font:500 12px/18px var(--font-copy);color:var(--muted)}
+#import-backup #backup-back:hover:not(:disabled){background:var(--ghost-bg);color:var(--ink)}
+
+.signer-approval #backups{gap:0}
+.signer-approval #backups #backup-purpose{margin-bottom:10px}
+.signer-approval #backups #download{margin-top:14px;min-height:46px}
+.signer-approval #legacy-conversion label{margin-top:14px;font-size:12px}
+.signer-approval #retry-load{width:100%;min-height:44px}
+#connection-review ul{margin:10px 0;padding-left:18px;font-size:13px;line-height:20px;color:var(--ink-2)}
+#connection-review li+li{margin-top:6px}
+.signer-approval [tabindex="-1"]:focus{outline:none}
+
+#interrupted-recovery label,#partial-import label,#legacy-pair label{display:flex;align-items:flex-start;gap:10px;font-size:12.5px;line-height:1.55;margin-top:10px;color:var(--ink-2)}
+#partial-import input[type="checkbox"],#legacy-pair input[type="checkbox"],#replacement-warning input[type="checkbox"],#interrupted-recovery input[type="checkbox"]{width:16px;height:16px;min-height:16px;flex:0 0 16px;margin:3px 0 0}
+#interrupted-recovery button,#partial-import button{width:100%;margin-top:12px}
+#recovery-isolation-note{font-size:12px;line-height:1.55;color:var(--muted)}
+#replacement-warning:not([hidden]){display:flex;align-items:flex-start;gap:10px;margin-top:10px}
+#pair-fingerprints,#replacement-details code{display:block;margin-top:6px;padding:10px;border-radius:var(--radius-sm);background:#16161f;border:1px solid var(--line);font-size:11.5px;line-height:18px;color:var(--ink-2);white-space:pre-line;overflow-wrap:anywhere;user-select:text}

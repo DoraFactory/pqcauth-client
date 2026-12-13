@@ -20,3 +20,10 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run check
+      - name: Archive the checked public testnet extension
+        if: matrix.node == 24 && github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pqc-signer-testnet-${{ github.sha }}
+          path: apps/signer/dist/
+          if-no-files-found: error

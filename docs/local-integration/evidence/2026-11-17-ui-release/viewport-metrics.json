@@ -1,0 +1,1913 @@
+[
+  {
+    "name": "01-setup-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 536,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "02-unlock-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 536,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "03-home-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 558,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "04-accounts-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 467,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "04-accounts-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 467,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "05-search-empty-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 467,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "06-add-account-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 505,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "07-settings-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 467,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "08-password-settings-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 990,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "09-password-settings-bottom-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 990,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "10-details-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 609,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "11-export-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 815,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "12-export-bottom-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 815,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "13-connections-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 467,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "14-connections-empty-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 414,
+      "scrollHeight": 414,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "15-empty-wallet-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 467,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "16-loading-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 467,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "16-status-error-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 536,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "16-accounts-error-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 467,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "16-recovery-required-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 536,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "17-new-account-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 536,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "18-restore-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 536,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "19-legacy-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 536,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "20-new-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 536,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "20-restore-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 536,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "20-legacy-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 616,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "20-connect-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 592,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "21-backup-download-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 648,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "22-backup-select-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 762,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "23-backup-password-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 929,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "24-backup-wrong-password-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 929,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "25-recovery-download-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 771,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "26-recovery-password-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 929,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "27-backups-complete-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 673,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "28-restore-error-focused-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 773,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "29-restore-device-setup-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 900,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "30-interrupted-recovery-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 791,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "31-interrupted-recovery-restart-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 889,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "32-legacy-recovery-removal-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 690,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "33-sign-preparation-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 465,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "34-delegate-review-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 801,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "35-network-error-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 536,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "35-expired-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 536,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "36-approval-loading-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 536,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "36-approval-locked-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 661,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "37-review-register-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 806,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "37-review-disable-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 806,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "38-review-enable-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 806,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "38-review-send-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 772,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "39-message-0-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 843,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "39-message-2-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 861,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "40-message-3-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 879,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "40-message-4-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 804,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "41-message-5-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 804,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "41-message-6-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 837,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "42-message-7-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 780,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "42-message-8-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 1125,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "43-ibc-bottom-fingerprints-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 1254,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "44-self-transfer-en",
+    "body": [
+      420,
+      420
+    ],
+    "header": {
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 698,
+      "scrollWidth": 420,
+      "width": 420
+    },
+    "viewport": [
+      420,
+      600
+    ]
+  },
+  {
+    "name": "45-home-zh",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 539,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "46-accounts-zh",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 467,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "47-add-zh",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 467,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "48-settings-zh",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 467,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "49-change-password-bottom-zh",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 864,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "50-details-zh",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 583,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "51-export-zh",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 747,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "52-connections-zh",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 467,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "53-setup-zh",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 536,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "53-locked-zh",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 536,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "54-narrow-new-zh",
+    "body": [
+      320,
+      320
+    ],
+    "header": {
+      "scrollWidth": 320,
+      "width": 320
+    },
+    "main": {
+      "height": 476,
+      "scrollHeight": 545,
+      "scrollWidth": 320,
+      "width": 320
+    },
+    "viewport": [
+      320,
+      540
+    ]
+  },
+  {
+    "name": "55-narrow-ibc-zh",
+    "body": [
+      320,
+      320
+    ],
+    "header": {
+      "scrollWidth": 320,
+      "width": 320
+    },
+    "main": {
+      "height": 405,
+      "scrollHeight": 1544,
+      "scrollWidth": 320,
+      "width": 320
+    },
+    "viewport": [
+      320,
+      540
+    ]
+  },
+  {
+    "name": "56-narrow-long-memo-zh",
+    "body": [
+      320,
+      320
+    ],
+    "header": {
+      "scrollWidth": 320,
+      "width": 320
+    },
+    "main": {
+      "height": 405,
+      "scrollHeight": 1673,
+      "scrollWidth": 320,
+      "width": 320
+    },
+    "viewport": [
+      320,
+      540
+    ]
+  },
+  {
+    "name": "57-narrow-long-memo-fixed-zh",
+    "body": [
+      320,
+      320
+    ],
+    "header": {
+      "scrollWidth": 320,
+      "width": 320
+    },
+    "main": {
+      "height": 405,
+      "scrollHeight": 1647,
+      "scrollWidth": 320,
+      "width": 320
+    },
+    "viewport": [
+      320,
+      540
+    ]
+  },
+  {
+    "name": "58-manager-desktop-zh",
+    "body": [
+      480,
+      480
+    ],
+    "header": {
+      "scrollWidth": 480,
+      "width": 480
+    },
+    "main": {
+      "height": 667,
+      "scrollHeight": 667,
+      "scrollWidth": 480,
+      "width": 480
+    },
+    "viewport": [
+      900,
+      800
+    ]
+  },
+  {
+    "name": "59-manager-narrow-zh",
+    "body": [
+      320,
+      320
+    ],
+    "header": {
+      "scrollWidth": 320,
+      "width": 320
+    },
+    "main": {
+      "height": 407,
+      "scrollHeight": 431,
+      "scrollWidth": 320,
+      "width": 320
+    },
+    "viewport": [
+      320,
+      540
+    ]
+  },
+  {
+    "name": "60-restore-zh",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 536,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "61-language-sync-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 539,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "62-add-fixed-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 467,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "63-backup-download-zh",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 669,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "64-backup-verify-zh",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 762,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "65-backup-download-final-zh",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 599,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "66-backup-password-zh",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 859,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "67-recovery-download-zh",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 701,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "68-recovery-password-zh",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 859,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "69-backups-complete-zh",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 673,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "70-register-review-zh",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 811,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "71-legacy-zh",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 465,
+      "scrollHeight": 616,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "72-network-error-zh",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 536,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "73-setup-final-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 536,
+      "scrollHeight": 536,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "74-home-final-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 558,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  },
+  {
+    "name": "75-home-final-en",
+    "body": [
+      360,
+      360
+    ],
+    "header": {
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "main": {
+      "height": 467,
+      "scrollHeight": 558,
+      "scrollWidth": 360,
+      "width": 360
+    },
+    "viewport": [
+      360,
+      600
+    ]
+  }
+]

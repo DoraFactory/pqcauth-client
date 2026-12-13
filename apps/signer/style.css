@@ -1,1 +1,77 @@
-@font-face{font-family:Plex;src:url(assets/plex-regular.ttf)}@font-face{font-family:Plex;src:url(assets/plex-semibold.ttf);font-weight:600}*{box-sizing:border-box}body{font:16px/1.6 Plex,system-ui,sans-serif;background:#fff9f3;color:#1e1d2e;margin:0}header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #eadfd5;padding:18px 24px;gap:16px}header img{width:148px}nav{display:flex;gap:8px;align-items:center}main{max-width:900px;margin:auto;padding:24px}h1{font-size:29px;line-height:1.3}h2{font-size:20px}section,.card{background:#fffdfb;border:1px solid #eadfd5;border-radius:20px;padding:24px;margin:20px 0}p{color:#777589}button{border:1px solid #e7d4c4;background:#fffdfb;color:#292638;border-radius:12px;padding:12px 18px;font:600 15px Plex,system-ui;cursor:pointer;margin:6px 6px 6px 0}button.primary{background:#ff6b00;border-color:#ff6b00;color:#fff}button:disabled{opacity:.4;cursor:wait}input{display:block;width:100%;padding:14px;border:1px solid #e7d4c4;border-radius:10px;background:#fffaf5;font:inherit;margin:8px 0 16px}label{font-weight:600}code,pre{overflow-wrap:anywhere;white-space:pre-wrap;font-size:13px}small{color:#777589}#context{font-size:13px;overflow-wrap:anywhere;border-left:3px solid #ff6b00;padding-left:12px}#status{border-left:3px solid #ff6b00;background:#fff0e4;padding:12px;white-space:pre-wrap}#status:empty{display:none}.actions{display:flex;flex-wrap:wrap;gap:6px}[hidden]{display:none!important}details{padding:12px 0}a{color:#e65e00}dialog{border:1px solid #eadfd5;border-radius:20px;max-width:540px;width:calc(100% - 32px);padding:28px;background:#fffaf5;color:#1e1d2e}dialog::backdrop{background:#201c2866}.spinner{display:inline-block;width:18px;height:18px;border:2px solid #f4d3bc;border-top-color:#ff6b00;border-radius:50%;animation:spin 1s linear infinite;margin-right:8px}@keyframes spin{to{transform:rotate(360deg)}}.account{max-width:240px;overflow-wrap:anywhere}#review{white-space:pre-wrap}#notice{overflow-wrap:anywhere}@media(max-width:600px){header,main{padding:16px}nav{flex-wrap:wrap}section{padding:20px}}
+/* Dora PQC Signer Quantum Obsidian base tokens and interactive primitives. */
+:root{
+  color-scheme:dark;
+  --orange:#ff7a00;--orange-hover:#ff8f26;--orange-press:#e66700;--orange-text:#ffb443;
+  --orange-soft:rgba(255,138,0,.12);--orange-line:rgba(255,158,28,.32);--orange-ring:rgba(255,138,0,.28);
+  --sun:#ffb81c;--sun-ink:#0b0b0e;
+  --action:linear-gradient(135deg,#ff8c1a 0%,#ff6a00 100%);
+  --ink:#f5f5f7;--ink-2:#b4b4c2;--muted:#828292;--faint:#626272;
+  --paper:#0a0a0d;--surface:#131318;--surface-2:#1a1a22;
+  --line:rgba(255,255,255,.08);--line-strong:rgba(255,255,255,.15);
+  --pocket:#111116;--pocket-2:#1b1b24;
+  --ok:#4ade80;--ok-dot:#22c55e;--ok-soft:rgba(34,197,94,.13);--ok-line:rgba(34,197,94,.30);
+  --warn:#fbbf24;--warn-soft:rgba(245,158,11,.13);--warn-line:rgba(245,158,11,.32);
+  --danger:#f87171;--danger-soft:rgba(239,68,68,.11);--danger-line:rgba(239,68,68,.30);
+  --ghost-bg:rgba(255,255,255,.04);--ghost-hover:rgba(255,255,255,.08);
+  --font-display:"Inter",-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","NotoSansSC",sans-serif;
+  --font-copy:"Inter",-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","NotoSansSC",sans-serif;
+  --font-alert:var(--font-copy);
+  --font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  --display-tracking:-.025em;
+  --radius-lg:16px;--radius:12px;--radius-sm:9px;
+  --shadow-card:0 12px 28px -18px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.05);
+  --shadow-orange:0 8px 24px -8px rgba(255,122,0,.55),inset 0 1px 0 rgba(255,255,255,.32);
+}
+html:lang(zh){--display-tracking:-.01em}
+*{box-sizing:border-box}
+html{margin:0;padding:0;background:var(--paper)}
+body{
+  margin:0;
+  font:400 14px/1.5 var(--font-copy);
+  font-feature-settings:"cv02","cv03","cv04","cv11";
+  color:var(--ink);
+  background:var(--paper);
+  -webkit-font-smoothing:antialiased;
+  font-synthesis:none;
+}
+[hidden]{display:none!important}
+h1,h2,h3{margin:0;color:var(--ink)}
+p{margin:0;color:var(--ink-2)}
+small{color:var(--muted)}
+a{color:var(--orange-text);text-underline-offset:3px}
+a:hover{color:#ffd085}
+code,pre{font-family:var(--font-mono);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;white-space:pre-wrap;margin:0}
+label{display:block;font-weight:600;color:var(--ink-2)}
+button{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:42px;padding:0 16px;margin:0;border-radius:var(--radius);
+  border:1px solid var(--line);background:var(--ghost-bg);color:var(--ink);
+  font:600 13.5px/20px var(--font-copy);cursor:pointer;
+  transition:background-color .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease,transform .12s ease,filter .15s ease;
+}
+button:hover:not(:disabled){border-color:var(--line-strong);color:var(--ink);background:var(--ghost-hover)}
+button:active:not(:disabled){transform:translateY(.5px)}
+button:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+button:disabled{opacity:.42;cursor:not-allowed}
+button.primary{
+  background:var(--action);border:0;color:var(--sun-ink);
+  font-weight:700;box-shadow:var(--shadow-orange);
+}
+button.primary:hover:not(:disabled){
+  filter:brightness(1.06);color:var(--sun-ink);
+  box-shadow:0 10px 28px -8px rgba(255,122,0,.65),inset 0 1px 0 rgba(255,255,255,.38);
+}
+button.primary:active:not(:disabled){background:var(--orange-press);filter:none;color:var(--sun-ink)}
+input{
+  display:block;width:100%;min-height:44px;margin:8px 0;padding:10px 13px;
+  font:400 14px/20px var(--font-copy);color:var(--ink);
+  background:#16161e;border:1px solid var(--line-strong);border-radius:var(--radius);
+  transition:border-color .15s ease,box-shadow .15s ease,background-color .15s ease;
+}
+input::placeholder{color:var(--faint)}
+input:focus{outline:0;border-color:var(--orange);background:#181822;box-shadow:0 0 0 3px var(--orange-ring)}
+input[type="checkbox"]{accent-color:var(--orange)}
+details summary{cursor:pointer}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(34,197,94,.42)}70%{box-shadow:0 0 0 6px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

@@ -15,6 +15,9 @@ const pendingKey=owner=>storageKey(N.chainId,owner,'pending');
 const pending=()=>wallet?JSON.parse(localStorage.getItem(pendingKey(wallet.bech32Address))||'null'):null;
 const config=()=>configPromise||(configPromise=fetch('/api/config',{signal:AbortSignal.timeout(8000)}).then(r=>{if(!r.ok)throw Error('Local testnet service unavailable');return r.json();}).catch(e=>{configPromise=null;throw e;}));
 const chain=new SignerChain(async(url,options)=>{
+  // Keep the fixed RPC status query on the existing same-origin proxy.
+  // The local portal deliberately permits only connect-src 'self'.
+  if(url===N.rpc+'/status')url='/api/network-status';
   if(options.method==='POST'){const c=await config();options={...options,headers:{...options.headers,'X-Pqc-Token':c.token}};}
   return fetch(url,options);
 },'/rest');
@@ -30,8 +33,8 @@ function render(){
   $('operations').hidden=!wallet||!account||!snapshot||!!pending();
   const globallyRequired=['ENFORCEMENT_MODE_REQUIRED','ENFORCEMENT_MODE_REQUIRED_FOR_REGISTERED'].includes(snapshot?.params.effective_enforcement_mode);
   const policy=snapshot?.policy?.policy,changing=policy&&BigInt(policy.pending_effective_height||0)>0n;
-  for(const kind of ['register','transfer','disable','enable']){
-    const available=kind==='register'?!policy:kind==='enable'?policy?.self_enforced===false:policy?.self_enforced===true;
+  for(const kind of ['register','transfer','disable','enable','rotate']){
+    const available=kind==='rotate'?!!policy:kind==='register'?!policy:kind==='enable'?policy?.self_enforced===false:policy?.self_enforced===true;
     $(kind).hidden=!available||(kind==='disable'&&snapshot?.params.effective_enforcement_mode!=='ENFORCEMENT_MODE_OPTIONAL');$(kind).disabled=busy||!!changing;
   }
   for(const id of ['wallet','connect-signer','refresh'])$(id).disabled=busy;
@@ -40,7 +43,7 @@ function render(){
 }
 async function run(task){if(busy)return;busy=true;render();try{await task();}catch(e){progress('Operation stopped',e.message);}finally{busy=false;render();}}
 const walletArgs=()=>({owner:wallet.bech32Address,walletPublicKey:b64(wallet.pubKey)});
-async function refresh(){const s=session.capture();const next=await chain.snapshot(s.owner);s.assert();snapshot=next;await reconcile(s);s.assert();render();}
+async function refresh(){const s=session.capture();const next=await chain.snapshot(s.owner);s.assert();snapshot=next;await navigator.locks.request('pqcauth:'+N.chainId+':'+s.owner,async()=>{s.assert();await reconcile(s);});s.assert();render();}
 function showReceipt(r){$('receipt').hidden=false;uiText('result',r.state==='confirmed'?'Transaction confirmed.':r.state==='rejected'?'Node rejected this transaction.':r.state==='failed'?'Transaction failed on-chain.':'Transaction outcome is still pending.');$('hash').textContent=r.txhash;uiText('receipt-help',r.state==='pending'?'Refresh to query the existing transaction. It will not be sent again.':r.state==='confirmed'?'Refresh to verify the latest protection state.':'');}
 async function reconcile(s){
   const record=pending();if(!record)return;
@@ -70,7 +73,7 @@ $('connect-signer').onclick=()=>run(async()=>{
   try{await signer.request('ping');}catch(e){$('install').hidden=false;throw e;}
   $('install').hidden=true;const a=await signer.connect(walletArgs());s.assert();account=a;await refresh();$('progress').close();
 });
-for(const kind of ['register','transfer','disable','enable'])$(kind).onclick=()=>run(()=>navigator.locks.request('pqcauth:'+N.chainId+':'+session.owner,{ifAvailable:true},async lock=>{
+for(const kind of ['register','transfer','disable','enable','rotate'])$(kind).onclick=()=>run(()=>navigator.locks.request('pqcauth:'+N.chainId+':'+session.owner,{ifAvailable:true},async lock=>{
   if(!lock)throw Error('Another tab is preparing a transaction for this account.');
   const s=session.capture(),w={...wallet,pubKey:new Uint8Array(wallet.pubKey)};
   if(pending())throw Error('A transaction is pending. Refresh its result first.');

@@ -16,14 +16,27 @@
       "types": "./src/signer-client.d.ts",
       "default": "./src/signer-client.js"
     },
-    "./signer-id": "./src/signer-id.js"
+    "./signer-id": "./src/signer-id.js",
+    "./explorer": {
+      "types": "./src/explorer.d.ts",
+      "default": "./src/explorer.js"
+    },
+    "./explorer-messages": "./src/explorer-messages.js"
   },
   "dependencies": {
     "@noble/curves": "2.4.0",
     "@noble/hashes": "2.4.0",
-    "@dorafactory/pqcauth-core": "0.1.0"
+    "@dorafactory/pqcauth-core": "0.1.0",
+    "long": "5.2.3",
+    "@noble/post-quantum": "0.7.1"
   },
   "scripts": {
     "test": "node --test tests/*.test.mjs"
+  },
+  "imports": {
+    "#signer-sites": {
+      "local-development": "./src/local-sites.js",
+      "default": "./src/public-testnet-site.js"
+    }
   }
 }

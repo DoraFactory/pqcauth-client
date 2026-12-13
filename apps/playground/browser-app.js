@@ -2,7 +2,7 @@ import { setupDraft, readSetupDraft, recordSetupCheck, hasSetupCheck } from './s
 import { keyStage } from './view-state.js';
 import { uiText, setupLanguage, translate } from './i18n.js';
 import { ml_dsa65, Long, pqc, secp256k1 } from './pqc-bundle.js';
-import { Session, b64, unb64, bytesEqual, sha256, storageKey, sealSeed, openSeed,
+import { Session, b64, unb64, bytesEqual, sha256, storageKey, sealSeed, openSeed, assertStrongPassword,
   assertSigned, assertWalletBinding, txResult, isExpectedRejection, isMissingPolicy, parseDora, formatDora, submitOnce, transactionTimeout, assessExpiredTransaction } from './client-core.js';
 
 const $ = id => document.getElementById(id);
@@ -271,7 +271,7 @@ function renderView({ connected, hasKey, pending }) {
     (stage === 'backup-recovery' && (recoveryDownloaded || !recoveryRecord));
   show('password-panel', ['create', 'resume', 'unlock', 'restore'].includes(stage) || verifyingFile);
   uiText('password-label', stage === 'create' ? 'Create a backup password' : 'Backup password');
-  uiText('password-hint', stage === 'create' ? 'Use at least 12 characters. Keep this password separately from your backup files.' :
+  uiText('password-hint', stage === 'create' ? 'Use 15–128 characters with an English letter, a number and a symbol. Keep it separate from your backups.' :
     stage === 'resume' ? 'Use your previous backup password to continue. It is not your Keplr password.' :
     verifyingFile ? 'Use the password you set earlier. You do not need to create another password.' :
     'This password encrypts your PQC backup. It is not your Keplr password.');
@@ -502,7 +502,7 @@ async function generate() {
   const existing = await getPolicy(s.owner); s.assert();
   if (existing) throw new Error('This account is registered. Import the matching backup instead of generating replacement keys');
   if (savedSigning(s.owner) || setupFor(s.owner)) throw new Error('This account already has a key; overwrite refused. Unlock it or import a backup');
-  if (password.length < 12) throw new Error('Backup password must have at least 12 characters');
+  assertStrongPassword(password, s.owner);
   const seed = crypto.getRandomValues(new Uint8Array(32)), recSeed = crypto.getRandomValues(new Uint8Array(32));
   let sk, rk;
   try {
@@ -800,7 +800,7 @@ async function initializeNetwork({ background = false } = {}) {
   try {
     const response = await api('/api/config', undefined, undefined, controller.signal);
     if (!response.ok || !response.data.chain_id) throw new Error('Local testnet configuration could not be loaded.');
-    if (!window.isSecureContext || !navigator.locks) throw new Error('Open http://127.0.0.1:8787 in Chrome');
+    if (!window.isSecureContext || !navigator.locks) throw new Error('Open the local playground in a secure Chrome window.');
     config = response.data; configReady = true;
     // Wallet access needs only local chain configuration; node checks are advisory until a transaction.
     render();

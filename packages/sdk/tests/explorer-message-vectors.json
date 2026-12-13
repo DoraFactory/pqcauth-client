@@ -1,0 +1,161 @@
+{
+  "generator": "cosmjs-types 0.11.0 reference encoders; Any envelope; synthetic account",
+  "owner": "dora150rtrmj2f8vl9tem8qpfw36ylw5jg9j2se0yw0",
+  "operator": "doravaloper150rtrmj2f8vl9tem8qpfw36ylw5jg9j2r02jcs",
+  "vectors": [
+    {
+      "message": {
+        "typeUrl": "/cosmos.bank.v1beta1.MsgSend",
+        "value": {
+          "fromAddress": "dora150rtrmj2f8vl9tem8qpfw36ylw5jg9j2se0yw0",
+          "toAddress": "dora150rtrmj2f8vl9tem8qpfw36ylw5jg9j2se0yw0",
+          "amount": [
+            {
+              "denom": "ibc/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "amount": "99999999999999999999"
+            },
+            {
+              "denom": "peaka",
+              "amount": "1000000000000000001"
+            }
+          ]
+        }
+      },
+      "hex": "0a1c2f636f736d6f732e62616e6b2e763162657461312e4d736753656e6412d6010a2b646f72613135307274726d6a326638766c3974656d38717066773336796c77356a67396a32736530797730122b646f72613135307274726d6a326638766c3974656d38717066773336796c77356a67396a327365307977301a5c0a446962632f41414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141121439393939393939393939393939393939393939391a1c0a057065616b61121331303030303030303030303030303030303031"
+    },
+    {
+      "message": {
+        "typeUrl": "/cosmos.staking.v1beta1.MsgDelegate",
+        "value": {
+          "delegatorAddress": "dora150rtrmj2f8vl9tem8qpfw36ylw5jg9j2se0yw0",
+          "validatorAddress": "doravaloper16yazemxnx6kk9gcv9wpujk6e27v78ttsjraq0z",
+          "amount": {
+            "denom": "peaka",
+            "amount": "1000000000000000001"
+          }
+        }
+      },
+      "hex": "0a232f636f736d6f732e7374616b696e672e763162657461312e4d736744656c6567617465127f0a2b646f72613135307274726d6a326638766c3974656d38717066773336796c77356a67396a327365307977301232646f726176616c6f706572313679617a656d786e78366b6b39676376397770756a6b366532377637387474736a726171307a1a1c0a057065616b61121331303030303030303030303030303030303031"
+    },
+    {
+      "message": {
+        "typeUrl": "/cosmos.staking.v1beta1.MsgUndelegate",
+        "value": {
+          "delegatorAddress": "dora150rtrmj2f8vl9tem8qpfw36ylw5jg9j2se0yw0",
+          "validatorAddress": "doravaloper16yazemxnx6kk9gcv9wpujk6e27v78ttsjraq0z",
+          "amount": {
+            "denom": "peaka",
+            "amount": "1000000000000000001"
+          }
+        }
+      },
+      "hex": "0a252f636f736d6f732e7374616b696e672e763162657461312e4d7367556e64656c6567617465127f0a2b646f72613135307274726d6a326638766c3974656d38717066773336796c77356a67396a327365307977301232646f726176616c6f706572313679617a656d786e78366b6b39676376397770756a6b366532377637387474736a726171307a1a1c0a057065616b61121331303030303030303030303030303030303031"
+    },
+    {
+      "message": {
+        "typeUrl": "/cosmos.staking.v1beta1.MsgBeginRedelegate",
+        "value": {
+          "delegatorAddress": "dora150rtrmj2f8vl9tem8qpfw36ylw5jg9j2se0yw0",
+          "validatorSrcAddress": "doravaloper16yazemxnx6kk9gcv9wpujk6e27v78ttsjraq0z",
+          "validatorDstAddress": "doravaloper1q8sgeajxemz2rawe7rr6ln4lfvvxpqwn3prvcp",
+          "amount": {
+            "denom": "peaka",
+            "amount": "1000000000000000001"
+          }
+        }
+      },
+      "hex": "0a2a2f636f736d6f732e7374616b696e672e763162657461312e4d7367426567696e526564656c656761746512b3010a2b646f72613135307274726d6a326638766c3974656d38717066773336796c77356a67396a327365307977301232646f726176616c6f706572313679617a656d786e78366b6b39676376397770756a6b366532377637387474736a726171307a1a32646f726176616c6f706572317138736765616a78656d7a3272617765377272366c6e346c667676787071776e337072766370221c0a057065616b61121331303030303030303030303030303030303031"
+    },
+    {
+      "message": {
+        "typeUrl": "/cosmos.distribution.v1beta1.MsgWithdrawDelegatorReward",
+        "value": {
+          "delegatorAddress": "dora150rtrmj2f8vl9tem8qpfw36ylw5jg9j2se0yw0",
+          "validatorAddress": "doravaloper16yazemxnx6kk9gcv9wpujk6e27v78ttsjraq0z"
+        }
+      },
+      "hex": "0a372f636f736d6f732e646973747269627574696f6e2e763162657461312e4d7367576974686472617744656c656761746f7252657761726412610a2b646f72613135307274726d6a326638766c3974656d38717066773336796c77356a67396a327365307977301232646f726176616c6f706572313679617a656d786e78366b6b39676376397770756a6b366532377637387474736a726171307a"
+    },
+    {
+      "message": {
+        "typeUrl": "/cosmos.distribution.v1beta1.MsgWithdrawValidatorCommission",
+        "value": {
+          "validatorAddress": "doravaloper150rtrmj2f8vl9tem8qpfw36ylw5jg9j2r02jcs"
+        }
+      },
+      "hex": "0a3b2f636f736d6f732e646973747269627574696f6e2e763162657461312e4d7367576974686472617756616c696461746f72436f6d6d697373696f6e12340a32646f726176616c6f7065723135307274726d6a326638766c3974656d38717066773336796c77356a67396a327230326a6373"
+    },
+    {
+      "message": {
+        "typeUrl": "/cosmos.gov.v1.MsgVote",
+        "value": {
+          "proposalId": "9007199254740993",
+          "voter": "dora150rtrmj2f8vl9tem8qpfw36ylw5jg9j2se0yw0",
+          "option": 4,
+          "metadata": "Review proposal"
+        }
+      },
+      "hex": "0a162f636f736d6f732e676f762e76312e4d7367566f74651249088180808080808010122b646f72613135307274726d6a326638766c3974656d38717066773336796c77356a67396a327365307977301804220f5265766965772070726f706f73616c"
+    },
+    {
+      "message": {
+        "typeUrl": "/cosmos.gov.v1.MsgDeposit",
+        "value": {
+          "proposalId": "18446744073709551615",
+          "depositor": "dora150rtrmj2f8vl9tem8qpfw36ylw5jg9j2se0yw0",
+          "amount": [
+            {
+              "denom": "peaka",
+              "amount": "1000000000000000001"
+            }
+          ]
+        }
+      },
+      "hex": "0a192f636f736d6f732e676f762e76312e4d73674465706f736974125608ffffffffffffffffff01122b646f72613135307274726d6a326638766c3974656d38717066773336796c77356a67396a327365307977301a1c0a057065616b61121331303030303030303030303030303030303031"
+    },
+    {
+      "message": {
+        "typeUrl": "/ibc.applications.transfer.v1.MsgTransfer",
+        "value": {
+          "sourcePort": "transfer",
+          "sourceChannel": "channel-6",
+          "token": {
+            "denom": "peaka",
+            "amount": "1000000000000000001"
+          },
+          "sender": "dora150rtrmj2f8vl9tem8qpfw36ylw5jg9j2se0yw0",
+          "receiver": "osmo150rtrmj2f8vl9tem8qpfw36ylw5jg9j2mcee0t",
+          "timeoutHeight": {
+            "revisionNumber": "0",
+            "revisionHeight": "0"
+          },
+          "timeoutTimestamp": "1893456000000000000",
+          "memo": "destination memo"
+        }
+      },
+      "hex": "0a292f6962632e6170706c69636174696f6e732e7472616e736665722e76312e4d73675472616e7366657212ab010a087472616e7366657212096368616e6e656c2d361a1c0a057065616b61121331303030303030303030303030303030303031222b646f72613135307274726d6a326638766c3974656d38717066773336796c77356a67396a327365307977302a2b6f736d6f3135307274726d6a326638766c3974656d38717066773336796c77356a67396a326d63656530743200388080d4aeb386baa31a421064657374696e6174696f6e206d656d6f"
+    },
+    {
+      "message": {
+        "typeUrl": "/ibc.applications.transfer.v1.MsgTransfer",
+        "value": {
+          "sourcePort": "transfer",
+          "sourceChannel": "channel-6",
+          "token": {
+            "denom": "peaka",
+            "amount": "1000000000000000001"
+          },
+          "sender": "dora150rtrmj2f8vl9tem8qpfw36ylw5jg9j2se0yw0",
+          "receiver": "osmo150rtrmj2f8vl9tem8qpfw36ylw5jg9j2mcee0t",
+          "timeoutHeight": {
+            "revisionNumber": "4",
+            "revisionHeight": "12345678"
+          },
+          "timeoutTimestamp": "0",
+          "memo": "destination memo"
+        }
+      },
+      "hex": "0a292f6962632e6170706c69636174696f6e732e7472616e736665722e76312e4d73675472616e7366657212a8010a087472616e7366657212096368616e6e656c2d361a1c0a057065616b61121331303030303030303030303030303030303031222b646f72613135307274726d6a326638766c3974656d38717066773336796c77356a67396a327365307977302a2b6f736d6f3135307274726d6a326638766c3974656d38717066773336796c77356a67396a326d63656530743207080410cec2f105421064657374696e6174696f6e206d656d6f"
+    }
+  ]
+}

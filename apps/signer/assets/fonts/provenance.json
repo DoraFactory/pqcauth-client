@@ -1,0 +1,46 @@
+{
+  "source": "https://addons.mozilla.org/firefox/downloads/file/5031311/keplr-0.13.49.xpi",
+  "version": "0.13.49",
+  "files": [
+    {
+      "file": "NotoSansSC-Bold.woff2",
+      "archive_path": "assets/NatoSansSC-Bold.woff2",
+      "sha256": "70f78783862ce06f00424d43a5105475d49b3b61ad737b51bf5e561644845614"
+    },
+    {
+      "file": "Inter-Medium.ttf",
+      "archive_path": "assets/Inter-Medium.ttf",
+      "sha256": "10d48331f5b3c7362ca357b00c17ac4863ad35199b13b0eceb0962c8c1ad7dc9"
+    },
+    {
+      "file": "NotoSansSC-SemiBold.woff2",
+      "archive_path": "assets/NatoSansSC-SemiBold.woff2",
+      "sha256": "f4193b845bb6cfea4ef9d09d716140bb5aa3f051aaccb461239fe3c241a5385f"
+    },
+    {
+      "file": "NotoSansSC-Regular.woff2",
+      "archive_path": "assets/NatoSansSC-Regular.woff2",
+      "sha256": "eb385eca10dd39caff881c38338aefccecfaec6b42cc016fbe81434e388d6c3a"
+    },
+    {
+      "file": "Inter-SemiBold.ttf",
+      "archive_path": "assets/Inter-SemiBold.ttf",
+      "sha256": "e8cbc2b88bc4268237ff5e251776d3c54edcb14e015a9e66e4883bde4b55f13f"
+    },
+    {
+      "file": "Inter-Regular.ttf",
+      "archive_path": "assets/Inter-Regular.ttf",
+      "sha256": "41ab0f707a2bfab8133ccdfcdab52282f5f79e5751f43a264805451c7bb95fb8"
+    },
+    {
+      "file": "NotoSansSC-Medium.woff2",
+      "archive_path": "assets/NatoSansSC-Medium.woff2",
+      "sha256": "beb1344739bee4f45a96d019fbe37a0022848652a8016b3c2d8a8bf63fd6264f"
+    },
+    {
+      "file": "Inter-Bold.ttf",
+      "archive_path": "assets/Inter-Bold.ttf",
+      "sha256": "790c108befe859dac2ddbd20af3fbb6917c601b3d544c8a05761519f3b5508fe"
+    }
+  ]
+}
