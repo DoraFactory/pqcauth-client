@@ -1,3 +1,4 @@
+import { validateExpandedML } from './expanded-ml.js';
 import { bytesEqual } from './bytes.js';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { slh_dsa_sha2_128s } from '@noble/post-quantum/slh-dsa.js';
@@ -48,15 +49,14 @@ export function generateKeyPair(algorithm, seed) {
 export function expandedMLKeyPair(material) {
   bytes(material, 'ML-DSA-65 private key', ml.secretKeyBytes);
   const publicKey = ml_dsa65.getPublicKey(material);
-  return { publicKey, secretKey: material.slice() };
+  validateExpandedML(material, publicKey);
+  return { publicKey, secretKey: Uint8Array.from(material) };
 }
 
-// A reconstructed ML public key does not cover every byte of the expanded secret.
 export function checkExpandedSigningKey(pair) {
-  const challenge = crypto.getRandomValues(new Uint8Array(32));
-  const domain = 'Dora PQC local import check';
-  const proof = signProtocol(1, pair.secretKey, domain, challenge);
-  if (!verifyProtocol(1, pair.publicKey, domain, challenge, proof)) throw Error('Invalid expanded signing key');
+  const checked = expandedMLKeyPair(pair.secretKey);
+  checked.secretKey.fill(0);
+  if (!bytesEqual(checked.publicKey, pair.publicKey)) throw Error('Invalid expanded signing key');
 }
 
 const encoder = new TextEncoder();

@@ -16,6 +16,14 @@ export const EXTENSION_TYPE_URL = "/doravota.pqcauth.v1.ExtensionPQCAuth";
 
 const te = new TextEncoder();
 
+// ProtoJSON may omit zero-valued uint64 fields. Keep rejecting malformed
+// values, including explicit null, unsafe numbers and missing account data.
+export function accountNumberOf(info) {
+  if (!info || typeof info !== 'object' || Array.isArray(info)) throw Error('Missing account info');
+  const { account_number = '0' } = info;
+  return uint64(account_number, 'account_number').toString();
+}
+
 // Reject precision loss and implicit coercion before constructing signing bytes.
 export function uint64(value, name = 'uint64') {
   if (typeof value === 'number') {

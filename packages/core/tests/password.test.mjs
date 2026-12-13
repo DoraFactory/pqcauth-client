@@ -66,3 +66,20 @@ test('legacy v2 backup selection rejects incompatible peer metadata before askin
     assert.equal(acceptsBackup({...record,peer_sha256:peer},{}),false);
   }
 });
+
+test('reject malformed, unknown and self-paired portable fields before prompting',()=>{
+  const legacy=JSON.parse(readFileSync(new URL('./legacy-backup.json',import.meta.url)));
+  const peer='b'.repeat(64), encoded=n=>Buffer.alloc(n).toString('base64');
+  const ml={...legacy,v:7,algorithm:1,peer_sha256:null};
+  const expanded={...ml,v:9,role:'signing',peer_sha256:peer,format:'ML-DSA-65-expanded',ct:encoded(4048)};
+  const {iv,ct,salt,kdf,...plain}=expanded;
+  const {algorithm,...v5}={...plain,v:5,format:'ML-DSA-65-plaintext-seed',seed:encoded(32)};
+  for(const record of [legacy,{...legacy,v:4,peer_sha256:peer},v5,
+    {...v5,v:6,algorithm:2,seed:encoded(48),format:'SLH-DSA-SHA2-128s-plaintext-seed'},
+    ml,{...ml,algorithm:2,ct:encoded(64)},{...plain,v:8,private_key:encoded(4032)},expanded]){
+    assert.equal(acceptsBackup(record,{}),true,'v'+record.v);
+    for(const patch of [{extra:0},{peer_sha256:record.public_key_sha256},{public_key_sha256:'invalid'},
+      {iv:encoded(11)},{salt:encoded(17)},{ct:encoded(47)},{ct:'!'.repeat(record.ct?.length||1)}])
+      assert.equal(acceptsBackup({...record,...patch},{}),false);
+  }
+});

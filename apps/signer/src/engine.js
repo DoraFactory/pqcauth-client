@@ -38,7 +38,7 @@ export async function prepare(chain,intent,vault,password,progress=()=>{},guard=
     const {state,keys}=preview??await readReviewAccount(chain,intent.owner,guard);
     await guard();
     if(keys&&!sameKeys(keys,vault))throw Error('Stored keys do not match the chain');
-    const d={v:1,...structuredClone(intent),chainId:N.chainId,networkId:N.networkId,accountNumber:p.uint64(state.info.account_number).toString(),sequence:p.uint64(state.info.sequence??'0').toString(),keyId:state.policy?p.uint64(state.policy.active_signing_key.key_id).toString():'1',policyVersion:state.policy?p.uint64(state.policy.policy.policy_version).toString():'0',timeoutHeight:(BigInt(state.height)+120n).toString(),gasLimit:N.maxGas,feeAmount:(BigInt(N.maxGas)*BigInt(N.gasPrice)).toString(),memo:['send','delegate','explorer'].includes(intent.kind)?intent.memo:MEMOS[intent.kind],signingPublicKey:vault.signingPublicKey,recoveryPublicKey:vault.recoveryPublicKey};
+    const d={v:1,...structuredClone(intent),chainId:N.chainId,networkId:N.networkId,accountNumber:p.accountNumberOf(state.info),sequence:p.uint64(state.info.sequence??'0').toString(),keyId:state.policy?p.uint64(state.policy.active_signing_key.key_id).toString():'1',policyVersion:state.policy?p.uint64(state.policy.policy.policy_version).toString():'0',timeoutHeight:(BigInt(state.height)+120n).toString(),gasLimit:N.maxGas,feeAmount:(BigInt(N.maxGas)*BigInt(N.gasPrice)).toString(),memo:['send','delegate','explorer'].includes(intent.kind)?intent.memo:MEMOS[intent.kind],signingPublicKey:vault.signingPublicKey,recoveryPublicKey:vault.recoveryPublicKey};
     if(intent.kind==='cancelRecovery'){
       Object.assign(d,cancellationTarget(state));
       const lastBlock=BigInt(d.effectiveHeight)-1n;
@@ -83,8 +83,13 @@ export async function prepare(chain,intent,vault,password,progress=()=>{},guard=
         proofs.replacement=b64(p.signProtocol(replacementId,replacement.secretKey,p.ROTATE_CONTEXT,rotationDoc(d)));
       }finally{erase(replacement);}
     }
+    // Match wire sizes and gas charges without sending usable proofs to REST.
+    // Registration reserves both proof slots in unsignedParts by default.
+    const placeholder=id=>b64(new Uint8Array(p.algorithmInfo(id).signatureBytes));
+    const simulationProofs=d.kind==='register'?{}:{transaction:placeholder(signingId)};
+    if(d.kind==='rotate')simulationProofs.replacement=placeholder(replacementId);
     const simulate=async()=>{
-      const x=buildSignedParts(d,d.kind==='register'?proofs:{...proofs,transaction:b64(new Uint8Array(p.algorithmInfo(signingId).signatureBytes))});
+      const x=buildSignedParts(d,simulationProofs);
       await guard();
       const result=await chain.query('/cosmos/tx/v1beta1/simulate',{tx_bytes:b64(p.txRaw(x.body,x.auth,new Uint8Array(64)))});await guard();
       const gas=p.uint64(result.gas_info?.gas_used);if(gas<1n||gas>BigInt(N.maxGas))throw Error('Invalid gas estimate');return gas;

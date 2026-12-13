@@ -30,14 +30,14 @@ jobs:
           diff -r apps/signer/dist-store "$unpacked"
       - name: Archive the checked public testnet extension
         if: matrix.node == 24 && github.event_name == 'push'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: pqc-signer-testnet-${{ github.sha }}
           path: apps/signer/dist/
           if-no-files-found: error
       - name: Archive the Chrome Web Store candidate and checksum
         if: matrix.node == 24 && github.event_name == 'push'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: pqc-signer-store-${{ github.sha }}
           path: |

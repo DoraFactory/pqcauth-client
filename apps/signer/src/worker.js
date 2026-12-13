@@ -124,7 +124,7 @@ async function handleKeyring(message,sender,receivedEpoch,receivedReview,reviewe
     };
     const result=await readReviewAccount(chain,owner,check);
     if((await keyring.account(owner))?.rotation)await keyring.activateRotation(owner,result.keys);
-    // Registration releases proofs during simulation and always rechecks after consent.
+    // Always refresh registration and rotation state after consent to fee estimation.
     await check();
     if(p.request.method==='sign'&&!['register','rotate'].includes(p.request.args.kind))
       p.preview={result,epoch:receivedEpoch,started};
@@ -199,7 +199,11 @@ async function handleKeyring(message,sender,receivedEpoch,receivedReview,reviewe
     if(!sameKeys(current,keys))throw Error('Saved keys differ from the chain. Reconnect this account and restore its registered signing backup.');
     return !current.rotation;
   }
-  if(action==='migrate')return keyring.migrate(owner,args.password,args.recoveryPassword||args.password,guard);
+  if(action==='migrate'){
+    await keyring.migrate(owner,args.password,args.recoveryPassword||args.password,guard);
+    await guard();
+    return keyring.accountView(owner);
+  }
   if(action==='export'){
     const record=await keyring.exportBackup(owner,args.role,args.password,async()=>{
       const {keys,state}=await readReviewAccount(chain,owner,guard);
@@ -265,7 +269,9 @@ async function handleKeyring(message,sender,receivedEpoch,receivedReview,reviewe
   if(action==='saveRestore'){
     if(p.request.method!=='connect')throw Error('Connection request required');
     const {keys}=await readReviewAccount(chain,owner,guard);
-    return restoreSession.save(p.id,owner,keyring,keys,()=>checkRegisteredKeys(keys),args.confirmReplacement===true,args.name);
+    await restoreSession.save(p.id,owner,keyring,keys,()=>checkRegisteredKeys(keys),args.confirmReplacement===true,args.name);
+    await guard();
+    return keyring.accountView(owner);
   }
   if(action==='import'){
     if(p.request.method!=='connect')throw Error('Connection request required');
@@ -300,8 +306,8 @@ async function handleKeyring(message,sender,receivedEpoch,receivedReview,reviewe
   };
   if(action==='prepare'){
     if(p.request.method!=='sign')throw Error('Signature request required');
-    if(p.request.args.kind==='rotate'&&args.allowRotationProof!==true)throw Error('Approve sharing the replacement key proof to estimate the fee.');
-    if(p.request.args.kind==='register'&&args.allowRegistrationProofs!==true)throw Error('Approve sharing the registration proofs to estimate the fee.');
+    if(['register','rotate'].includes(p.request.args.kind)&&args.allowFeeSimulation!==true)
+      throw Error('Confirm fee estimation before sharing public keys with the node.');
     if(prepared||activeSigning||preparing.has(p.id))throw Error('An operation is already prepared');
     preparing.add(p.id);
     try {

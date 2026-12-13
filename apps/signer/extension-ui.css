@@ -101,7 +101,7 @@
 .signer-approval section h2{margin-bottom:6px;font:700 15px/21px var(--font-display);letter-spacing:var(--display-tracking)}
 .signer-approval section p{font-size:13px;line-height:20px;color:var(--ink-2)}
 #import-select{width:100%;margin-top:12px}
-#import-filename{
+#import-filename,#rotation-filename{
   margin:10px 0;padding:9px 12px;border-radius:var(--radius-sm);
   background:var(--surface-2);border:1px solid var(--line);box-shadow:inset 3px 0 0 var(--orange);
   font:500 12px/18px var(--font-mono);color:var(--ink);overflow-wrap:anywhere;

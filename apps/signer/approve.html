@@ -78,8 +78,10 @@
       <button id="rotation-download" type="button" class="primary" data-i18n>Download replacement signing backup</button>
     </div>
   </details>
-  <label id="rotation-verify-wrap" hidden><span data-i18n>Password used at export (encrypted files only)</span><input id="rotation-verify-password" type="password" autocomplete="off"></label>
   <button id="rotation-select" type="button" class="primary" hidden data-i18n>Choose replacement backup to verify</button>
+  <p id="rotation-filename" hidden></p>
+  <label id="rotation-verify-wrap" hidden><span data-i18n>Password used at export (encrypted files only)</span><input id="rotation-verify-password" type="password" autocomplete="off"></label>
+  <button id="rotation-verify" type="button" class="primary" hidden data-i18n>Verify backup</button>
   <button id="rotation-discard" type="button" hidden data-i18n>Discard replacement key</button>
   <section id="discard-confirmation" hidden>
     <p data-i18n>Discard this replacement key and start again? Your active signing key will stay on this device.</p>

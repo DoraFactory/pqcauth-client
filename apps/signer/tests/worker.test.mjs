@@ -152,14 +152,14 @@ test('worker never returns private key material with review and requires unlocke
   const invoke=(action,args={})=>internal('keyring',win,{action,args});
   assert.equal((await invoke('unlock',{password:'synthetic-master-R8mQ2vK9xT4pN7zF6bW3jH5c'})).ok,true);
   assert.equal((await invoke('prepare')).ok,false);
-  const review=await invoke('prepare',{allowRegistrationProofs:true});assert.equal(review.ok,true);assert.deepEqual(Object.keys(review.result),['plan']);assert.ok(!JSON.stringify(review).includes('secretKey'));
+  const review=await invoke('prepare',{allowFeeSimulation:true});assert.equal(review.ok,true);assert.deepEqual(Object.keys(review.result),['plan']);assert.ok(!JSON.stringify(review).includes('secretKey'));
   await invoke('lock');assert.equal((await invoke('approve')).ok,false);
   assert.equal((await done).ok,false);
   assert.equal((await invoke('unlock',{password:'synthetic-master-R8mQ2vK9xT4pN7zF6bW3jH5c'})).ok,false);
   const retry=new Promise(r=>listeners.external({channel:SIGNER_CHANNEL,method:'sign',args:{...wallet,kind:'register'}},from,r));await flush();
   const next=windows.at(-1),again=(action,args={})=>internal('keyring',next,{action,args});
   await again('unlock',{password:'synthetic-master-R8mQ2vK9xT4pN7zF6bW3jH5c'});
-  assert.equal((await again('prepare',{allowRegistrationProofs:true})).ok,true);
+  assert.equal((await again('prepare',{allowFeeSimulation:true})).ok,true);
   delete saved[grantKey(N.origin,wallet.owner)];assert.match((await again('approve')).error,/revoked/);
   await internal('reject',next);assert.equal((await retry).ok,false);
 });
@@ -180,7 +180,7 @@ test('actual worker verifies registered backup before setup and saves only after
     assert.equal((await invoke('saveRestore')).ok,false,'cannot save without an unlocked root');
     const password='q7!Rm2@Vx9#Lp4z';assert.equal((await invoke('setup',{password,confirm:password})).ok,true);
     const imported=await invoke('saveRestore',{name:'Cold account'});assert.equal(saved[nameKey(wallet.owner)],'Cold account');assert.equal(imported.ok,true);assert.equal(imported.result.signingPublicKey,legacy.signingPublicKey);
-    assert.equal(imported.result.records.signing.v,3);assert.equal(JSON.stringify(imported).includes('old-password'),false);
+    assert.deepEqual(imported,await invoke('accountView'));assert.equal(imported.result.records.signing.v,3);assert.equal(JSON.stringify(imported).includes('old-password'),false);
     assert.equal((await invoke('saveRestore')).ok,false,'cannot consume staged restoration twice');
     await invoke('lock');
   }finally{
@@ -439,8 +439,8 @@ test('trusted worker selects algorithms at a pinned height and withholds invalid
     assert.match((await invoke('rotationBackup',{newSigningAlgorithm:2})).error,/signer password/);
     assert.match((await invoke('rotationBackup',{newSigningAlgorithm:2,backupPassword:password})).error,/saved draft/);
     await must('verifyRotationBackup',{record:replacement,password});
-    assert.match((await invoke('prepare')).error,/Approve sharing/);
-    const rotation=(await must('prepare',{allowRotationProof:true})).plan;
+    assert.match((await invoke('prepare')).error,/Confirm fee estimation/);
+    const rotation=(await must('prepare',{allowFeeSimulation:true})).plan;
     assert.deepEqual([rotation.signingAlgorithm,rotation.newSigningAlgorithm],[2,1]);
     await must('approve');
     assert.equal((await pending).ok,true);
@@ -511,5 +511,31 @@ test('trusted worker selects algorithms at a pinned height and withholds invalid
     barrier?.resolve();Date.now=now;SignerChain.prototype.snapshot=snapshot;
     if(win){await invoke('lock');await internal('reject',win);}
     reset();Object.assign(saved,original);
+  }
+});
+
+test('worker migration returns the same redacted recovery metadata as accountView',async()=>{
+  const original=structuredClone(saved);
+  const prior=request();await flush();await internal('keyring',windows.at(-1),{action:'lock'});await prior.done;
+  const q=request();await flush();const win=windows.at(-1);
+  const invoke=(action,args={})=>internal('keyring',win,{action,args});
+  try{
+    for(const k of Object.keys(saved))delete saved[k];
+    const password='q7!Rm2@Vx9#Lp4z';
+    assert.equal((await invoke('setup',{password,confirm:password})).ok,true);
+    const legacy=await oldPasswordVault();
+    legacy.verified.recovery=false;
+    saved[vaultKey(wallet.owner)]=legacy;
+    const migrated=await invoke('migrate',{password:'old-password'});
+    assert.equal(migrated.ok,true);
+    assert.deepEqual(migrated,await invoke('accountView'));
+    assert.deepEqual(migrated.result.records.recovery,{v:2});
+    assert.equal(migrated.result.signingAlgorithm,1);
+    assert.equal(migrated.result.recoveryAlgorithm,1);
+    assert.equal(JSON.stringify(migrated).includes(legacy.records.recovery.ct),false);
+  }finally{
+    await invoke('lock');
+    await internal('reject',win);await q.done;
+    for(const k of Object.keys(saved))delete saved[k];Object.assign(saved,original);
   }
 });

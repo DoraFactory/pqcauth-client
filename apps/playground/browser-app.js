@@ -416,7 +416,7 @@ async function reconcileExpiry(pending, s) {
   if (pqc.uint64(network.height) <= pqc.uint64(pending.timeoutHeight)) return;
   const snapshot = await expirySnapshot(s.owner, network.height); s.assert();
   const decision = assessExpiredTransaction(pending, { height: snapshot.height,
-    accountNumber: snapshot.info.account_number, sequence: snapshot.info.sequence });
+    accountNumber: pqc.accountNumberOf(snapshot.info), sequence: snapshot.info.sequence ?? '0' });
   if (decision !== 'expired-unused') {
     notice('Transaction validity ended, but the account sequence advanced. Execution is unknown; pending record retained. Investigate the original hash before another payment.');
     return;
@@ -693,12 +693,12 @@ async function executeTransaction(kind) {
   const timeoutHeight = transactionTimeout(params.height);
   const [acct, info] = await Promise.all([getPolicy(s.owner), rest(`/cosmos/auth/v1beta1/account_info/${s.owner}`)]); s.assert();
   if (!info.info) throw new Error('Account is not on-chain yet; send a small amount of test DORA to this address first');
-  const { account_number: rawAccountNumber, sequence: rawSequence = '0', pub_key: onChainPub } = info.info;
-  const accountNumber = pqc.uint64(rawAccountNumber, 'account_number').toString();
+  const { sequence: rawSequence = '0', pub_key: onChainPub } = info.info;
+  const accountNumber = pqc.accountNumberOf(info.info);
   const sequence = pqc.uint64(rawSequence, 'sequence').toString();
   if (onChainPub && (onChainPub['@type'] !== '/cosmos.crypto.secp256k1.PubKey' || onChainPub.key !== b64(wallet.pubKey))) throw new Error('On-chain classical public key differs from Keplr');
   const common = { networkId: unb64(config.network_id), chainId: config.chain_id, owner: s.owner, policyVersion: 0 };
-  let messages, fingerprints;
+  let messages, fingerprints, registrationPreview;
   const amount = parseDora('0.001');
   if (kind === 'register') {
     if (acct || !signing || !recovery || !signingVerified || !recoveryVerified) throw new Error('Account state or backup verification does not meet registration requirements');
@@ -709,8 +709,11 @@ async function executeTransaction(kind) {
       if (!ml_dsa65.verify(signature, pqc.domainSeparated(pqc.REGISTER_CONTEXT, doc), keys.publicKey)) throw new Error('Local key proof verification failed');
       return signature;
     };
-    messages = [pqc.msgRegisterKey({ owner: s.owner, expectedSigningKeyId: 1, signingPublicKey: signing.publicKey,
-      signingKeyProof: proof(signing, 1, 1, 'register-signing'), recoveryPublicKey: recovery.publicKey,
+    const registration = { owner: s.owner, expectedSigningKeyId: 1, signingPublicKey: signing.publicKey, recoveryPublicKey: recovery.publicKey };
+    const placeholder = new Uint8Array(pqc.algorithmInfo(1).signatureBytes);
+    registrationPreview = pqc.msgRegisterKey({ ...registration, signingKeyProof: placeholder, recoveryKeyProof: placeholder });
+    messages = [pqc.msgRegisterKey({ ...registration,
+      signingKeyProof: proof(signing, 1, 1, 'register-signing'),
       recoveryKeyProof: proof(recovery, 2, 2, 'register-recovery') })];
     fingerprints = { signing: await sha256(signing.publicKey), recovery: await sha256(recovery.publicKey) }; s.assert();
   } else {
@@ -724,7 +727,7 @@ async function executeTransaction(kind) {
   const plainBody = pqc.txBody(messages, memo, [], timeoutHeight);
   // Even the negative test simulates the protected shape; it removes the extension only for the actual negative transaction.
   const simulationBody = acct ? pqc.txBody(messages, memo, [pqc.pqcExtension({ signer: s.owner,
-    keyId: acct.active_signing_key.key_id, policyVersion: acct.policy.policy_version, signature: new Uint8Array(3309) })], timeoutHeight) : plainBody;
+    keyId: acct.active_signing_key.key_id, policyVersion: acct.policy.policy_version, signature: new Uint8Array(3309) })], timeoutHeight) : pqc.txBody([registrationPreview], memo, [], timeoutHeight);
   const makeAuth = gas => pqc.authInfo({ pubkey: wallet.pubKey, sequence, denom: 'peaka',
     gasLimit: gas, feeAmount: gas * BigInt(config.gas_price) });
   const simulate = async gas => {

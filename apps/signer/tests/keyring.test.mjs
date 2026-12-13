@@ -74,7 +74,8 @@ test('pairing an unregistered backup requires independent signing and recovery k
   await other.keyring.importBackup(owner,{...signing,peer_sha256:null});
   const before=await other.keyring.account(owner);
   const recovery={...signing,role:'recovery',peer_sha256:signing.public_key_sha256};
-  await assert.rejects(other.keyring.importBackup(owner,recovery),/keys must differ/);
+  await assert.rejects(other.keyring.importBackup(owner,recovery),/Backup format/);
+  await assert.rejects(other.keyring.importBackup(owner,{...recovery,peer_sha256:null}),/keys must differ/);
   assert.deepEqual(await other.keyring.account(owner),before);
 });
 test('plaintext exports survive a password change and a fresh signer can import the pair',async()=>{
@@ -401,6 +402,26 @@ test('discard only the selected inactive draft after all released signatures exp
   assert.equal((await keyring.account(owner)).signingPublicKey,keys.signingPublicKey);
 });
 
+// Inspect both requests, including the second simulation at the final fee.
+function observeSimulations(chain) {
+  const calls=[], query=chain.query;
+  chain.query=async(path,...args)=>{
+    if(path.endsWith('/simulate')) calls.push(Buffer.from(args[0].tx_bytes,'base64'));
+    return query(path,...args);
+  };
+  return result=>{
+    assert.equal(calls.length,2);
+    const body=Buffer.from(result.bodyBytes,'base64');
+    for(const proof of Object.values(result.proofs)){
+      const bytes=Buffer.from(proof,'base64');
+      assert.ok(body.includes(bytes));
+      const offset=body.indexOf(bytes);
+      body.fill(0,offset,offset+bytes.length);
+    }
+    for(const bytes of calls)assert.ok(bytes.includes(body));
+  };
+}
+
 for(const signingAlgorithm of [1,2])for(const recoveryAlgorithm of [1,2]){
   test(`registration and encrypted restore with signing ${signingAlgorithm}, recovery ${recoveryAlgorithm}`,async()=>{
     const {keyring}=await fixture(), {owner}=wallet;
@@ -446,8 +467,12 @@ for(const signingAlgorithm of [1,2])for(const recoveryAlgorithm of [1,2]){
     await assert.rejects(reopened.seed({...v.records.signing,algorithm:3-signingAlgorithm},owner,'signing'));
     const intent={...wallet,kind:'register'},chain=fakeChain(v);
     chain.state.params.params={slh_verification_gas_floor:'1800'};
+    const checkSimulations=observeSimulations(chain);
+    delete chain.state.info.account_number;
     const prepared=await prepare(chain,intent,v,null,undefined,reopened.capture(),reopened.keys.bind(reopened));
     const result=await approve(chain,prepared,reopened.capture());
+    checkSimulations(result);
+    assert.equal(result.plan.accountNumber,'0');
     assert.equal(result.plan.v,signingAlgorithm===1&&recoveryAlgorithm===1?1:2);
     verifySignerResult(intent,v,result);
     assert.equal(unb64(result.proofs.signing).length,algorithmInfo(signingAlgorithm).signatureBytes);
@@ -471,7 +496,9 @@ for(const signingAlgorithm of [1,2]){
     const build=()=>prepare(chain,intent,vault,null,undefined,guard,keyring.keys.bind(keyring));
     await assert.rejects(build(),/not enabled/);
     chain.state.params.params={slh_verification_gas_floor:'1800'};
+    const checkSimulations=observeSimulations(chain);
     const result=await approve(chain,await build(),guard);
+    checkSimulations(result);
     assert.deepEqual([result.plan.signingAlgorithm,result.plan.newSigningAlgorithm],[signingAlgorithm,targetAlgorithm]);
     verifySignerResult(intent,{...v,replacementPublicKey:vault.rotation.publicKey,replacementAlgorithm:targetAlgorithm},result);
     assert.equal(unb64(result.proofs.replacement).length,algorithmInfo(targetAlgorithm).signatureBytes);

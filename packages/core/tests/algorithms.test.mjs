@@ -166,3 +166,19 @@ test('committed SLH recovery rotation binds a recovery PoP and a separate active
   const finalBody = p.txBody([msg], body.memo, [ext], body.timeout_height);
   assert.equal(digest(p.txRaw(finalBody, auth, decode(signatures[0]))).toUpperCase(), v.txhash);
 });
+
+test('expanded ML checks tr and low bits in every row, independently of trial signatures', () => {
+  const pair = ml_dsa65.keygen(new Uint8Array(32).fill(7));
+  p.checkExpandedSigningKey(pair);
+  const bytes = Buffer.from(pair.secretKey);
+  const copy = p.expandedMLKeyPair(bytes);
+  copy.secretKey.fill(0);
+  assert.deepEqual(Uint8Array.from(bytes), pair.secretKey);
+  for (const offset of [64, 127, 1536, 1952, 2368, 2784, 3200, 3616, 4031]) {
+    const corrupted = pair.secretKey.slice();
+    corrupted[offset] ^= 1;
+    assert.deepEqual(ml_dsa65.getPublicKey(corrupted), pair.publicKey);
+    assert.throws(() => p.expandedMLKeyPair(corrupted), /Invalid expanded signing key/);
+  }
+  assert.throws(() => p.checkExpandedSigningKey({ ...pair, publicKey: new Uint8Array(1952) }), /Invalid expanded/);
+});

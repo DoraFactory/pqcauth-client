@@ -33,7 +33,7 @@ sequenceDiagram
   SDK-->>UI: Receipt; protection activation is checked separately
 ```
 
-The signer constructs allowed transactions from operation intent; it has no arbitrary-byte signing endpoint. It uses its own pinned REST endpoint and public chain identity. This is an **online signer**, not an air-gapped device or a light client. Registration proofs are sent to the fixed node during simulation; private material is never sent. Public proofs/transaction signatures reach the requesting website only after the extension approval.
+The signer constructs allowed transactions from operation intent; it has no arbitrary-byte signing endpoint. It uses its own pinned REST endpoint and public chain identity. This is an **online signer**, not an air-gapped device or a light client. Fee simulation sends the public keys and equal-length zero placeholders for registration and rotation proofs. The signer keeps the real proofs local until approval. Public proofs/transaction signatures reach the requesting website only after the extension approval.
 
 `packages/core` owns v1.1.0 encoding and encrypted-backup primitives. `packages/sdk` owns the typed intent-provider contract, public signature verification, pinned-state queries and transaction safety helpers. `apps/signer` owns encrypted key storage and approval. `apps/portal` holds only public account/session/transaction state and connects directly to Keplr. It does not use the old localhost bridge.
 

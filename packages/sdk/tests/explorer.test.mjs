@@ -308,10 +308,10 @@ test('archive lookup closes only a matched included receipt, preserving concurre
   c.locks.request=async(_,options,work)=>{live=false;return work();};
   await assert.rejects(c.settleArchived(owner,hash,()=>assert.ok(live)));
   assert.deepEqual(c.unresolved(owner),[archived]);
-  c.locks.request=async(_,options,work)=>{write([archived,later]);return work();};
+  c.locks.request=async(_,options,work)=>{write([archived,{...archived,txhash:hash.toLowerCase()},later]);return work();};
   for(const code of [0,5]){
     write([archived]);response={txhash:hash.toLowerCase(),code,height:'18'};
-    assert.equal((await c.settleArchived(owner,hash)).state,code?'failed':'confirmed');
+    assert.equal((await c.settleArchived(owner,hash.toLowerCase())).state,code?'failed':'confirmed');
     assert.deepEqual(c.unresolved(owner),[later]);assert.deepEqual(c.pending(owner),active);
   }
   for(const patch of [{owner:'other'},{networkId:'other'},{txhash:'bad'},{chainId:'other'}]){
@@ -415,4 +415,21 @@ test('checking an earlier delegation never confirms, signs or submits a new paym
     assert.deepEqual(calls,[]);
     assert.deepEqual(c.pending(owner),state==='pending'?previous:null);
   }
+});
+
+test('classic account zero can be omitted and is checked and persisted as zero',async()=>{
+  const {c,chain}=setup(),transaction=tx(),hash='D'.repeat(64);
+  delete chain.state.info.account_number;
+  await assert.rejects(c.execute({transaction,wallet:'Keplr'},guard=>guard('sign')),/Account state changed/);
+  transaction.signerData.accountNumber='0';
+  await c.execute({transaction,wallet:'Keplr'},async guard=>{
+    const timeoutHeight=await guard('sign');
+    await guard('broadcast',{timeoutHeight,sequence:'0',hash});
+    return {tx_response:{code:0,txhash:hash.toLowerCase()}};
+  });
+  assert.equal(c.pending(owner).accountNumber,'0');
+  chain.state.height='500';
+  chain.query=async()=>{throw Error('not found');};
+  await c.reconcile(owner,chain.state);
+  assert.equal(c.pending(owner),null);
 });

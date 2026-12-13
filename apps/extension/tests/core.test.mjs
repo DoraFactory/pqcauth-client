@@ -131,3 +131,8 @@ test('bridge server exposes only a static GET and no signing or broadcast endpoi
 test('offline ML-DSA smoke verifies signatures and rejects tampering', () => {
   assert(core.offlinePqcTest().rejectsTamper);
 });
+
+test('probe accepts ProtoJSON omission of account zero',()=>{
+  const result=core.makeProbe({wallet, info:{},nonce:'test'});
+  assert.equal(result.args.accountNumber,'0');
+});

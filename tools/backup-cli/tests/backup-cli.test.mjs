@@ -94,3 +94,42 @@ test('factor CLI checks metadata and output before prompting, and password stren
     await assert.rejects(stat(output),{code:'ENOENT'});
   }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('raw prompt ignores split terminal keys, deletes a Unicode code point and restores the terminal', async()=>{
+  const {PassThrough}=await import('node:stream');
+  const {hiddenPassword}=await import('../backup-cli.mjs');
+  const input=new PassThrough(), output=new PassThrough();
+  input.isTTY=true;input.setRawMode=value=>{input.isRaw=value;};
+  const password=hiddenPassword('test',input,output);
+  assert.equal(input.isRaw,true);
+  for(const part of ['ab','\x1b','[','D','\x1b[1;5C','\x1bO','A','🥝','\x7f','\u4e2d','\r'])input.write(part);
+  assert.equal(await password,'ab\u4e2d');
+  assert.equal(input.isRaw,false);
+  assert.equal(input.listenerCount('data'),0);
+  assert.equal(output.read().toString(),'test\n');
+  const cancelled=hiddenPassword('test',input,output);
+  input.write('\x03');
+  await assert.rejects(cancelled,/cancelled/);
+  assert.equal(input.isRaw,false);
+  assert.equal(input.listenerCount('data'),0);
+});
+
+test('raw export rejects untrusted metadata before terminal output or password prompt',async()=>{
+  const {spawnSync}=await import('node:child_process');
+  const {fileURLToPath}=await import('node:url');
+  const dir=await mkdtemp(join(tmpdir(),'invalid-cli-'));
+  try{
+    const source=join(dir,'backup.json'),destination=join(dir,'output.key');
+    const record={v:5,role:'signing',owner,chain_id:'vota-testnet',network_id:'0XSwgkx4YtjVQ27PGAvvRNVehBUCpPYruAazPamiX0M=',
+      format:'ML-DSA-65-plaintext-seed',seed:Buffer.alloc(32).toString('base64'),peer_sha256:null,public_key_sha256:'a'.repeat(64)};
+    for(const field of ['role','owner','public_key_sha256']){
+      await writeFile(source,JSON.stringify({...record,[field]:'\x1b[2Jmalformed'}));
+      const r=spawnSync(process.execPath,[fileURLToPath(new URL('../backup-cli.mjs',import.meta.url)),source,destination],{encoding:'utf8'});
+      assert.equal(r.status,1);
+      assert.equal(r.stdout,'');
+      assert.doesNotMatch(r.stderr,/malformed|\x1b|password/i);
+      assert.match(r.stderr,/Invalid/);
+    }
+    await assert.rejects(stat(destination),{code:'ENOENT'});
+  }finally{await rm(dir,{recursive:true,force:true});}
+});

@@ -4,11 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { argon2idAsync } from '@noble/hashes/argon2.js';
 import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
 import { assertStrongPassword } from '@dorafactory/pqcauth-core/password';
-import { algorithmInfo, checkExpandedSigningKey, expandedMLKeyPair, generateKeyPair } from '@dorafactory/pqcauth-core/protocol';
-import { openExpandedBackup, isExpandedBackup, acceptsBackup, backupAAD, backupAlgorithm, isPlainBackup, readBackupSeed, sealSeed } from '@dorafactory/pqcauth-core/backup';
+import { algorithmInfo, expandedMLKeyPair, generateKeyPair } from '@dorafactory/pqcauth-core/protocol';
+import { openExpandedBackup, isExpandedBackup, acceptsBackup, backupAlgorithm, isPlainBackup, readBackupSeed, sealSeed } from '@dorafactory/pqcauth-core/backup';
 import { decodeAddress } from '@dorafactory/pqcauth-sdk';
 import { SIGNER_NETWORK } from '@dorafactory/pqcauth-sdk/signer-config';
-import { b64, unb64, sha256 } from '@dorafactory/pqcauth-core/bytes';
+import { b64, sha256 } from '@dorafactory/pqcauth-core/bytes';
 
 async function withBackupKey(record,password,write){
   const algo=algorithmInfo(backupAlgorithm(record));
@@ -19,7 +19,6 @@ async function withBackupKey(record,password,write){
   try {
     keys=expanded?expandedMLKeyPair(seed):generateKeyPair(algo.id,seed);
     if(await sha256(keys.publicKey)!==record.public_key_sha256)throw Error('Key fingerprint mismatch');
-    if(expanded)checkExpandedSigningKey(keys);
     return await write(algo,seed,keys);
   } finally {seed.fill(0);keys?.secretKey.fill(0);}
 }
@@ -68,22 +67,19 @@ async function checkNewDestination(destination){
   catch(error){if(error.code==='ENOENT')return;throw error;}
   throw Error('Output already exists. Choose a new file.');
 }
-export async function exportFactorFromFile(source,destination,prompt){
-  if((await stat(source)).size>8192)throw Error('Backup file is too large');
-  const record=JSON.parse(await readFile(source,'utf8'));
-  if(isExpandedBackup(record))throw Error('This SDK key has no keygen seed. Use the ML-DSA raw key export.');
-  const info=algorithmInfo(backupAlgorithm(record));
+async function loadBackup(source) {
+  if ((await stat(source)).size > 8192) throw Error('Backup file is too large');
+  let record;
+  try { record = JSON.parse(await readFile(source,'utf8')); }
+  catch { throw Error('Invalid backup file'); }
+  const binding = {chain_id:SIGNER_NETWORK.chainId, network_id:SIGNER_NETWORK.networkId};
+  if (!acceptsBackup(record,binding)) throw Error('Invalid backup metadata');
   decodeAddress(record.owner);
-  const binding={chain_id:SIGNER_NETWORK.chainId,network_id:SIGNER_NETWORK.networkId};
-  if(!acceptsBackup(record,binding)||!/^[a-f0-9]{64}$/.test(record.public_key_sha256))
-    throw Error('Invalid backup metadata');
-  if(!isPlainBackup(record)){
-    backupAAD(record);
-    for(const [field,size] of [['iv',12],['salt',16],['ct',info.seedBytes+16]]){
-      if(typeof record[field]!=='string'||unb64(record[field]).length!==size)
-        throw Error('Invalid encrypted backup');
-    }
-  }
+  return record;
+}
+export async function exportFactorFromFile(source,destination,prompt){
+  const record=await loadBackup(source);
+  if(isExpandedBackup(record))throw Error('This SDK key has no keygen seed. Use the ML-DSA raw key export.');
   await checkNewDestination(destination);
   const backupPassword=isPlainBackup(record)?undefined:await prompt('Existing backup password (hidden): ');
   const factorPassword=await prompt('New dorad factor password (hidden): ');
@@ -91,25 +87,44 @@ export async function exportFactorFromFile(source,destination,prompt){
   if(await prompt('Confirm dorad factor password (hidden): ')!==factorPassword)throw Error('Passwords do not match');
   await exportFactorKey(record,backupPassword,destination,factorPassword);
 }
-function hiddenPassword(prompt='Backup password (hidden): ') {
-  if (!process.stdin.isTTY) throw new Error('Run in an interactive terminal; passwords are not accepted through arguments or environment variables');
-  process.stdout.write(prompt);
-  process.stdin.setRawMode(true); process.stdin.resume(); process.stdin.setEncoding('utf8');
+export function hiddenPassword(prompt='Backup password (hidden): ', input=process.stdin, output=process.stdout) {
+  if (!input.isTTY) throw new Error('Run in an interactive terminal; passwords are not accepted through arguments or environment variables');
+  output.write(prompt);
+  const wasRaw = input.isRaw;
   return new Promise((resolve, reject) => {
-    let value = '';
-    const finish = (error) => {
-      process.stdin.removeListener('data', onData); process.stdin.setRawMode(false); process.stdin.pause();
-      process.stdout.write('\n'); error ? reject(error) : resolve(value);
+    const chars = [];
+    let escape = '';
+    const cancelled = () => finish(new Error('cancelled'));
+    const finish = error => {
+      input.off('data', onData).off('end', cancelled).off('close', cancelled).off('error', cancelled);
+      input.pause();
+      try { input.setRawMode(!!wasRaw); output.write('\n'); }
+      catch { error = new Error('Unable to restore terminal'); }
+      error ? reject(error) : resolve(chars.join(''));
+      chars.length = 0;
     };
     const onData = data => {
       for (const char of data) {
-        if (char === '\u0003') return finish(new Error('cancelled'));
+        if (char === '\u0003' || char === '\u0004') return cancelled();
         if (char === '\r' || char === '\n') return finish();
-        if (char === '\u007f' || char === '\b') value = value.slice(0, -1);
-        else if (char >= ' ') value += char;
+        // Keep CSI and SS3 state across chunks, including modified arrow keys.
+        if (char === '\x1b') { escape = 'start'; continue; }
+        if (escape === 'start') {
+          escape = char === '[' || char === 'O' ? 'sequence' : '';
+          continue;
+        }
+        if (escape === 'sequence') {
+          if (char >= '@' && char <= '~') escape = '';
+          continue;
+        }
+        if (char === '\u007f' || char === '\b') chars.pop();
+        else if (char >= ' ') chars.push(char);
       }
     };
-    process.stdin.on('data', onData);
+    input.setEncoding('utf8');
+    input.setRawMode(true);
+    input.on('data', onData).once('end', cancelled).once('close', cancelled).once('error', cancelled);
+    input.resume();
   });
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -134,8 +149,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     } else {
       const [source, destination] = process.argv.slice(2);
       if (!source || !destination || process.argv.length !== 4) throw new Error('Usage: node backup-cli.mjs backup.json new-output.key');
-      if ((await stat(source)).size > 8192) throw new Error('Backup file is too large');
-      const record = JSON.parse(await readFile(source, 'utf8'));
+      const record = await loadBackup(source);
+      await checkNewDestination(destination);
       if(backupAlgorithm(record)!==1)throw Error('Use export-factor for this SLH backup.');
       console.log(`Offline export of ${record.role} key. Output is a plaintext binary private key with 0600 permissions, for emergency CLI use only.`);
       console.log(`Account: ${record.owner}\nPublic key fingerprint: ${record.public_key_sha256}`);

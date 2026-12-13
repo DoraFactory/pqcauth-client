@@ -14,6 +14,10 @@ export { SignerChain } from './signer-chain.js';
 export { requiresPqc } from './signer-chain.js';
 export { formatDora } from './index.js';
 
+function sameHash(a,b){
+  return typeof a==='string' && typeof b==='string' && /^[0-9a-f]{64}$/i.test(a) && a.toUpperCase()===b.toUpperCase();
+}
+
 export function supportsCurrentSigner(capabilities){
   return capabilities?.version===1 && capabilities.cancelRecoveryDuringPause===true &&
     capabilities.exportRequiresPassword===true &&
@@ -88,9 +92,9 @@ export class ExplorerCoordinator {
     const guard=()=>{accountGuard();assertActive();};
     guard();
     if(!this.locks)throw Error('Use a browser with account-lock support');
-    if(!this.unresolved(owner).some(r=>r.txhash===hash))return null;
+    if(!this.unresolved(owner).some(r=>sameHash(r.txhash,hash)))return null;
     let response;
-    try { response=await this.chain.query('/cosmos/tx/v1beta1/txs/'+hash); }
+    try { response=await this.chain.query('/cosmos/tx/v1beta1/txs/'+hash.toUpperCase()); }
     catch(e){
       guard();
       if(e?.status===404)return null;
@@ -99,12 +103,12 @@ export class ExplorerCoordinator {
     guard();
     if(!response?.tx_response)return null;
     const result=txResult(response.tx_response,true);
-    if(result.txhash.toUpperCase()!==hash.toUpperCase())throw Error('Receipt hash mismatch');
+    if(!sameHash(result.txhash,hash))throw Error('Receipt hash mismatch');
     return this.locks.request('pqcauth:'+N.chainId+':'+owner,{},()=>{
       guard();
       const records=this.unresolved(owner);
-      if(!records.some(r=>r.txhash===hash))return null;
-      const rest=records.filter(r=>r.txhash!==hash);
+      if(!records.some(r=>sameHash(r.txhash,hash)))return null;
+      const rest=records.filter(r=>!sameHash(r.txhash,hash));
       if(rest.length)this.storage.setItem(this.historyKey(owner),JSON.stringify(rest));
       else this.storage.removeItem(this.historyKey(owner));
       return result;
@@ -119,7 +123,7 @@ export class ExplorerCoordinator {
        r.state!=='pending' || !/^[0-9a-f]{64}$/i.test(r.txhash) ||
        state.policy?.policy?.owner!==owner || state.info.address!==owner)return false;
     cancellationTarget(state);
-    return assessExpiredTransaction(r,{height:state.height,accountNumber:state.info.account_number,sequence:state.info.sequence??'0'})==='review';
+    return assessExpiredTransaction(r,{height:state.height,accountNumber:p.accountNumberOf(state.info),sequence:state.info.sequence??'0'})==='review';
   }
   // Informational only. Without a receipt the first usable snapshot is AFTER
   // timeout, and the next block must still precede activation.
@@ -138,28 +142,28 @@ export class ExplorerCoordinator {
     return this.locks.request('pqcauth:'+N.chainId+':'+owner,{},()=>{
       guard();
       const current=this.pending(owner);
-      if(current?.txhash.toUpperCase()!==hash.toUpperCase())return current;
+      if(!sameHash(current?.txhash,hash))return current;
       this.persist(owner,null);this.receipt(result);return result;
     });
   }
   async reconcile(owner,state,guard=()=>{}){
     const r=this.pending(owner);if(!r)return null;
     if(r.owner!==owner||r.chainId!==N.chainId||r.networkId!==N.networkId||! /^[0-9a-f]{64}$/i.test(r.txhash))throw Error('Invalid pending transaction record');
-    let found;try{found=(await this.chain.query('/cosmos/tx/v1beta1/txs/'+r.txhash)).tx_response;}catch{}
+    let found;try{found=(await this.chain.query('/cosmos/tx/v1beta1/txs/'+r.txhash.toUpperCase())).tx_response;}catch{}
     guard();
-    if(found){const final=txResult(found,true);if(final.txhash.toUpperCase()!==r.txhash.toUpperCase())throw Error('Receipt hash mismatch');return this.finishReceipt(owner,r.txhash,final,guard);}
-    const expired=assessExpiredTransaction(r,{height:state.height,accountNumber:state.info.account_number,sequence:state.info.sequence??'0'});
+    if(found){const final=txResult(found,true);if(!sameHash(final.txhash,r.txhash))throw Error('Receipt hash mismatch');return this.finishReceipt(owner,r.txhash,final,guard);}
+    const expired=assessExpiredTransaction(r,{height:state.height,accountNumber:p.accountNumberOf(state.info),sequence:state.info.sequence??'0'});
     if(expired==='expired-unused'){return this.finishReceipt(owner,r.txhash,{...r,state:'expired-unused'},guard);}
-    if(this.pending(owner)?.txhash===r.txhash)this.receipt(r);return this.pending(owner);
+    if(sameHash(this.pending(owner)?.txhash,r.txhash))this.receipt(r);return this.pending(owner);
   }
   async includedReceipt(hash){
-    const result=txResult((await this.chain.query('/cosmos/tx/v1beta1/txs/'+hash)).tx_response,true);
-    if(result.txhash.toUpperCase()!==hash.toUpperCase())throw Error('Receipt hash mismatch');
+    const result=txResult((await this.chain.query('/cosmos/tx/v1beta1/txs/'+hash.toUpperCase())).tx_response,true);
+    if(!sameHash(result.txhash,hash))throw Error('Receipt hash mismatch');
     return result;
   }
   async settle(owner,hash){
     const guard=this.capture(owner),pending=this.pending(owner);
-    if(!pending||pending.txhash.toUpperCase()!==hash.toUpperCase())return null;
+    if(!pending||!sameHash(pending.txhash,hash))return null;
     const result=await this.includedReceipt(hash);
     return this.finishReceipt(owner,hash,result,guard);
   }
@@ -171,7 +175,7 @@ export class ExplorerCoordinator {
     let receipt;
     try{receipt=await this.includedReceipt(prior.txhash);}catch{/* Unavailable or invalid receipt. Keep the journal. */}
     guard();
-    if(receipt&&this.pending(owner)?.txhash===prior.txhash)this.persist(owner,null);
+    if(receipt&&sameHash(this.pending(owner)?.txhash,prior.txhash))this.persist(owner,null);
     const state=receipt?.state??'pending';
     const message=state==='pending'?'is still pending':'was '+state;
     throw Object.assign(Error('Previous transaction '+message+'. This transaction was not sent. Review the previous hash before continuing: '+prior.txhash),
@@ -248,7 +252,7 @@ export class ExplorerCoordinator {
       const checkpoint=async(stage,details)=>{
         guard();this.progress(stage==='broadcast'?'submitting':'classic');
         const latest=await this.chain.snapshot(owner);guard();
-        if(routeTransaction(transaction,latest)!=='classic'||String(latest.info.sequence??'0')!==String(transaction.signerData.sequence)||String(latest.info.account_number)!==String(transaction.signerData.accountNumber))throw Error('Account state changed. Prepare the transaction again.');
+        if(routeTransaction(transaction,latest)!=='classic'||String(latest.info.sequence??'0')!==String(transaction.signerData.sequence)||p.accountNumberOf(latest.info)!==String(transaction.signerData.accountNumber))throw Error('Account state changed. Prepare the transaction again.');
         if(stage==='sign'){deadline=transactionTimeout(latest.height);return deadline;}
         if(stage==='broadcast'){
           if(!deadline||details?.timeoutHeight!==deadline||details.sequence!==String(transaction.signerData.sequence)||
@@ -256,18 +260,18 @@ export class ExplorerCoordinator {
             throw Error('Signed transaction validity changed. Prepare the transaction again.');
           if(attempted)throw Error('Repeated broadcast refused');
           onBroadcast(details.hash);guard();
-          this.persist(owner,{owner,chainId:N.chainId,networkId:N.networkId,kind:'classic',accountNumber:String(latest.info.account_number),sequence:details.sequence,timeoutHeight:deadline,txhash:details.hash,state:'pending'});attempted=true;guard();
+          this.persist(owner,{owner,chainId:N.chainId,networkId:N.networkId,kind:'classic',accountNumber:p.accountNumberOf(latest.info),sequence:details.sequence,timeoutHeight:deadline,txhash:details.hash,state:'pending'});attempted=true;guard();
         }
       };
       try{
         const response=await classic(checkpoint);guard();
         const r=txResult(response.tx_response);
-        if(r.txhash.toUpperCase()!==this.pending(owner)?.txhash?.toUpperCase())throw Error('Broadcast hash mismatch');
+        if(!sameHash(r.txhash,this.pending(owner)?.txhash))throw Error('Broadcast hash mismatch');
         if(r.state==='rejected')this.persist(owner,null);
         this.receipt(r);this.progress(r.state);return {...response,tx_response:r};
       }catch(e){
         if(e.code==='BROADCAST_NOT_ATTEMPTED') { if(attempted)this.persist(owner,null); throw e; }
-        if(e.txResponse&&attempted){const r=txResult(e.txResponse);if(r.state==='rejected'&&r.txhash.toUpperCase()===this.pending(owner)?.txhash?.toUpperCase()){this.persist(owner,null);this.receipt(r);}}
+        if(e.txResponse&&attempted){const r=txResult(e.txResponse);if(r.state==='rejected'&&sameHash(r.txhash,this.pending(owner)?.txhash)){this.persist(owner,null);this.receipt(r);}}
         if(attempted&&this.pending(owner)){
           const pending=this.pending(owner);this.receipt(pending);this.progress('pending');
           // The widget receives a hash for polling, not a claim of inclusion.
@@ -307,11 +311,11 @@ export class ExplorerCoordinator {
     this.progress('submitting');
     const meta={owner:intent.owner,chainId:N.chainId,networkId:N.networkId,kind:intent.kind,accountNumber:d.accountNumber,sequence:d.sequence,timeoutHeight:d.timeoutHeight};
     if(previous){
-      if(intent.kind!=='cancelRecovery'||this.pending(intent.owner)?.txhash!==previous.txhash||
+      if(intent.kind!=='cancelRecovery'||!sameHash(this.pending(intent.owner)?.txhash,previous.txhash)||
          !this.canCancelPastPending(intent.owner,latest))throw Error('Pending transaction changed. Refresh and retry.');
       // Preserve the original hash even if the cancellation is rejected.
       const history=this.unresolved(intent.owner);
-      if(!history.some(r=>r.txhash===previous.txhash))
+      if(!history.some(r=>sameHash(r.txhash,previous.txhash)))
         this.storage.setItem(this.historyKey(intent.owner),JSON.stringify([...history,previous]));
     }
     onBroadcast(hash);guard();

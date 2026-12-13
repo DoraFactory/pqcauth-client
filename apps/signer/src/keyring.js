@@ -1,4 +1,4 @@
-import { algorithmInfo, checkExpandedSigningKey, expandedMLKeyPair, generateKeyPair, REGISTER_CONTEXT, signProtocol, verifyProtocol } from '@dorafactory/pqcauth-core/protocol';
+import { algorithmInfo, expandedMLKeyPair, generateKeyPair, REGISTER_CONTEXT, signProtocol, verifyProtocol } from '@dorafactory/pqcauth-core/protocol';
 import { assessPassword, assertStrongPassword } from '@dorafactory/pqcauth-core/password';
 import { b64, unb64, sha256 } from '@dorafactory/pqcauth-core/bytes';
 import { expandedMLFormat, sealExpandedBackup, sealSeed, isExpandedBackup, makeExpandedBackup, openExpandedBackup, openSeed, makePlainBackup, readBackupSeed, isPlainBackup, backupAlgorithm } from '@dorafactory/pqcauth-core/backup';
@@ -423,7 +423,6 @@ export class Keyring {
       if(id!==roleAlgorithm(v,role))throw Error('Backup algorithm mismatch');
       const pair=expanded?expandedMLKeyPair(seed):generateKeyPair(id,seed);try{
       if(b64(pair.publicKey)!==v[role+'PublicKey']||await sha256(pair.publicKey)!==record.public_key_sha256)throw Error('This backup does not match the selected account.');
-      if(expanded)checkExpandedSigningKey(pair);
       guard();this.touch();return true;
     }finally{erase(pair);}}finally{seed.fill(0);}
   });}

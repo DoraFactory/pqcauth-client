@@ -112,3 +112,26 @@ test('native ML encrypted v9 restores only with the original password and bound 
   await session.verify({...args,record,password});
   session.clear();
 });
+
+test('a damaged t0 is rejected in v8, authenticated v9 and an already sealed local key',async()=>{
+  const {keyring,session,args,signing}=await fixture();
+  const {sealExpandedBackup,expandedMLFormat}=await import('@dorafactory/pqcauth-core/backup');
+  const damaged=signing.secretKey.slice();
+  damaged[1536]^=1;
+  const plain={...args.record,private_key:b64(damaged)};
+  const encrypted=await sealExpandedBackup(damaged,password,args.record);
+  for(const record of [plain,encrypted]){
+    await assert.rejects(session.verify({...args,record,password}),/Invalid expanded signing key/);
+    assert.equal(session.pending,null);
+  }
+  await keyring.create(password,password);
+  await session.verify(args);
+  const v=await session.save(args.id,owner,keyring,args.keys,args.guard,false,'Restored');
+  // Simulate a key accepted by a previous version before deterministic validation.
+  v.records.signing=await keyring.seal(damaged,owner,'signing',signing.publicKey,1,expandedMLFormat);
+  await keyring.save(owner,v,keyring.capture());
+  for(const plaintext of [true,false]){
+    await assert.rejects(keyring.exportBackup(owner,'signing',undefined,undefined,
+      {backupPassword:password,plaintext,confirmPlaintext:plaintext}),/Invalid expanded signing key/);
+  }
+});

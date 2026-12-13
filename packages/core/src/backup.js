@@ -117,23 +117,43 @@ export function readExpandedBackup(record, binding) {
   return unb64(record.private_key);
 }
 
+function canonicalBase64(value, size) {
+  if (typeof value !== 'string' || value.length !== 4 * Math.ceil(size / 3)) return false;
+  let decoded;
+  try {
+    decoded = unb64(value);
+    return decoded.length === size && b64(decoded) === value;
+  } catch { return false; }
+  finally { decoded?.fill(0); }
+}
+
+// Validate the portable file before prompting for credentials. A v3 local
+// vault record is a different format and must never be treated as a backup.
 export function acceptsBackup(record, binding) {
-  if (!record || !['signing','recovery'].includes(record.role) || typeof record.owner !== 'string' || !record.owner || Object.entries(binding).some(([k,v]) => record[k] !== v)) return false;
+  if (!record || !['signing','recovery'].includes(record.role) ||
+      !['chain_id','network_id','owner'].every(k => typeof record[k] === 'string' && record[k]) ||
+      !fingerprint(record.public_key_sha256) ||
+      Object.entries(binding).some(([k,v]) => record[k] !== v)) return false;
   let info;
-  try { info=algorithmInfo(backupAlgorithm(record)); } catch { return false; }
-  if (record.v===9) return isExpandedBackup(record) && fingerprint(record.public_key_sha256) &&
-    fingerprint(record.peer_sha256) && record.kdf==='PBKDF2-SHA256-600000' &&
-    !Object.hasOwn(record,'private_key') && !Object.hasOwn(record,'seed') &&
-    typeof record.ct==='string' && record.ct.length===5400;
-  if (isExpandedBackup(record)) return fingerprint(record.public_key_sha256) && fingerprint(record.peer_sha256) &&
-    typeof record.private_key === 'string' && /^[A-Za-z0-9+/]{5376}$/.test(record.private_key);
-  if (!isPlainBackup(record)) {
-    if (record.kdf !== 'PBKDF2-SHA256-600000') return false;
-    try { backupAAD(record); return true; } catch { return false; }
+  try { info = algorithmInfo(backupAlgorithm(record)); } catch { return false; }
+  const {v, peer_sha256: peer} = record;
+  const expanded = isExpandedBackup(record), plain = isPlainBackup(record);
+  const fields = ['v','chain_id','network_id','owner','role','public_key_sha256'];
+  if (v >= 6) fields.push('algorithm');
+  if (v !== 2) {
+    fields.push('peer_sha256');
+    if (peer === record.public_key_sha256 || (!fingerprint(peer) && !(peer === null && [5,6,7].includes(v)))) return false;
   }
-  return record.format === info.name+'-plaintext-seed' && fingerprint(record.public_key_sha256) &&
-    (fingerprint(record.peer_sha256) || record.peer_sha256 === null) &&
-    typeof record.seed === 'string' && (info.id===1?/^[A-Za-z0-9+/]{43}=$/:/^[A-Za-z0-9+/]{64}$/).test(record.seed);
+  if (expanded || plain) fields.push('format');
+  if (plain) fields.push(expanded ? 'private_key' : 'seed');
+  else fields.push('kdf','salt','iv','ct');
+  if (Object.keys(record).length !== fields.length || !fields.every(k => Object.hasOwn(record,k))) return false;
+  if (plain) {
+    if (expanded) return canonicalBase64(record.private_key,info.secretKeyBytes);
+    return record.format === info.name+'-plaintext-seed' && canonicalBase64(record.seed,info.seedBytes);
+  }
+  return record.kdf === 'PBKDF2-SHA256-600000' && canonicalBase64(record.salt,16) &&
+    canonicalBase64(record.iv,12) && canonicalBase64(record.ct,(expanded ? info.secretKeyBytes : info.seedBytes)+16);
 }
 
 export async function readBackupSeed(record, password, binding) {

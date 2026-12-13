@@ -1,5 +1,5 @@
 import { SIGNER_NETWORK as N } from './signer-config.js';
-import { algorithmInfo, uint64 } from '@dorafactory/pqcauth-core/protocol';
+import { accountNumberOf, algorithmInfo, uint64 } from '@dorafactory/pqcauth-core/protocol';
 import { publicBytes } from './signer-protocol.js';
 function checkedRoleKey(key,owner,id,role){
   if(!key||key.owner!==owner||key.role!==role||
@@ -155,7 +155,7 @@ export function assertOperationAllowed(state,kind){
 
 export function assertPlanState(d,s){
   assertOperationAllowed(s,d.kind);
-  if(uint64(s.info.account_number).toString()!==d.accountNumber||uint64(s.info.sequence??'0').toString()!==d.sequence)throw Error('Account sequence changed; rebuild transaction');
+  if(accountNumberOf(s.info)!==d.accountNumber||uint64(s.info.sequence??'0').toString()!==d.sequence)throw Error('Account sequence changed; rebuild transaction');
   if(s.info.pub_key&&(s.info.pub_key['@type']!=='/cosmos.crypto.secp256k1.PubKey'||s.info.pub_key.key!==d.walletPublicKey))throw Error('Classical public key mismatch');
   const height=uint64(s.height),expiry=uint64(d.timeoutHeight);
   if(expiry<=height||expiry>height+120n)throw Error('Transaction expired or validity is too long');

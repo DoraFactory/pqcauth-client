@@ -46,8 +46,8 @@ export function safeRecord(r) {
 }
 export function makeProbe({ wallet, info, policy, secretKey, nonce }) {
   validateWallet(wallet);
-  const accountNumber = protocol.uint64(info.account_number, 'account_number').toString();
-  const sequence = protocol.uint64(info.sequence, 'sequence').toString();
+  const accountNumber = protocol.accountNumberOf(info);
+  const sequence = protocol.uint64(info.sequence === undefined ? '0' : info.sequence, 'sequence').toString();
   const memo = `PQC Auth extension compatibility probe ${nonce}`;
   const auth = protocol.authInfo({ pubkey: unb64(wallet.pubKey), sequence, denom: 'peaka', feeAmount: 5000000000000000n, gasLimit: 500000n });
   const messages = [protocol.msgSend(wallet.bech32Address, wallet.bech32Address, 'peaka', '1000000000000000')];

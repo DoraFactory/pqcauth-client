@@ -1,5 +1,5 @@
 import {decryptNativeArmor} from '@dorafactory/pqcauth-core/native-armor';
-import {checkExpandedSigningKey,expandedMLKeyPair,generateKeyPair} from '@dorafactory/pqcauth-core/protocol';
+import {expandedMLKeyPair,generateKeyPair} from '@dorafactory/pqcauth-core/protocol';
 import {expandedMLFormat,isExpandedBackup,openExpandedBackup,readBackupSeed,backupAlgorithm} from '@dorafactory/pqcauth-core/backup';
 import {b64,sha256} from '@dorafactory/pqcauth-core/bytes';
 import {requiredAccountName} from './accounts.js';
@@ -30,7 +30,6 @@ export class RestoreSession {
       try{
         if((keys&&(b64(pair.publicKey)!==keys.signingPublicKey||signingAlgorithm!==roleAlgorithm(keys,'signing')))||
             await sha256(pair.publicKey)!==record.public_key_sha256)throw Error('This backup does not match the registered key');
-        if(expanded)checkExpandedSigningKey(pair);
       }finally{erase(pair);}
       await guard();
       if(version!==this.version||this.now()>=expires)throw Error('Backup verification expired. Select the backup again.');

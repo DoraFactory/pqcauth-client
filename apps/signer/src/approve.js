@@ -17,7 +17,19 @@ const tr=s=>translate(s,document.documentElement.lang);
 const send=(op)=>new Promise((resolve,reject)=>chrome.runtime.sendMessage({op,id},r=>chrome.runtime.lastError||!r?.ok?reject(Error(r?.error||'Signer request closed or expired')):resolve(r.result)));
 const call=(action,args={})=>keyringCall(action,args,id);
 const guard=async()=>{if(finished)throw Error('Request closed');const deadline=await send('alive');if(ctx)Object.assign(ctx,deadline);};
-function clearInputs(){resetExport($,'download');resetExport($,'rotation');for(const n of ['password','legacy-password','legacy-recovery-password','legacy-export-password','rotation-verify-password']){$(n).value='';$(n).type='password';}}
+let rotationFile=null;
+function clearRotationFile(){
+  rotationFile=null;
+  $('rotation-file').value='';
+  $('rotation-verify-password').value='';
+  $('rotation-filename').textContent='';
+}
+function clearInputs(){
+  clearRotationFile();resetExport($,'download');resetExport($,'rotation');
+  for(const n of ['password','legacy-password','legacy-recovery-password','legacy-export-password']){
+    $(n).value='';$(n).type='password';
+  }
+}
 function discard(){prepared=null;fingerprintValues=null;$('sync-confirm').checked=false;clearInputs();}
 function status(message,error=false){
   feedbackError=error;
@@ -188,7 +200,13 @@ function render(){
   $('rotation-backup').hidden=!rotating||!unlocked||!accountChecked||finished||convert||!!prepared;
   uiText('rotation-help',vault?.rotation?.verified?'Replacement backup verified.':'Save the new signing backup, then verify the saved file.');
   $('rotation-select').hidden=!vault?.rotation || vault.rotation.verified;
-  $('rotation-verify-wrap').hidden=$('rotation-select').hidden;
+  if(rotationFile && ($('rotation-backup').hidden || $('rotation-select').hidden ||
+      rotationFile.publicKey!==vault.rotation.publicKey))clearRotationFile();
+  $('rotation-filename').hidden=!rotationFile;
+  $('rotation-filename').textContent=rotationFile?.name||'';
+  uiText('rotation-select',rotationFile?'Choose another file':'Choose replacement backup to verify');
+  $('rotation-verify-wrap').hidden=!rotationFile || isPlainBackup(rotationFile.record);
+  $('rotation-verify').hidden=!rotationFile;
   // After download, show verification first and keep re-export optional.
   if (!vault?.rotation || $('rotation-again').hidden || !unlocked) $('rotation-export').open = !vault?.rotation;
   $('rotation-again').hidden = !vault?.rotation;
@@ -200,14 +218,16 @@ function render(){
   const unavailableDraft=vault?.rotation?.algorithm===2 && !supportsSlh(state);
   $('rotation-download').disabled=$('rotation-select').disabled=busy||unavailableDraft;
   $('rotation-download').className = vault?.rotation ? '' : 'primary';
-  $('rotation-select').className = vault?.rotation && !vault.rotation.verified ? 'primary' : '';
+  $('rotation-select').className = !rotationFile && vault?.rotation && !vault.rotation.verified ? 'primary' : '';
+  $('rotation-verify').disabled=busy||unavailableDraft||!rotationFile||
+    (!$('rotation-verify-wrap').hidden && !$('rotation-verify-password').value);
   if(rotating&&unlocked&&accountChecked&&!prepared){
     uiText('title','Rotate signing key');
-    uiText('operation-intent',needsRotationFile?'Your current key stays active until the replacement takes effect on chain.':'Estimating the fee shares the new public key and its proof with the node. Review the change before signing.');
+    uiText('operation-intent',needsRotationFile?'Your current key stays active until the replacement takes effect on chain.':'Fee estimation shares the replacement public key with the node. Its proof stays on this device until approval.');
   }
-  uiText('prepare',rotating?'Share replacement proof and estimate fee':registration?'Share proofs and estimate fee':'Review transaction');
+  uiText('prepare',rotating||registration?'Estimate fee':'Review transaction');
   if(registration&&unlocked&&accountChecked&&!prepared&&!convert){
-    uiText('operation-intent','Fee estimation sends signed proofs for your signing and recovery keys to '+new URL(N.rest).hostname+'. The node can retain these proofs if you cancel. You will review the fee before confirming in Keplr.');
+    uiText('operation-intent','Fee estimation shares both public keys with the node. Their proofs stay on this device until approval.');
   }
   if(finished){uiText('title','Request closed');uiText('operation-intent','Return to the website to start a new request.');}
   uiText('reject',finished?'Close':'Cancel');
@@ -307,7 +327,15 @@ async function run(task){
   const previousStep=stepTarget(),previousRole=backupRole();let succeeded=false;
   busy=true;render();
   try{await task();succeeded=true;}
-  catch(e){if(stagedBackup?.record.role==='recovery'){stagedBackup=null;$('file').value='';}discard();restoreVerified=false;gate.setAccountState(vault?'saved':onChain?'registered':'new');await call('discard').catch(()=>{});try{await guard();status(e.message,true);}catch{finished=true;clearInterval(pulse);status('Request closed or expired. Return to the website to start again.',true);}await gate.refresh();try{vault=await call('accountView');}catch{};}
+  catch(e){
+    stagedBackup=null;$('file').value='';discard();restoreVerified=false;
+    gate.setAccountState(vault?'saved':onChain?'registered':'new');
+    await call('discard').catch(()=>{});
+    try{await guard();status(e.message,true);}
+    catch{finished=true;clearInterval(pulse);status('Request closed or expired. Return to the website to start again.',true);}
+    await gate.refresh();
+    try{vault=await call('accountView');}catch{}
+  }
   finally{busy=false;render();if(!succeeded&&feedbackError)$('feedback').focus();if(succeeded&&!finished&&(previousStep!==stepTarget()||previousRole!==backupRole()))$(stepTarget()).focus();}
 }
 $('password').oninput=$('legacy-password').oninput=render;
@@ -383,7 +411,7 @@ $('file').onchange=()=>run(async()=>{
     if(Object.hasOwn(record??{},'armor')||!acceptsBackup(record,{owner:ctx.request.args.owner,chain_id:N.chainId,network_id:N.networkId,role:backupRole()}))throw Error('Backup format, network, account, or key role mismatch');
   }
   await guard();
-  if(record.role==='recovery'&&(!gate.state().unlocked||gate.state().epoch!==epoch))
+  if(finished||gate.state().epoch!==epoch||(record.role==='recovery'&&!gate.state().unlocked))
     throw Error('Signer was locked. Start again.');
   assertChainAlgorithm(record.algorithm,state,document.documentElement.lang);
   $('confirm-pair').checked=false;stagedBackup={record,name:file.name};$('file').value='';status(needsFilePassword()?'Enter the password used for this backup to continue.':'File selected. Verify your backup to continue.');render();$(needsFilePassword()?'password':'import-confirm').focus();
@@ -430,7 +458,7 @@ $('rotation-export').ontoggle=()=>{
   else $('rotation-verify-password').value='';
 };
 $('rotation-download').onclick=()=>run(async()=>{
-  $('rotation-verify-password').value='';
+  clearRotationFile();
   const newSigningAlgorithm=chosen('rotation-target');
   if(newSigningAlgorithm===2)status('Preparing the SLH-DSA signing backup. Keep this window open.');
   const record=await call('rotationBackup', {newSigningAlgorithm,...exportOptions($,'rotation')});await guard();
@@ -441,7 +469,7 @@ $('rotation-download').onclick=()=>run(async()=>{
 });
 $('rotation-discard').onclick=()=>{
   if(busy || !vault?.rotation)return;
-  discardTarget=vault.rotation.publicKey;render();$('keep-replacement').focus();
+  clearRotationFile();discardTarget=vault.rotation.publicKey;render();$('keep-replacement').focus();
 };
 $('keep-replacement').onclick=()=>{discardTarget=null;render();$('rotation-discard').focus();};
 $('confirm-discard').onclick=()=>run(async()=>{
@@ -456,19 +484,40 @@ $('confirm-discard').onclick=()=>run(async()=>{
 $('rotation-select').onclick=()=>{$('rotation-file').value='';$('rotation-file').click();};
 $('rotation-file').onchange=()=>run(async()=>{
   const file=$('rotation-file').files[0];if(!file)return;
-  if(file.size>10000)throw Error('Backup file is too large');
+  clearInputs();
+  const epoch=gate.state().epoch,publicKey=vault?.rotation?.publicKey;
+  if(file.size>8192)throw Error('Backup file is too large');
   let record;
   try{record=JSON.parse(await file.text());}catch{throw Error('Choose the backup for the replacement signing key.');}
-  const password=$('rotation-verify-password').value;
+  await guard();
+  if(!gate.state().unlocked||gate.state().epoch!==epoch||finished)throw Error('Signer was locked. Start again.');
+  if(!publicKey||vault?.rotation?.publicKey!==publicKey||![5,6,7].includes(record?.v)||
+      !acceptsBackup(record,{owner:ctx.request.args.owner,chain_id:N.chainId,network_id:N.networkId,role:'signing',
+        public_key_sha256:vault.rotation.record.public_key_sha256}))
+    throw Error('Choose the backup for the replacement signing key.');
+  rotationFile={record,name:file.name,publicKey};
+  status(isPlainBackup(record)?'File selected. Verify your backup to continue.':'Enter the password used for this backup to continue.');
+  render();
+  $(isPlainBackup(record)?'rotation-verify':'rotation-verify-password').focus();
+});
+$('rotation-verify-password').oninput=render;
+$('rotation-verify-password').onkeydown=e=>{
+  if(e.key==='Enter'&&!$('rotation-verify').disabled)$('rotation-verify').click();
+};
+$('rotation-verify').onclick=()=>run(async()=>{
+  if(!rotationFile||rotationFile.publicKey!==vault?.rotation?.publicKey)
+    throw Error('Choose the backup for the replacement signing key.');
+  const {record}=rotationFile,password=$('rotation-verify-password').value;
+  if(!isPlainBackup(record)&&!password)throw Error('Enter the password used for this backup to continue.');
   clearInputs();
   await call('verifyRotationBackup',{record,password});await guard();
-  vault=await call('accountView');$('rotation-file').value='';status('');
+  vault=await call('accountView');status('');
 });
 $('prepare').onclick=()=>run(async()=>{
   const kind=ctx.request.args.kind;
   const slowProof=(kind==='rotate'&&vault.rotation?.algorithm===2)||(kind==='register'&&vault.signingAlgorithm===2);
   status(slowProof?'Preparing the SLH-DSA proof and estimating the fee. Keep this window open.':'Checking the account and estimating the network fee…');
-  const result=await call('prepare',{allowRegistrationProofs:ctx.request.args.kind==='register',allowRotationProof:ctx.request.args.kind==='rotate'});await guard();
+  const result=await call('prepare',{allowFeeSimulation:kind==='register'||kind==='rotate'});await guard();
   // Validate and render before exposing any approval control.
   const d=result.plan;
   if(d.v!==1 && d.v!==2)throw Error('Unsupported signing plan version. Update PQC Signer and Explorer.');
@@ -487,7 +536,7 @@ $('approve').onclick=()=>run(async()=>{
   status(d.kind==='register'?'Checking the registration proofs…':
     d.signingAlgorithm===2?'Signing with SLH-DSA-SHA2-128s. Keep this window open for the final checks.':'Checking the latest state and signing');
   await call('approve');finished=true;discard();stagedBackup=null;clearInterval(pulse);window.close();});
-const closeRequest=async()=>{finished=true;discard();await send('reject').catch(()=>{});window.close();};
+const closeRequest=async()=>{finished=true;stagedBackup=null;discard();await send('reject').catch(()=>{});window.close();};
 $('reject').onclick=()=>{if(!finished&&(restoreVerified||vault&&!ready()&&!syncOnly())){$('cancel-warning').hidden=false;$('cancel-warning').scrollIntoView?.({block:'nearest'});}else closeRequest();};
 $('cancel-confirm').onclick=closeRequest;
 $('cancel-back').onclick=()=>{$('cancel-warning').hidden=true;};
