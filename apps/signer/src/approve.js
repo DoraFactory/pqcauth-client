@@ -324,9 +324,10 @@ $('customize-recovery').onclick = () => {
 function stepTarget(){if(mismatch&&restoreVerified&&gate.state().unlocked)return 'title';if(!$('account-naming').hidden)return 'setup-account-name';return prepared?'review-card':restoreFirst()?'import-heading':(checkingBackup()||importing())?'import-heading':ready()?'title':backupRole()==='recovery'?'backup-heading':'title';}
 async function run(task){
   if(busy||finished||!accountChecked)return;
-  const previousStep=stepTarget(),previousRole=backupRole();let succeeded=false;
+  const previousStep=stepTarget(),previousRole=backupRole();
+  let succeeded=false,focusTarget;
   busy=true;render();
-  try{await task();succeeded=true;}
+  try{focusTarget=await task();succeeded=true;}
   catch(e){
     stagedBackup=null;$('file').value='';discard();restoreVerified=false;
     gate.setAccountState(vault?'saved':onChain?'registered':'new');
@@ -336,7 +337,15 @@ async function run(task){
     await gate.refresh();
     try{vault=await call('accountView');}catch{}
   }
-  finally{busy=false;render();if(!succeeded&&feedbackError)$('feedback').focus();if(succeeded&&!finished&&(previousStep!==stepTarget()||previousRole!==backupRole()))$(stepTarget()).focus();}
+  finally{
+    busy=false;render();
+    // File selection can return the next control. Chrome ignores focus on disabled buttons.
+    if(!succeeded&&feedbackError)$('feedback').focus();
+    if(succeeded&&!finished){
+      if(focusTarget)focusTarget.focus();
+      else if(previousStep!==stepTarget()||previousRole!==backupRole())$(stepTarget()).focus();
+    }
+  }
 }
 $('password').oninput=$('legacy-password').oninput=render;
 $('password').onkeydown=e=>{if(e.key==='Enter'&&!$('import-confirm').hidden&&!$('import-confirm').disabled)$('import-confirm').click();};
@@ -414,7 +423,9 @@ $('file').onchange=()=>run(async()=>{
   if(finished||gate.state().epoch!==epoch||(record.role==='recovery'&&!gate.state().unlocked))
     throw Error('Signer was locked. Start again.');
   assertChainAlgorithm(record.algorithm,state,document.documentElement.lang);
-  $('confirm-pair').checked=false;stagedBackup={record,name:file.name};$('file').value='';status(needsFilePassword()?'Enter the password used for this backup to continue.':'File selected. Verify your backup to continue.');render();$(needsFilePassword()?'password':'import-confirm').focus();
+  $('confirm-pair').checked=false;stagedBackup={record,name:file.name};
+  status(needsFilePassword()?'Enter the password used for this backup to continue.':'File selected. Verify your backup to continue.');
+  return $(needsFilePassword()?'password':legacyPair()?'confirm-pair':'import-confirm');
 });
 $('import-confirm').onclick=()=>run(async()=>{
   const checking=checkingBackup();
@@ -497,8 +508,7 @@ $('rotation-file').onchange=()=>run(async()=>{
     throw Error('Choose the backup for the replacement signing key.');
   rotationFile={record,name:file.name,publicKey};
   status(isPlainBackup(record)?'File selected. Verify your backup to continue.':'Enter the password used for this backup to continue.');
-  render();
-  $(isPlainBackup(record)?'rotation-verify':'rotation-verify-password').focus();
+  return $(isPlainBackup(record)?'rotation-verify':'rotation-verify-password');
 });
 $('rotation-verify-password').oninput=render;
 $('rotation-verify-password').onkeydown=e=>{

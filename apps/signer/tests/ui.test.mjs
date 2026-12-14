@@ -23,7 +23,7 @@ function fixture(initial,registered=false,waitForSnapshot=false,withoutSaved=fal
   class FixtureURL extends URL { static createObjectURL(blob){downloaded=blob;return URL.createObjectURL(blob);} }
   const element=()=>({children:[],append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;},click(){}});
   const nodes=new Map(),saved=structuredClone(resume||{}),sent=[],chain=fakeChain(initial,registered);
-  const node=id=>{if(!nodes.has(id))nodes.set(id,{...element(),textContent:'',value:'',hidden:false,disabled:false,files:[],setAttribute(k,v){this[k]=v;},focus(){this.focused=true;},click(){return this.onclick?.();}});return nodes.get(id);};
+  const node=id=>{if(!nodes.has(id))nodes.set(id,{...element(),textContent:'',value:'',hidden:false,disabled:false,files:[],setAttribute(k,v){this[k]=v;},focus(){if(!this.disabled&&!this.hidden)ctx.document.activeElement=this;},click(){return this.onclick?.();}});return nodes.get(id);};
 
   const context={id:'request',origin:N.origin,request:request||{method:'connect',args:wallet}};
   if(initial&&!withoutSaved)saved[vaultTools.vaultKey(wallet.owner)]=structuredClone(initial);
@@ -200,6 +200,21 @@ test('unfinished new registration resumes recovery backup without regenerating e
   assert.equal(after.signingPublicKey,before.signingPublicKey);assert.equal(after.recoveryPublicKey,before.recoveryPublicKey);
   assert.equal(reopened.sent.some(m=>m.action==='create'),false);
 });
+test('unpaired plaintext backups focus the required pairing confirmation before import',async()=>{
+  const creator=fixture();await creator.ready();await createNamed(creator);
+  const unpaired=async role=>({
+    ...await creator.keyring.exportBackup(wallet.owner,role,undefined,undefined,plainExport),
+    peer_sha256:null,
+  });
+  const f=fixture();await f.ready();f.node('restore').onclick();
+  await chooseFile(f,await unpaired('signing'));
+  await f.node('import-confirm').onclick();await saveNamed(f);
+  await chooseFile(f,await unpaired('recovery'));
+  assert.equal(f.node('legacy-pair').hidden,false);
+  assert.equal(f.run('document.activeElement'),f.node('confirm-pair'));
+  assert.equal(f.node('confirm-pair').checked,false);
+  assert.equal(f.node('import-confirm').disabled,true);
+});
 test('unregistered backup owner imports both roles before connection, using original keys',async()=>{
   const password='fixture-import-R8mQ2vK9xT4pN7zF6bW3jH5c',original=await vaultTools.generateVault(wallet.owner,password);
   const f=fixture();await f.ready();f.node('restore').onclick();
@@ -301,6 +316,7 @@ test('registered plaintext signing backup restores on a fresh device without the
   const f=fixture(account,true,false,true,undefined,false,undefined,true);await f.ready();
   await chooseFile(f,record);
   assert.equal(f.node('password-wrap').hidden,true);assert.equal(f.node('import-confirm').disabled,false);
+  assert.equal(f.run('document.activeElement'),f.node('import-confirm'));
   await f.node('import-confirm').onclick();assert.equal(f.saved[KEYRING_KEY],undefined);
   await f.setupDevice();await saveNamed(f);
   assert.equal(f.saved[vaultTools.vaultKey(wallet.owner)].signingPublicKey,account.signingPublicKey);
@@ -438,6 +454,7 @@ test('rotation approval requires a verified replacement backup before fee simula
   f.languageChange('en');
   await f.chooseDownload('rotation-file');
   assert.equal(f.node('rotation-verify-wrap').hidden,false);
+  assert.equal(f.run('document.activeElement'),f.node('rotation-verify-password'));
   assert.equal(f.node('rotation-verify').disabled,true);
   assert.equal(f.node('rotation-filename').textContent,'signing.json');
   assert.equal(f.sent.some(m=>m.action==='verifyRotationBackup'),false);
@@ -746,6 +763,7 @@ test('plaintext replacement requires explicit verification and lock drops the se
     assert.equal(f.node('rotation-verify-wrap').hidden,true);
     assert.equal(f.node('rotation-verify').hidden,false);
     assert.equal(f.node('rotation-verify').disabled,false);
+    assert.equal(f.run('document.activeElement'),f.node('rotation-verify'));
     assert.equal(f.sent.some(m=>m.action==='verifyRotationBackup'),false);
     if(lock)f.lock();else await f.node('rotation-verify').onclick();
     assert.equal(f.run('rotationFile'),null);
