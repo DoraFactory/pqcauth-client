@@ -11,7 +11,7 @@ import { SIGNER_NETWORK as N } from '@dorafactory/pqcauth-sdk/signer-config';
 const source=readFileSync(new URL('../src/accounts-ui.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace('export function startAccounts','function startAccounts');
 const a='dora1synthetic-account-a',b='dora1synthetic-account-b';
 const record=owner=>({owner,recoveryPublicKey:'synthetic-recovery',verified:{signing:true,recovery:true},records:{signing:{v:3,ct:'fixture-'+owner}}});
-function fixture(manager=true, supplied={},failRead=false,hash='') {
+function fixture(manager=true, supplied={},failRead=false,hash='',manifest={}) {
   const saved={[vaultKey(a)]:record(a),[vaultKey(b)]:record(b),[model.nameKey(a)]:'Personal',[model.nameKey(b)]:'Staking',['grant:http://127.0.0.1:5173:'+a]:'A',['grant:http://127.0.0.1:5173:'+b]:'B',...supplied};
   const opened=[];const nodes=new Map(),events={},changes=[],downloads=[],writes=[];let languageChange, pendingExport, gateCallback, passwordError; const calls=[]; let gateState={unlocked:true};
   function element(tag='div') {return {parentElement:{setAttribute(k,v){this[k]=v;}},tagName:tag,children:[],attributes:{},value:'',textContent:'',hidden:false,disabled:false,open:false,append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;},setAttribute(k,v){this.attributes[k]=v;},focus(){},click(){if(this.tagName==='a')downloads.push(this.download);return this.onclick?.();}};}
@@ -27,11 +27,22 @@ function fixture(manager=true, supplied={},failRead=false,hash='') {
     document:{documentElement:{lang:'en'},getElementById:node,createElement:element},navigator:{language:'en',clipboard:{writeText:async()=>{}}},localStorage:{},location:{hash,assign(){}},downloadBackup:(_file,name)=>downloads.push(name),
     setupSignerLanguage(_d,_s,_l,cb){languageChange=cb;},translate:s=>s,
     window:{addEventListener:(type,cb)=>events[type]=cb},
-    chrome:{runtime:{getURL:p=>'chrome-extension://fixture/'+p},tabs:{create:async tab=>opened.push(tab)},storage:{local:{get:async()=>{if(failRead)throw Error('Storage unavailable');return structuredClone(saved);},set,remove:async k=>{delete saved[k];for(const cb of changes)cb({[k]:{}},'local');}},onChanged:{addListener:cb=>changes.push(cb)}}},
+    chrome:{runtime:{getManifest:()=>manifest,getURL:p=>'chrome-extension://fixture/'+p},tabs:{create:async tab=>opened.push(tab)},storage:{local:{get:async()=>{if(failRead)throw Error('Storage unavailable');return structuredClone(saved);},set,remove:async k=>{delete saved[k];for(const cb of changes)cb({[k]:{}},'local');}},onChanged:{addListener:cb=>changes.push(cb)}}},
   });
   vm.runInContext(source+'\nstartAccounts('+manager+');',ctx);
   return {saved,node,opened,writes,downloads,flush,events,set,calls,failRead:value=>{failRead=value;},passwordError:value=>{passwordError=value;},lock:()=>{gateState={unlocked:false};gateCallback(gateState);},languageChange:()=>languageChange(),finishExport:error=>pendingExport(error),options:()=>node('account-list').children};
 }
+test('popup and manager show the release name with a numeric fallback for older manifests',async()=>{
+  for(const manager of [false,true]) {
+    for(const [manifest,expected] of [
+      [{version:'0.99.0',version_name:'1.0.0-beta'},'v1.0.0-beta'],
+      [{version:'0.1.55'},'v0.1.55'],
+    ]) {
+      const f=fixture(manager,{},false,'',manifest);await f.flush();
+      assert.equal(f.node('signer-version').textContent,expected);
+    }
+  }
+});
 test('actual account UI switches details, filters search, persists preference and clears password',async()=>{
   const f=fixture();await f.flush();assert.equal(f.node('account-address').textContent,a);
   assert.equal(f.node('screen-details').hidden,false,'manager entry survives the asynchronous account load');

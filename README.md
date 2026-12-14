@@ -8,6 +8,10 @@ The intended product entry point is a **PQCAuth tab in the Dora Vota Explorer**,
 
 Source code is ESM JavaScript with a typed intent-provider and verification interface. This is not a complete CosmJS OfflineSigner adapter or a published TypeScript SDK release. All workspaces are `private` and are not published to npm.
 
+## PQC Signer v1.0.0-beta
+
+The beta covers the [Chrome Signer](apps/signer/README.md) for the Dora Vota testnet. Its protocol stays at version 1. The SDK and other private packages retain their own versions. SLH-DSA depends on activation on the connected chain. Keep the recovery key offline.
+
 ## Current capabilities
 
 | Component | Implemented | Boundaries |

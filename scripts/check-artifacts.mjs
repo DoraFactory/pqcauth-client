@@ -8,6 +8,11 @@ import { UNPACKED_SIGNER_ID, STORE_SIGNER_ID } from '../packages/sdk/src/signer-
 import { once } from 'node:events';
 const root = new URL('../', import.meta.url);
 const read = p => readFile(new URL(p, root), 'utf8');
+const signerVersion = JSON.parse(await read('apps/signer/package.json')).version;
+const sourceManifest = JSON.parse(await read('apps/signer/manifest.json'));
+if (process.env.GITHUB_REF_TYPE === 'tag' && /^v\d+\./.test(process.env.GITHUB_REF_NAME)) {
+  assert.equal(process.env.GITHUB_REF_NAME, 'v' + signerVersion);
+}
 const signerManifest = JSON.parse(await read('apps/signer/dist/manifest.json'));
 assert.equal(signerManifest.manifest_version, 3);
 const localManifest = JSON.parse(await read('apps/signer/dist-local/manifest.json'));
@@ -18,7 +23,9 @@ assert.equal(signerManifest.web_accessible_resources, undefined);
 for (const dist of ['dist', 'dist-local', 'dist-store']) {
   const manifest = JSON.parse(await read('apps/signer/' + dist + '/manifest.json'));
   assert.equal(manifest.version, signerManifest.version);
-  assert.equal(manifest.version, JSON.parse(await read('apps/signer/manifest.json')).version);
+  assert.equal(manifest.version, sourceManifest.version);
+  assert.equal(manifest.version_name, sourceManifest.version_name);
+  assert.equal(manifest.version_name ?? manifest.version, signerVersion);
   for (const page of ['approve', 'manager', 'popup']) {
     const html = await read('apps/signer/' + dist + '/' + page + '.html');
     assert.match(html, /Current signer password \(required for every export\)/);

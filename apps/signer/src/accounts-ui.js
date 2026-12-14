@@ -105,7 +105,9 @@ export function startAccounts(manager = false) {
     $('add-subtitle').hidden = !!resumeOwner;
     $('add-subtitle').textContent = tr('Connect a Keplr account');
     $('resume-instructions').hidden = !resumeOwner;
-    $('signer-version').textContent = 'v' + (chrome.runtime?.getManifest?.().version || '0.1.25');
+    const manifest = chrome.runtime?.getManifest?.();
+    const version = manifest?.version_name || manifest?.version;
+    $('signer-version').textContent = version ? 'v' + version : '';
     picker();
     if (!selected) { if (!accountsLoading && !accountsError && accountPages.includes(screen)) { screen='home';renderNavigation(); } return; }
     $('choose-account').textContent = label(selected) + ' ▾';
