@@ -21,7 +21,7 @@ let rotationFile=null;
 function clearRotationFile(){
   rotationFile=null;
   $('rotation-file').value='';
-  $('rotation-verify-password').value='';
+  $('rotation-verify-password').value='';$('rotation-verify-password').type='password';
   $('rotation-filename').textContent='';
 }
 function clearInputs(){
@@ -259,11 +259,16 @@ function render(){
   $('setup-choice').hidden=!choose;$('import-backup').hidden=(!importing()&&!checking)||restoreVerified;$('backups').hidden=!backup||checking;
   $('import-select').hidden=checking;$('verify').hidden=!checking;$('backup-back').hidden=!checking;
   $('verification-step').hidden=!checking;
+  uiText('backup-password-label',checking?'Re-enter your PQC Signer unlock password':'Password used to encrypt this file');
+  $('file-password-help').hidden=!checking||!needsFilePassword();
+  uiText('file-password-help','Use the same password you just entered. This checks that the saved file can be decrypted.');
+  $('import-description').hidden=checking&&!!stagedBackup;
   uiText('import-description',checking?'Select the file you just downloaded to verify its key.':restoreFirst()&&onChain?.signingAlgorithm===1?'Select a Signer backup or an encrypted ML-DSA-65 key exported by dorad.':'Select a backup file. Encrypted files require their original password.');
   $('password-wrap').hidden=!needsFilePassword();
   $('import-filename').hidden=!stagedBackup;$('import-filename').textContent=stagedBackup?.name||'';
   uiText('import-heading',checking?(backupRole()==='signing'?'Check your signing backup':'Check your recovery backup'):(backupRole()==='signing'?'1. Select your signing backup':'1. Select your recovery backup'));
   uiText('verification-step',backupRole()==='signing'?'Step 2 of 4: verify signing backup':'Step 4 of 4: verify recovery backup');
+  renderDownloadOptions();
   uiText('backup-heading',backupRole()==='signing'?'Signing backup':'Recovery backup');
   uiText('backup-purpose',backupRole()==='signing'?'Use this file to restore your everyday signing key.':vault?.records.recovery?'This older recovery key will remain until you verify its backup. After verification, the local private-key record is removed. Keep the file offline or on another device.':'The recovery key is temporary and is not saved by this version. Download and verify this file before closing or locking the signer. Keep it offline or on another device.');
   $('legacy-export-wrap').hidden=backupRole()!=='recovery'||!needsRecoveryPassword(vault?.records.recovery);
@@ -277,7 +282,6 @@ function render(){
   $('connection-review').hidden=!connecting||!ready()||convert;
   uiText('verify',stagedBackup?'Choose another file':'Choose backup file');
   uiText('import-select',stagedBackup?'Choose another file':'Choose backup file');
-  uiText('reveal-backup-password',$('password').type==='password'?'Show password':'Hide password');
   const visible={'create-key':creating&&!vault&&!onChain,'save-restore':restoreVerified,convert:convert,back:!vault&&(creating||restoring||restoreVerified),'import-confirm':(importing()||checking)&&!restoreVerified&&!!stagedBackup,continue:connecting&&ready()&&!convert,prepare:!needsRotationFile&&!connecting&&!prepared&&!convert&&!!state,approve:!!prepared};
   for(const [key,show] of Object.entries(visible)){$(key).hidden=(!unlocked&&!(key==='import-confirm'&&firstRestore)&&key!=='back')||finished||!accountChecked||!show;$(key).disabled=busy;}
   if(rotating && unavailableDraft)$('prepare').disabled=true;
@@ -291,7 +295,8 @@ function render(){
   $('convert').disabled=busy||!$('legacy-password').value;
   $('import-confirm').disabled=busy||(needsFilePassword()&&!$('password').value)||(legacyPair()&&!$('confirm-pair').checked);
   uiText('import-confirm',firstRestore||checking?'Verify backup':'Import backup');
-  for(const key of ['choose-create','restore','download','verify','import-select','backup-back','reveal-backup-password'])$(key).disabled=busy||finished;
+  for(const key of ['choose-create','restore','download','verify','import-select','backup-back'])$(key).disabled=busy||finished;
+  $('password').disabled=busy||finished;
   $('retry-load').hidden=!loadFailed||finished;$('retry-load').disabled=busy;
   uiText('feedback-title',feedbackError?'Unable to continue':busy?'Working on your request':'Next step');
   uiText('approve',busy&&prepared?(registration?'Checking the registration proofs…':'Checking and signing…'):'Approve signature');
@@ -347,9 +352,16 @@ async function run(task){
     }
   }
 }
+function renderDownloadOptions(){
+  const plain=$('download-plain').open;
+  uiText('download-help',plain
+    ?'Your password authorizes this download only. The file will not be encrypted.'
+    :'Your unlock password encrypts this file. Enter it again in the next step to verify the backup. Changing it later won’t update this file.');
+  uiText('download',plain?'Download unencrypted backup':'Download encrypted backup');
+}
+$('download-plain').ontoggle=renderDownloadOptions;
 $('password').oninput=$('legacy-password').oninput=render;
 $('password').onkeydown=e=>{if(e.key==='Enter'&&!$('import-confirm').hidden&&!$('import-confirm').disabled)$('import-confirm').click();};
-$('reveal-backup-password').onclick=()=>{$('password').type=$('password').type==='password'?'text':'password';render();};
 $('choose-create').onclick = () => {
   if (busy || finished || !accountChecked || vault || onChain) return;
   creating = true;
@@ -424,7 +436,7 @@ $('file').onchange=()=>run(async()=>{
     throw Error('Signer was locked. Start again.');
   assertChainAlgorithm(record.algorithm,state,document.documentElement.lang);
   $('confirm-pair').checked=false;stagedBackup={record,name:file.name};
-  status(needsFilePassword()?'Enter the password used for this backup to continue.':'File selected. Verify your backup to continue.');
+  status(needsFilePassword()?(checkingBackup()?'':'Enter the password used for this backup to continue.'):'File selected. Verify your backup to continue.');
   return $(needsFilePassword()?'password':legacyPair()?'confirm-pair':'import-confirm');
 });
 $('import-confirm').onclick=()=>run(async()=>{
@@ -466,7 +478,7 @@ $('save-restore').onclick=()=>run(async()=>{
 $('continue').onclick=()=>run(async()=>{status('Checking account status…');await call('connect');finished=true;discard();stagedBackup=null;clearInterval(pulse);window.close();});
 $('rotation-export').ontoggle=()=>{
   if(!$('rotation-export').open) resetExport($,'rotation');
-  else $('rotation-verify-password').value='';
+  else { $('rotation-verify-password').value='';$('rotation-verify-password').type='password'; }
 };
 $('rotation-download').onclick=()=>run(async()=>{
   clearRotationFile();

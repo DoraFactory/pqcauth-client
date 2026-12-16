@@ -113,6 +113,8 @@ test('import is file first, uses old password once, saves managed encryption and
   const password='fixture-import-R8mQ2vK9xT4pN7zF6bW3jH5c',created=await vaultTools.generateVault(wallet.owner,password);
   const f=fixture(created,true,false,true);await f.ready();assert.equal(f.node('import-backup').hidden,false);assert.equal(f.node('password-wrap').hidden,true);
   f.node('file').files=[{name:'signing.json',size:1000,text:async()=>JSON.stringify(created.records.signing)}];await f.node('file').onchange();assert.equal(f.node('password-wrap').hidden,false);assert.equal(f.node('import-confirm').disabled,true);
+  assert.equal(f.node('backup-password-label').textContent,'Password used to encrypt this file');
+  assert.equal(f.node('file-password-help').hidden,true);
   f.node('password').value='wrong';await f.node('import-confirm').onclick();assert.equal(f.saved[vaultTools.vaultKey(wallet.owner)],undefined);assert.equal(f.node('password').value,'');
   assert.equal(f.run('stagedBackup'),null);await chooseFile(f,created.records.signing);
   f.node('password').value=password;await f.node('import-confirm').onclick();await saveNamed(f);assert.equal(f.saved[vaultTools.vaultKey(wallet.owner)].records.signing.v,3);assert.equal(f.node('password').value,'');assert.equal(f.node('continue').hidden,false);
@@ -300,10 +302,17 @@ test('restore starts with file and old password before any new device password o
 
 async function verifyNewBackup(f){
   assert.equal(f.node('backups').hidden,false);
+  assert.equal(f.node('download').textContent,'Download encrypted backup');
+  assert.match(f.node('download-help').textContent,/unlock password encrypts/);
   f.node('download-password').value=master;await f.node('download').onclick();
+  assert.equal(f.node('download-password').value,'');
   assert.equal(f.node('backups').hidden,true);assert.equal(f.node('import-backup').hidden,false);
   await f.chooseDownload();
   assert.equal(f.node('password-wrap').hidden,false);
+  assert.equal(f.node('backup-password-label').textContent,'Re-enter your PQC Signer unlock password');
+  assert.equal(f.node('file-password-help').hidden,false);
+  assert.equal(f.node('password').value,'');
+  assert.equal(f.node('import-confirm').disabled,true);
   f.node('password').value=master;f.node('password').oninput();assert.equal(f.node('import-confirm').hidden,false);
   assert.equal(f.node('import-confirm').disabled,false);
   await f.node('import-confirm').onclick();
@@ -315,6 +324,7 @@ test('registered plaintext signing backup restores on a fresh device without the
   const account=await creator.keyring.account(wallet.owner);
   const f=fixture(account,true,false,true,undefined,false,undefined,true);await f.ready();
   await chooseFile(f,record);
+  assert.equal(f.node('file-password-help').hidden,true);
   assert.equal(f.node('password-wrap').hidden,true);assert.equal(f.node('import-confirm').disabled,false);
   assert.equal(f.run('document.activeElement'),f.node('import-confirm'));
   await f.node('import-confirm').onclick();assert.equal(f.saved[KEYRING_KEY],undefined);

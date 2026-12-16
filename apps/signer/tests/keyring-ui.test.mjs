@@ -5,7 +5,7 @@ const source=readFileSync(new URL('../src/keyring-ui.js',import.meta.url),'utf8'
 function fixture(exists=false,extra={},options={}){
   const nodes=[],events={},calls=[],changes=[];let status={exists,unlocked:false,epoch:0,...extra},poll;
   const node=tag=>{const n={tag,children:[],value:'',textContent:'',append(...x){this.children.push(...x);},attributes:{},setAttribute(k,v){this.attributes[k]=v;},focus(){this.focused=true;},click(){return this.onclick?.();}};nodes.push(n);return n;};
-  const ctx=vm.createContext({trackSignerActivity(){},assessPassword,generateStrongPassword,translate,document:{documentElement:{lang:'en'},createElement:node},window:{addEventListener:(e,cb)=>events[e]=cb},setInterval:fn=>{poll=fn;return 1;},clearInterval(){},
+  const ctx=vm.createContext({trackSignerActivity(){},assessPassword,generateStrongPassword,translate,MutationObserver:class{observe(){}disconnect(){}},document:{querySelectorAll:()=>[],createElementNS:(_,tag)=>node(tag),documentElement:{lang:'en'},createElement:node},window:{addEventListener:(e,cb)=>events[e]=cb},setInterval:fn=>{poll=fn;return 1;},clearInterval(){},
     keyringCall:async(action,args={})=>{calls.push({action,args});if(action==='status'){if(status.fail)throw Error('Storage unavailable');return {...status};}if(action==='unlock'&&args.password==='wrong')throw Error('Wrong signer password');if(action==='lock')status={...status,unlocked:false,epoch:status.epoch+1};else status={exists:true,unlocked:true,epoch:status.epoch};return {...status};},
   });const host=node('main');ctx.host=host;ctx.options=options;ctx.changed=s=>changes.push(s);vm.runInContext(source+'\nvar gate=mountKeyring(host,changed,options);',ctx);
   return {languageChange:language=>{ctx.document.documentElement.lang=language;ctx.gate.languageChanged();},gate:ctx.gate,nodes,calls,changes,events,host,get:id=>nodes.find(n=>n.id===id),button:text=>nodes.find(n=>n.tag==='button'&&n.textContent===text),flush:()=>new Promise(r=>setTimeout(r,0)),expire:async()=>{status={...status,unlocked:false,epoch:status.epoch+1};await poll();},panel:()=>host.children[1]};
@@ -30,10 +30,16 @@ test('matching short passwords explain exact shortfall and never call setup; mis
   f.button('Generate strong password').onclick();c.value='different';c.oninput();assert.match(f.get('signer-password-match').textContent,/do not match/);
   await f.button('Create password').onclick();assert.equal(f.calls.some(x=>x.action==='setup'),false);assert.equal(c.focused,true);
 });
-test('show and hide toggles both fields; empty submission explains required input',async()=>{
+test('show and hide controls operate independently; empty submission explains required input',async()=>{
   const f=fixture();await f.flush();await f.button('Create password').onclick();assert.equal(f.calls.some(x=>x.action==='setup'),false);
-  f.button('Show password').onclick();assert.equal(f.get('signer-password').type,'text');assert.equal(f.get('signer-password-confirm').type,'text');
-  f.button('Hide password').onclick();assert.equal(f.get('signer-password').type,'password');assert.equal(f.get('signer-password-confirm').type,'password');
+  const eye=id=>f.nodes.find(n=>n.attributes['aria-controls']===id);
+  const primary=eye('signer-password'),confirm=eye('signer-password-confirm');
+  assert.equal(primary.attributes['aria-label'],'Show password');
+  primary.click();assert.equal(f.get('signer-password').type,'text');assert.equal(f.get('signer-password-confirm').type,'password');
+  assert.equal(primary.attributes['aria-label'],'Hide password');
+  confirm.click();primary.click();assert.equal(f.get('signer-password').type,'password');assert.equal(f.get('signer-password-confirm').type,'text');
+  confirm.click();assert.equal(f.get('signer-password-confirm').type,'password');
+  f.languageChange('zh-CN');assert.equal(primary.title,translate('Show password','zh-CN'));
 });
 test('exactly 15 mixed characters can complete signer setup through the form',async()=>{
   const f=fixture();await f.flush();const p=f.get('signer-password'),c=f.get('signer-password-confirm');

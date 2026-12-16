@@ -376,8 +376,7 @@ html.signer-manager-document{min-width:320px;background:#060609}
 
 /* Compact setup & add-account helpers */
 .signer-wallet #screen-add .wallet-orbit{display:none}
-.signer-wallet .keyring-gate .password-actions .password-reveal{color:var(--orange-text);margin-left:auto}
-.signer-approval .keyring-gate .password-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.signer-approval .keyring-gate .password-actions,.signer-wallet .signer-settings .password-actions{display:grid;grid-template-columns:1fr}
 .signer-approval .keyring-gate .password-actions button{font-size:12px;min-height:38px;padding:6px 8px;border:1px solid var(--line);border-radius:9px;background:var(--ghost-bg);color:var(--orange-text)}
 @media(max-width:359px){
   .signer-approval>header{padding:0 12px;gap:6px}
@@ -695,3 +694,20 @@ html.signer-manager-document{min-width:320px;background:#060609}
     padding: 10px;
   }
 }
+
+#password-wrap #file-password-help{
+  margin:4px 0 8px;color:var(--ink-2);font:400 12px/1.5 var(--font-copy);
+}
+
+.password-field{display:grid;grid-template-columns:minmax(0,1fr);align-items:center}
+.password-field:has(>input[hidden]){display:none}
+.password-field>input{grid-area:1/1;min-width:0;padding-right:48px!important}
+.password-field>button.password-eye{
+  grid-area:1/1;justify-self:end;position:relative;display:grid;place-items:center;
+  width:38px!important;height:38px;min-height:0;margin:0 4px 0 0;padding:0;
+  color:var(--ink-2);background:transparent;border:0;border-radius:10px;box-shadow:none;
+}
+.password-eye svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.password-field>input[type=text]+.password-eye{color:var(--orange-text)}
+.password-field>button.password-eye:hover:not(:disabled){background:var(--ghost-bg);color:var(--ink)}
+.password-field>button.password-eye:focus-visible{outline:2px solid var(--orange);outline-offset:-2px}

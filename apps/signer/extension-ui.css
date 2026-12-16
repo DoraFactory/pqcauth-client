@@ -111,11 +111,6 @@
 
 #password-wrap{margin:6px 0 12px}
 #password-wrap label{font-size:12.5px;line-height:18px}
-#password-wrap #reveal-backup-password{
-  display:block;min-height:30px;padding:4px 0;margin-left:auto;border:0;background:transparent;
-  box-shadow:none;font:500 12px/18px var(--font-copy);color:var(--orange-text);
-}
-#password-wrap #reveal-backup-password:hover:not(:disabled){text-decoration:underline;background:transparent}
 
 #review-card h2{margin-bottom:12px}
 #review-card details{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}

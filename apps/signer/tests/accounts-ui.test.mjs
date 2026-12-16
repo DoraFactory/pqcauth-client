@@ -199,7 +199,7 @@ test('password change validates before calling worker, preserves correctable inp
  assert.equal(f.calls.length,0);assert.match(f.node('change-password-match').textContent,/do not match/);
  confirm.value=next.value;f.passwordError('Wrong signer password');await f.node('change-signer-password').onclick();
  assert.equal(f.calls.length,1);assert.equal(old.value,'');assert.equal(next.value,'Maple-pine-7456!');
- f.node('reveal-signer-password').onclick();assert.equal(next.type,'text');assert.equal(confirm.type,'text');
+ next.type='text';confirm.type='text';
  assert.equal(f.node('status').attributes['data-tone'],'error');f.languageChange();
  assert.equal(f.node('status').attributes['data-tone'],'error');
  f.node('nav-home').onclick();assert.equal(next.value,'');assert.equal(confirm.value,'');assert.equal(next.type,'password');

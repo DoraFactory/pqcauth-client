@@ -1,6 +1,6 @@
 {
   "name": "@dorafactory/pqcauth-signer",
-  "version": "1.0.0-beta",
+  "version": "1.0.0-beta.2",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",

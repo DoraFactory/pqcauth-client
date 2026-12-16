@@ -29,7 +29,7 @@ export function startAccounts(manager = false) {
   };
   const label = a => a.name || tr('Account') + ' ' + (accounts.findIndex(item => item.key === a.key) + 1);
   const message = (text, error = false) => { statusSource = text; statusError = error; $('status').textContent = tr(text); $('status').setAttribute('data-tone', error ? 'error' : 'info'); };
-  const clearPassword = () => { resetExport($,'download');$('export-password').value='';for (const id of ['old-account-password','old-recovery-password','old-signer-password','new-signer-password','confirm-signer-password','legacy-export-password']) { const input=$(id); if(input){input.value='';input.type='password';} } passwordAttempted=false; };
+  const clearPassword = () => { resetExport($,'download');$('export-password').value='';$('export-password').type='password';for (const id of ['old-account-password','old-recovery-password','old-signer-password','new-signer-password','confirm-signer-password','legacy-export-password']) { const input=$(id); if(input){input.value='';input.type='password';} } passwordAttempted=false; };
   let rotationCheck, exportRevision=0;
   function invalidate(activatedVault) {
     if (!activatedVault) exportRevision++;
@@ -176,10 +176,10 @@ export function startAccounts(manager = false) {
           const file=new Blob([JSON.stringify(record)],{type:'application/json'});
           const digest=await sha256(await file.arrayBuffer());guard();
           downloadBackup(file, `pqcauth-${role}-${current.owner}.json`);
-          $('export-password').value='';$('export-password-wrap').hidden=true;backupCheck={owner:current.owner,role,digest,algorithm:current.vault[role+'Algorithm'],fingerprint:record.public_key_sha256,record:null};$('export-file').value='';$('export-check').hidden=false;$('export-verify').hidden=true;$('export-filename').textContent='';
+          $('export-password').value='';$('export-password').type='password';$('export-password-wrap').hidden=true;backupCheck={owner:current.owner,role,digest,algorithm:current.vault[role+'Algorithm'],fingerprint:record.public_key_sha256,record:null};$('export-file').value='';$('export-check').hidden=false;$('export-verify').hidden=true;$('export-filename').textContent='';
           message('Select the downloaded file to verify its key.');
         } catch (e) { if (exportToken === exportRevision && !closed) message(e.message, true); await gate.refresh(); }
-        finally { $('legacy-export-password').value='';button.disabled = false; }
+        finally { $('legacy-export-password').value='';$('legacy-export-password').type='password';button.disabled = false; }
       };
       $('backup-actions').append(button);
     }
@@ -261,8 +261,7 @@ export function startAccounts(manager = false) {
     $('change-password-rules').textContent=invalid?tr(assessment.reason):'';
     $('change-password-match').textContent=mismatch?tr('Passwords do not match. Enter the same password again.'):'';
     password.setAttribute('aria-invalid',String(invalid));confirmation.setAttribute('aria-invalid',String(mismatch));
-    $('reveal-signer-password').textContent=tr(password.type==='text'?'Hide password':'Show password');
-    for(const id of ['old-signer-password','new-signer-password','confirm-signer-password','generate-signer-password','reveal-signer-password','change-signer-password'])$(id).disabled=passwordBusy;
+    for(const id of ['old-signer-password','new-signer-password','confirm-signer-password','generate-signer-password','change-signer-password'])$(id).disabled=passwordBusy;
     const pending=!!gate?.state().pendingRequest;
     $('pending-approval').hidden = !pending;
     if (!pending) $('show-approval-error').textContent = '';
@@ -392,8 +391,7 @@ export function startAccounts(manager = false) {
       try{await keyringCall('migrate',{owner:current.owner,password:$('old-account-password').value,recoveryPassword:$('old-recovery-password').value});clearPassword();await refresh();if(selected?.key===current.key)message('This account now uses your signer password.');}
       catch(e){if(token===revision)message(e.message, true);clearPassword();await gate.refresh();}finally{$('convert-account').disabled=false;}
     };
-    $('generate-signer-password').onclick=()=>{$('new-signer-password').value=generateStrongPassword();$('new-signer-password').type='text';$('confirm-signer-password').value='';passwordAttempted=false;renderPasswordChange();$('confirm-signer-password').focus();};
-    $('reveal-signer-password').onclick=()=>{const type=$('new-signer-password').type==='password'?'text':'password';for(const id of ['new-signer-password','confirm-signer-password'])$(id).type=type;renderPasswordChange();};
+    $('generate-signer-password').onclick=()=>{$('new-signer-password').value=generateStrongPassword();$('new-signer-password').type='text';$('confirm-signer-password').value='';$('confirm-signer-password').type='password';passwordAttempted=false;renderPasswordChange();$('confirm-signer-password').focus();};
     for(const id of ['old-signer-password','new-signer-password','confirm-signer-password']) {$(id).oninput=()=>{message('');renderPasswordChange();};$(id).onkeydown=e=>{if(e.key==='Enter')$('change-signer-password').click();};}
     $('change-signer-password').onclick=async()=>{
       if(passwordBusy||!gate.state().unlocked)return;
@@ -408,7 +406,7 @@ export function startAccounts(manager = false) {
           if(!gate.state().unlocked)gate.setFeedback('Password changed. Unlock with your new password.');
           else if(screen==='settings')message('Signer password changed.');
         }}
-      catch(e){if(token===revision&&!closed){$('old-signer-password').value='';message(e.message, true);$('old-signer-password').focus();}}finally{passwordBusy=false;renderPasswordChange();}
+      catch(e){if(token===revision&&!closed){$('old-signer-password').value='';$('old-signer-password').type='password';message(e.message, true);$('old-signer-password').focus();}}finally{passwordBusy=false;renderPasswordChange();}
     };
     $('save-name').onclick = async () => {
       if (!selected) return;
@@ -426,7 +424,7 @@ export function startAccounts(manager = false) {
     const file=$('export-file').files[0],check=backupCheck;if(!file||!check)return;
     const selection=Symbol();check.selection=selection;check.record=null;
     $('export-verify').hidden=true;$('export-filename').textContent='';
-    $('export-password').value='';$('export-password-wrap').hidden=true;
+    $('export-password').value='';$('export-password').type='password';$('export-password-wrap').hidden=true;
     message('');
     try{
       if(file.size>10000)throw Error('Backup file is too large');
@@ -449,7 +447,7 @@ export function startAccounts(manager = false) {
     const selection=check.selection;
     $('export-verify').disabled=true;
     try{
-      const password=$('export-password').value;$('export-password').value='';
+      const password=$('export-password').value;$('export-password').value='';$('export-password').type='password';
       await keyringCall('verifyExport',{owner:check.owner,record:check.record,password});
       if(backupCheck===check&&check.selection===selection){$('export-check').hidden=true;backupCheck=null;message('Backup verified.');}
     }catch(e){if(backupCheck===check&&check.selection===selection)message(e.message, true);}

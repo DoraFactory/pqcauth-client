@@ -19,8 +19,34 @@ export function mountKeyring(host,onChange=()=>{},options={}){
   const label=node('label','Signer password');label.htmlFor=password.id;
   const confirmLabel=node('label','Confirm signer password');confirmLabel.htmlFor=confirm.id;
   const generate=node('button','Generate strong password');generate.type='button';
-  const reveal=node('button','Show password');reveal.type='button';reveal.className='password-reveal';
-  const tools=node('div');tools.className='password-actions';tools.append(generate,reveal);
+  const tools=node('div');tools.className='password-actions';tools.append(generate);
+  const fields=new Map();
+  function passwordField(input){
+    const wrapper=node('div'),button=node('button');
+    wrapper.className='password-field';
+    button.type='button';button.className='password-eye';
+    button.setAttribute('aria-controls',input.id);
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    const path=document.createElementNS(svg.namespaceURI,'path');
+    svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+    svg.append(path);button.append(svg);
+    function sync(){
+      const hidden=input.type==='password';
+      button.disabled=input.disabled;
+      button.title=tr(hidden?'Show password':'Hide password');
+      button.setAttribute('aria-label',button.title);
+      path.setAttribute('d',hidden
+        ?'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z'
+        :'M3 3l18 18 M9.5 5.3A10 10 0 0 1 12 5c6.5 0 10 7 10 7a19 19 0 0 1-3 4 M6 6.9A18 18 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5-1.3 M10 10a3 3 0 0 0 4 4');
+    }
+    button.onmousedown=e=>e.preventDefault();
+    button.onclick=()=>{input.type=input.type==='password'?'text':'password';sync();};
+    fields.set(input,sync);
+    if(input.parentNode)input.before(wrapper);
+    wrapper.append(input,button);
+    return wrapper;
+  }
+  for(const input of document.querySelectorAll('input[type="password"]'))passwordField(input);
   const retry=node('button','Retry');retry.type='button';retry.onclick=()=>refresh();
   const submit=node('button');submit.type='button';submit.className='primary';
   requirements.className='password-requirements';requirements.id='signer-password-requirements';
@@ -28,7 +54,12 @@ export function mountKeyring(host,onChange=()=>{},options={}){
   strength.setAttribute('aria-live','polite');match.setAttribute('aria-live','polite');
   password.setAttribute('aria-describedby',requirements.id+' '+strength.id);confirm.setAttribute('aria-describedby',match.id);
   feedback.className='keyring-feedback';feedback.setAttribute('role','status');strength.className='keyring-strength';
-  panel.append(title,help,restoreSteps,oldPasswordHelp,label,password,requirements,strength,tools,confirmLabel,confirm,match,feedback,submit,retry);host.append(bar,panel);
+  panel.append(title,help,restoreSteps,oldPasswordHelp,label,passwordField(password),requirements,strength,tools,confirmLabel,passwordField(confirm),match,feedback,submit,retry);host.append(bar,panel);
+  // Export and verification forms reset independently of the unlock panel.
+  const observer=new MutationObserver(changes=>{
+    for(const {target} of changes)fields.get(target)();
+  });
+  for(const input of fields.keys())observer.observe(input,{attributeFilter:['type','disabled']});
   const recoveryHelp=node('details'),recoverySummary=node('summary','Forgot your password?'),backupPasswordNote=node('p');
   const recoverySteps=node('ol'),openProfile=node('li'),importSigning=node('li'),finishSetup=node('li');
   recoverySteps.append(openProfile,importSigning,finishSetup);
@@ -72,9 +103,8 @@ export function mountKeyring(host,onChange=()=>{},options={}){
     if(!state.unlocked)lockWarning.hidden=true;
     for(const e of [label,password,submit])e.hidden=blocked();
     for(const e of [confirmLabel,confirm,generate,strength,requirements,match])e.hidden=blocked()||state.exists;
-    tools.hidden=blocked();retry.hidden=!loadError&&!restore;retry.disabled=busy;retry.textContent=tr('Retry');
+    tools.hidden=blocked()||state.exists;retry.hidden=!loadError&&!restore;retry.disabled=busy;retry.textContent=tr('Retry');
     requirements.textContent=tr('15–128 characters, including an English letter, a number and a symbol.');
-    reveal.textContent=tr(password.type==='password'?'Show password':'Hide password');
     password.autocomplete=state.exists?'current-password':'new-password';
     submit.textContent=tr(busy?(state.exists?'Unlocking signer…':'Creating signer password…'):(state.exists?'Unlock signer':existing||accountState==='registered'?'Set unlock password':'Create password'));
     if(restoring&&!busy)submit.textContent=tr(accountState==='restore-verified'?'Set device password':'Continue to backup import');
@@ -90,7 +120,8 @@ export function mountKeyring(host,onChange=()=>{},options={}){
     match.className='keyring-strength validation-error';
     password.setAttribute('aria-invalid',String(invalid));confirm.setAttribute('aria-invalid',String(mismatch));
     submit.disabled=busy||blocked();
-    password.disabled=confirm.disabled=generate.disabled=reveal.disabled=lock.disabled=busy;
+    password.disabled=confirm.disabled=generate.disabled=lock.disabled=busy;
+    for(const sync of fields.values())sync();
   }
   async function refresh(){
     try{const next=await keyringCall('status');if(closed)return;
@@ -111,11 +142,10 @@ export function mountKeyring(host,onChange=()=>{},options={}){
   lockConfirm.onclick=async()=>{try{await keyringCall('lock',{},options.requestId);lockWarning.hidden=true;await refresh();}catch(e){setFeedback(e.message);}};
   lock.onclick=()=>{if(state.pendingRequest||options.hasTemporaryData?.()){lockWarning.hidden=false;lockWarning.scrollIntoView?.({block:'nearest'});}else lockConfirm.click();};
   password.oninput=confirm.oninput=()=>{setFeedback('');render();};
-  reveal.onclick=()=>{password.type=confirm.type=password.type==='password'?'text':'password';render();};
   for(const input of [password,confirm])input.onkeydown=e=>{if(e.key==='Enter')submit.click();};
-  generate.onclick=()=>{setFeedback('');attempted=false;password.value=generateStrongPassword();password.type=confirm.type='text';confirm.value='';render();confirm.focus();};
+  generate.onclick=()=>{setFeedback('');attempted=false;password.value=generateStrongPassword();password.type='text';confirm.type='password';confirm.value='';render();confirm.focus();};
   const timer=setInterval(()=>{if(!busy)refresh();},5000);
-  window.addEventListener('pagehide',()=>{closed=true;clear();clearInterval(timer);});
+  window.addEventListener('pagehide',()=>{closed=true;clear();observer.disconnect();clearInterval(timer);});
   render();refresh();
   return {refresh,render,setFeedback,languageChanged(){clear();render();setFeedback(feedbackSource);},state:()=>state,setAccountState(value){accountState=value;render();}};
 }

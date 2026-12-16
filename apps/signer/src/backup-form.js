@@ -7,6 +7,7 @@ export function needsRecoveryPassword(record) {
 // A plaintext choice is valid for one download only.
 export function resetExport(get, prefix) {
   get(prefix+'-password').value='';
+  get(prefix+'-password').type='password';
   get(prefix+'-plain').open=false;
   get(prefix+'-confirm').checked=false;
 }
