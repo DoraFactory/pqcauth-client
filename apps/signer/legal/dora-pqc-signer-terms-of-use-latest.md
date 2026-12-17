@@ -14,7 +14,7 @@ Dora PQC Signer is a non-custodial browser extension that provides post-quantum 
 
 Supplemental terms, documentation, or policies (including the **Dora PQC Signer Privacy Policy**) that may be posted or referenced in connection with the Extension from time to time are hereby expressly incorporated into this Agreement by reference.
 
-The Company makes no representation that the Extension or Company Services are appropriate or available outside the British Virgin Islands. The Extension and Company Services are not intended for distribution to or use by any person or entity in any jurisdiction or country where such distribution or use would be contrary to law or regulation or which would subject the Company to any registration or licensing requirement within such jurisdiction or country ("**Excluded Jurisdictions**"), or by any person or entity barred from using the Extension or Company Services by export controls, economic sanctions, or other applicable laws ("**Excluded Individuals**"). Those who choose to install or use the Extension from other locations do so on their own initiative and are solely responsible for compliance with local laws, if and to the extent local laws are applicable.
+The Extension is available worldwide, except in Excluded Jurisdictions. The Extension and Company Services are not intended for distribution to or use by any person or entity in any jurisdiction or country where such distribution or use would be contrary to law or regulation or which would subject the Company to any registration or licensing requirement within such jurisdiction or country ("**Excluded Jurisdictions**"), or by any person or entity barred from using the Extension or Company Services by export controls, economic sanctions, or other applicable laws ("**Excluded Individuals**"). Those who choose to install or use the Extension from other locations do so on their own initiative and are solely responsible for compliance with local laws, if and to the extent local laws are applicable.
 
 ---
 
@@ -30,7 +30,7 @@ You accept and agree to be bound by this Agreement by installing, accessing, or 
 
 ## 3. Digital Assets, Non-Custodial Wallets, and Key Responsibility
 
-The Company Services are non-custodial software tools designed to interact with blockchain-based tokens, cryptocurrencies, and cryptographic keys ("**Digital Assets**"). Digital Assets are not intended to be securities or investment products.
+The Company Services are non-custodial software tools designed to interact with blockchain-based tokens, cryptocurrencies, and cryptographic keys ("**Digital Assets**"). Nothing in this Agreement is an offer or solicitation of any security or investment product.
 
 - **Independent Third-Party Wallets:** Using the Extension requires a compatible external wallet (such as Keplr) provided by an independent third party, which you use entirely at your own responsibility and risk.
 - **Self-Custodial Keys and Passwords:** The Extension encrypts your PQC signing keys locally on your device using your chosen signer password. Recovery backup files are generated locally for offline storage by you and are not retained in the Extension after verification. Unencrypted backup files (such as portable JSON seed files) grant control of the corresponding cryptographic key to anyone who possesses them.
@@ -121,7 +121,7 @@ By installing and using the Extension and Company Services, you acknowledge, und
 - **Software Developer Role Only:** The Company is a developer of software. We do not operate a Digital Asset exchange, custodian, broker, investment adviser, or clearing service, and have no oversight, custody, or control over your transactions. All blockchain transactions are executed directly by users on decentralized networks. The Company is not registered or licensed by the U.S. CFTC, SEC, or any other financial regulatory authority, and no financial regulatory authority has reviewed or approved the Extension.
 - **Regulatory Risk:** Regulatory inquiries, enforcement actions, or changes in law may impede or limit the availability or continued operation of the Extension or Company Services.
 
-Notwithstanding anything in this Agreement, **we accept no responsibility whatsoever for, and will in no circumstances be liable to you in connection with, your use of the Extension or Company Services for key management, key rotation, offline recovery, or Digital Asset transactions.**
+Subject to Section 18, notwithstanding anything else in this Agreement, **we accept no responsibility whatsoever for, and will in no circumstances be liable to you in connection with, your use of the Extension or Company Services for key management, key rotation, offline recovery, or Digital Asset transactions.**
 
 ---
 
@@ -148,6 +148,8 @@ The Company reserves the right, but has no obligation, to: (a) monitor public in
 ### 12.2 Modifications to Agreement and Services
 
 We may modify this Agreement from time to time by posting the revised Agreement with an updated "Last updated" date. Modifications become effective immediately upon posting. Your continued installation or use of the Extension or Company Services after any modification constitutes your binding acceptance of the revised Agreement.
+
+We will notify you of material changes within the Extension. Changes to Section 15 will not apply to any Dispute for which a Notice of Dispute was sent before the change.
 
 The Company reserves the right at any time to modify, update, suspend, or discontinue, temporarily or permanently, the Extension, any supported network or PQC algorithm, or any public node endpoint, with or without notice. **You agree that the Company shall not be liable to you or any third party for any modification, suspension, or discontinuance of the Extension or Company Services.**
 
@@ -177,19 +179,19 @@ If there is a dispute between you and any other user or third party (including a
 
 All questions of law, rights, and remedies relating to the Extension, the Company Services, or this Agreement shall be governed by and construed in accordance with the **laws of the British Virgin Islands**, without regard to choice-of-law principles. Any dispute, controversy, or claim arising out of or in connection with the Extension, the Company Services, or this Agreement, including any question regarding its existence, validity, or termination (a "**Dispute**"), shall be resolved strictly in accordance with this Section 15.
 
-Before initiating formal arbitration, you agree to attempt to resolve the Dispute informally by sending a written "**Notice of Dispute**" to **support@dorafactory.com** containing your name, contact information (and legal counsel's contact information, if represented), and sufficient details to evaluate the basis of the Dispute. If the notified party responds within ten (10) business days that it is willing to engage in good-faith discussions, both parties shall promptly participate in such discussions. If a Dispute is not resolved within thirty (30) days after the Notice of Dispute is sent (or if the notified party fails to respond within ten (10) business days), either party may initiate arbitration as set forth below. If either party purports to initiate arbitration without first complying with this informal resolution procedure, the arbitrator(s) shall promptly dismiss the claim with prejudice and award the other party all reasonable costs and attorneys' fees incurred.
+Before initiating formal arbitration, you agree to attempt to resolve the Dispute informally by sending a written "**Notice of Dispute**" to **support@dorafactory.com** containing your name, contact information (and legal counsel's contact information, if represented), and sufficient details to evaluate the basis of the Dispute. If the notified party responds within ten (10) business days that it is willing to engage in good-faith discussions, both parties shall promptly participate in such discussions. If a Dispute is not resolved within thirty (30) days after the Notice of Dispute is sent (or if the notified party fails to respond within ten (10) business days), either party may initiate arbitration as set forth below. If either party purports to initiate arbitration without first complying with this informal resolution procedure, the arbitration shall be paused until the informal resolution procedure has been completed.
 
 ### 15.3 Binding Individual Arbitration
 
-Any Dispute not resolved informally shall be referred to and finally resolved by binding arbitration administered by the **BVI International Arbitration Centre ("BVI IAC")** in accordance with its Arbitration Rules then in force, which rules are deemed incorporated by reference into this clause; provided, however, that the Company reserves the right, in its sole discretion, to seek injunctive or equitable relief in any court of competent jurisdiction to enforce this Agreement or prevent infringement of intellectual property or proprietary rights. The seat of arbitration shall be **Tortola, British Virgin Islands**, the tribunal shall consist of **three (3) arbitrators**, and the language of arbitration shall be **English**.
+Any Dispute not resolved informally shall be referred to and finally resolved by binding arbitration administered by the **BVI International Arbitration Centre ("BVI IAC")** in accordance with its Arbitration Rules then in force, which rules are deemed incorporated by reference into this clause; provided, however, that either party may seek injunctive relief in court to protect its intellectual property rights. The seat of arbitration shall be **Tortola, British Virgin Islands**, the tribunal shall consist of **three (3) arbitrators**, and the language of arbitration shall be **English**.
 
 ### 15.4 Class Action and Collective Arbitration Waiver
 
-You and the Company agree that any arbitration shall proceed solely on an **individual basis**. Neither you nor the Company may bring a claim as part of any class, group, collective, coordinated, consolidated, or mass arbitration ("**Collective Arbitration**"), including where two (2) or more similar claims are filed concurrently by or on behalf of claimants represented by the same or coordinating counsel. To the maximum extent permitted by law, neither party may consolidate, join, or coordinate disputes or arbitrate or litigate in any representative or private attorney general capacity, and all such rights are expressly and unconditionally waived. Any challenge to the validity of this paragraph shall be determined exclusively by the arbitrator.
+You and the Company agree that any arbitration shall proceed solely on an **individual basis**. Neither you nor the Company may bring a claim as part of any class, group, collective, coordinated, consolidated, or mass arbitration ("**Collective Arbitration**"). If 25 or more similar claims are filed, they will be administered under the arbitration provider’s mass arbitration rules. To the maximum extent permitted by law, neither party may consolidate, join, or coordinate disputes or arbitrate or litigate in any representative or private attorney general capacity, and all such rights are expressly and unconditionally waived. Any challenge to the validity of this paragraph shall be decided by a court. If this paragraph is found unenforceable, the affected claims shall proceed in court, not in arbitration.
 
 ### 15.5 Time Limitation and Enforcement Costs
 
-In no event shall any claim, action, or proceeding by you relating to the Extension or Company Services be instituted more than **two (2) years** after the cause of action arose. You will be liable for reasonable attorneys' fees and costs if the Company must take legal action to enforce this Agreement.
+In no event shall any claim, action, or proceeding by you relating to the Extension or Company Services be instituted more than **two (2) years** after the cause of action arose. The prevailing party in any action to enforce this Agreement may recover its reasonable attorneys’ fees and costs.
 
 ---
 
@@ -217,6 +219,8 @@ Certain jurisdictions do not allow the exclusion of certain warranties or the li
 
 To the maximum extent permitted by law, you expressly waive and release the Company Parties from any and all liability, claims, causes of action, or damages arising out of or relating to your use of the Extension and Company Services. If you are a California resident, you expressly waive **California Civil Code Section 1542**, which states: *"A general release does not extend to claims that the creditor or releasing party does not know or suspect to exist in his or her favor at the time of executing the release and that, if known by him or her, would have materially affected his or her settlement with the debtor or released party."*
 
+Nothing in this Agreement limits or excludes liability for fraud, gross negligence, wilful misconduct, death or personal injury, or any other liability that cannot be limited or excluded under applicable law.
+
 ---
 
 ## 19. Indemnity
@@ -227,7 +231,7 @@ You agree to defend, indemnify, and hold harmless the Company Parties from and a
 
 ## 20. Local Data and Backup Responsibility
 
-The Extension does **not** upload, store, or back up your private keys, passwords, account aliases, or local extension vaults to Company servers. You are solely responsible for creating, verifying, and safely storing offline backups of all signing and recovery keys and any other local data associated with your use of the Extension. **You agree that the Company shall have no liability to you whatsoever for any loss, deletion, or corruption of local extension data, keys, or backups (including upon browser reset, device failure, or extension uninstallation), and you waive any right of action against the Company arising therefrom.**
+The Extension does **not** upload, store, or back up your private keys, passwords, account aliases, or local extension vaults to Company servers. You are solely responsible for creating, verifying, and safely storing offline backups of all signing and recovery keys and any other local data associated with your use of the Extension. **Subject to Section 18, you agree that the Company shall have no liability to you whatsoever for any loss, deletion, or corruption of local extension data, keys, or backups (including upon browser reset, device failure, or extension uninstallation), and you waive any right of action against the Company arising therefrom.**
 
 ---
 
