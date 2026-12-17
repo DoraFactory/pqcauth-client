@@ -2,7 +2,7 @@
 
 **Last updated: December 13, 2026**
 
-This privacy policy ("Privacy Policy") describes Your privacy rights and explains how **Matsushiba Factory Ltd.** ("the Company", "We", "Us", or "Our") handles, processes, maintains, and discloses information when You install, access, or use the **Dora PQC Signer** browser extension and related signer functionality (the "Extension" or the "Services").
+This privacy policy ("Privacy Policy") describes Your privacy rights and explains how **Matsushiba Factory, Inc.** ("the Company", "We", "Us", or "Our") handles, processes, maintains, and discloses information when You install, access, or use the **Dora PQC Signer** browser extension and related signer functionality (the "Extension" or the "Services").
 
 This Privacy Policy does not apply to information collected by (a) Us offline, or (b) any third party, including through third-party wallets (such as Keplr), external websites, browser platforms (such as Google Chrome), or any other application or content that may interact with, link to, or be accessible through the Services.
 
@@ -14,7 +14,7 @@ Please read this Privacy Policy carefully to understand Our policies and practic
 
 The capitalized words shall have the following meanings as used in this Privacy Policy, whether they appear in singular or in plural:
 
-a. **Company** (referred to as either "the Company", "We", "Us", or "Our" in this Privacy Policy) means **Matsushiba Factory Ltd.**
+a. **Company** (referred to as either "the Company", "We", "Us", or "Our" in this Privacy Policy) means **Matsushiba Factory, Inc.**
 
 b. **Device** means any computer or device on which You install, access, or use the Extension.
 
@@ -32,7 +32,7 @@ g. **You** means the individual installing, accessing, or using the Services, or
 
 ## Children's Privacy
 
-The Services are not intended for children under 16 years of age. No one under age 16 may provide any Personal Data to or through the Services. We do not knowingly collect Personal Data from children under 16. If You are under 16, do not install, access, or use the Services or provide any information to Us without parental or guardian consent. By accessing or using the Services, You confirm that You are at least 16 years old or have obtained verifiable parental or guardian consent. If We learn We have collected or received Personal Data from a child under 16 without verification of parental consent, We will delete that information to the extent it is held by Us. If You believe We might have any information from or about a child under 16, please contact Us at **support@dorafactory.com**.
+The Services are not intended for anyone under 18 years of age (or the age of majority in their jurisdiction, if higher). We do not knowingly collect Personal Data from anyone under 18. If We learn that We have collected Personal Data from someone under 18, We will delete it to the extent it is held by Us. If You believe We might have such information, please contact Us at **vota-validators@dorafactory.org**.
 
 ---
 
@@ -129,7 +129,7 @@ We are committed to providing You rights regarding Your Personal Data held by Us
 
 Because Extension vaults, keys, grants, and preferences are stored solely on Your local Device, You can directly manage or delete them at any time by disconnecting websites, removing accounts inside the Extension's Settings, or uninstalling the Extension from Chrome. Please note that deletion or modification rights cannot apply to public, immutable data recorded on Dora Vota blockchains.
 
-To submit a privacy request regarding information held by Us (such as support emails), please email **support@dorafactory.com**. We will respond to the extent and within the time required by applicable law and reserve the right to refuse or deny a request in whole or in part as permitted by law. We may request specific information from You to verify Your identity (or an authorized agent's authority) before processing a request.
+To submit a privacy request regarding information held by Us (such as support emails), please email **vota-validators@dorafactory.org**. We will respond to the extent and within the time required by applicable law and reserve the right to refuse or deny a request in whole or in part as permitted by law. We may request specific information from You to verify Your identity (or an authorized agent's authority) before processing a request.
 
 Additional jurisdiction-specific notices for EU/UK residents, California residents, Nevada residents, and other US state residents are set forth below.
 
@@ -167,15 +167,15 @@ We may update this Privacy Policy from time to time to reflect changes to the Ex
 
 If You have any questions about this Privacy Policy (including the EU-UK Notice or US notices below), You may contact Us at:
 
-- **Company:** Matsushiba Factory Ltd.
-- **Email:** support@dorafactory.com
+- **Company:** Matsushiba Factory, Inc.
+- **Email:** vota-validators@dorafactory.org
 - **Website:** https://dorafactory.org
 
 ---
 
 ## Notice to EU and UK Data Subjects
 
-This "Notice to EU and UK Data Subjects" ("EU-UK Notice") applies solely to individuals located in the European Economic Area ("EEA") or the United Kingdom ("UK"). For purposes of this EU-UK Notice, **Matsushiba Factory Ltd.** is the controller of any Personal Data processed by Us. The registered office of the Company is located at **4th Floor, Water's Edge Building, Meridian Plaza, Road Town, Tortola, VG1110, British Virgin Islands**.
+This "Notice to EU and UK Data Subjects" ("EU-UK Notice") applies solely to individuals located in the European Economic Area ("EEA") or the United Kingdom ("UK"). For purposes of this EU-UK Notice, **Matsushiba Factory, Inc.** is the controller of any Personal Data processed by Us. The registered office of the Company is located at **251 Little Falls Drive, Wilmington, Delaware 19808, United States**.
 
 ### Collection, Use, Disclosure, and Transfer of Personal Data
 
@@ -189,11 +189,11 @@ Where We process Personal Data subject to the GDPR or UK GDPR (such as voluntary
 | :--- | :--- |
 | To provide the Services You request and respond to Your support inquiries | Performance of a contract with You |
 | To provide and maintain the Services and public node endpoints; to respond to Your inquiries; for security, abuse/DDoS prevention, and legal compliance | Legitimate interests of the Company and users in operating secure, reliable infrastructure and responding to user requests (where not overridden by Your fundamental rights), or compliance with legal obligations |
-| Where processing is based on Your consent | Your consent, which You may withdraw at any time by contacting **support@dorafactory.com** |
+| Where processing is based on Your consent | Your consent, which You may withdraw at any time by contacting **vota-validators@dorafactory.org** |
 
 ### Your Rights Under GDPR / UK GDPR
 
-Subject to applicable law and technical limitations (including local-only storage and public blockchain immutability), You may request to: (a) access, (b) correct, (c) delete, (d) restrict processing of, (e) receive a portable copy of, or (f) object to Our processing of Personal Data held by Us, by emailing **support@dorafactory.com**. Applicable law may require or permit Us to decline a request, in which case We will provide an explanation subject to legal restrictions.
+Subject to applicable law and technical limitations (including local-only storage and public blockchain immutability), You may request to: (a) access, (b) correct, (c) delete, (d) restrict processing of, (e) receive a portable copy of, or (f) object to Our processing of Personal Data held by Us, by emailing **vota-validators@dorafactory.org**. Applicable law may require or permit Us to decline a request, in which case We will provide an explanation subject to legal restrictions.
 
 You also have the right to lodge a complaint with the Data Protection Authority in the EU Member State where You reside, work, or where an alleged infringement occurred, or in the UK with the Information Commissioner's Office (https://ico.org.uk).
 
@@ -206,12 +206,12 @@ If You are a California resident, You may have additional rights under Californi
 - **California Shine the Light Law (Cal. Civ. Code § 1798.83):** We do not share Personal Data with unaffiliated third parties for their own direct marketing purposes.
 - **California Consumer Privacy Act ("CCPA") Notice at Collection:** Over the past 12 months, in connection with the Extension, the Company has not collected personal profiles, KYC identifiers, payment card details, or browsing histories. The limited categories of information that may be processed transiently or voluntarily are: (i) public blockchain identifiers (wallet addresses and public PQC keys) when interacting with Dora Vota endpoints; (ii) transient internet/network transport metadata (IP address / HTTP headers) on public node/CDN infrastructure; and (iii) contact details You voluntarily include if You email support. See *Use of Your Information*, *Disclosure of Your Information*, and *Retention of Your Information* above for purposes, disclosures, and retention.
 - **No Sale or Sharing:** We do not "sell" Personal Data as defined under California law, do not "share" Personal Data for cross-context behavioral advertising, do not collect sensitive Personal Data to infer characteristics about You, and do not use Automated Decisionmaking Technology ("ADMT") subject to CCPA opt-out rights.
-- **California Rights:** Subject to applicable exceptions, You may request to know, access, delete, or correct Personal Data held by Us, and You have the right not to be discriminated against for exercising Your CCPA rights, by emailing **support@dorafactory.com**.
+- **California Rights:** Subject to applicable exceptions, You may request to know, access, delete, or correct Personal Data held by Us, and You have the right not to be discriminated against for exercising Your CCPA rights, by emailing **vota-validators@dorafactory.org**.
 
 ### Nevada
 
-We do not engage in the "sale" of "covered information" for monetary consideration under Nevada law. Nevada residents may submit a preference to opt out of future sales by emailing **support@dorafactory.com**.
+We do not engage in the "sale" of "covered information" for monetary consideration under Nevada law. Nevada residents may submit a preference to opt out of future sales by emailing **vota-validators@dorafactory.org**.
 
 ### US State Supplement
 
-Depending on the US state in which You reside, and to the extent applicable to Personal Data held by Us, You may have rights under state privacy laws to confirm processing and access Personal Data, correct inaccuracies, request deletion, obtain a portable copy, opt out of targeted advertising/sale/profiling (which We do not conduct for the Extension), request disclosure categories, appeal a privacy request decision, or revoke consent, by contacting **support@dorafactory.com**.
+Depending on the US state in which You reside, and to the extent applicable to Personal Data held by Us, You may have rights under state privacy laws to confirm processing and access Personal Data, correct inaccuracies, request deletion, obtain a portable copy, opt out of targeted advertising/sale/profiling (which We do not conduct for the Extension), request disclosure categories, appeal a privacy request decision, or revoke consent, by contacting **vota-validators@dorafactory.org**.

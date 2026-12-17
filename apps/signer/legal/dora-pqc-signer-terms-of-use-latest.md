@@ -2,7 +2,7 @@
 
 **Last updated: December 13, 2026**
 
-This Terms of Use Agreement ("**Agreement**") constitutes a legally binding agreement made between you, whether personally or on behalf of an entity ("**user**" or "**you**"), and **Matsushiba Factory Ltd.**, a British Virgin Islands company (the "**Company**", "**we**", "**us**", or "**our**"), concerning your installation, access to, and use of the **Dora PQC Signer** Chrome browser extension and any related software interfaces, documentation, or public node endpoints made available by us in connection therewith (collectively, the "**Extension**" or the "**Company Services**").
+This Terms of Use Agreement ("**Agreement**") constitutes a legally binding agreement made between you, whether personally or on behalf of an entity ("**user**" or "**you**"), and **Matsushiba Factory, Inc.**, a Delaware corporation (the "**Company**", "**we**", "**us**", or "**our**"), concerning your installation, access to, and use of the **Dora PQC Signer** Chrome browser extension and any related software interfaces, documentation, or public node endpoints made available by us in connection therewith (collectively, the "**Extension**" or the "**Company Services**").
 
 **Note:** This Agreement contains a binding arbitration provision and class action waiver set forth below under the heading **"Disputes and Choice of Law"**. To the maximum extent permitted by law, you agree that disputes between you and the Company will be resolved by binding, individual arbitration, and you waive your right to a trial by jury or to participate as a plaintiff or class member in any purported class action, collective arbitration, or other representative proceeding.
 
@@ -14,7 +14,7 @@ Dora PQC Signer is a non-custodial browser extension that provides post-quantum 
 
 Supplemental terms, documentation, or policies (including the **Dora PQC Signer Privacy Policy**) that may be posted or referenced in connection with the Extension from time to time are hereby expressly incorporated into this Agreement by reference.
 
-The Extension is available worldwide, except in Excluded Jurisdictions. The Extension and Company Services are not intended for distribution to or use by any person or entity in any jurisdiction or country where such distribution or use would be contrary to law or regulation or which would subject the Company to any registration or licensing requirement within such jurisdiction or country ("**Excluded Jurisdictions**"), or by any person or entity barred from using the Extension or Company Services by export controls, economic sanctions, or other applicable laws ("**Excluded Individuals**"). Those who choose to install or use the Extension from other locations do so on their own initiative and are solely responsible for compliance with local laws, if and to the extent local laws are applicable.
+The Extension is available worldwide, except in Excluded Jurisdictions. The Extension and Company Services are not intended for distribution to or use by any person or entity in any jurisdiction or country where such distribution or use would be contrary to law or regulation or which would subject the Company to any registration or licensing requirement within such jurisdiction or country ("**Excluded Jurisdictions**"), or by any person or entity barred from using the Extension or Company Services by export controls, economic sanctions, or other applicable laws ("**Excluded Individuals**"). Excluded Jurisdictions include any country or region subject to comprehensive U.S. sanctions administered by the Office of Foreign Assets Control (“OFAC”) or to other U.S. sanctions or export controls, including Cuba, Iran, North Korea, and the Crimea, so-called Donetsk People’s Republic and Luhansk People’s Republic regions of Ukraine. Those who choose to install or use the Extension from other locations do so on their own initiative and are solely responsible for compliance with local laws, if and to the extent local laws are applicable.
 
 ---
 
@@ -22,9 +22,9 @@ The Extension is available worldwide, except in Excluded Jurisdictions. The Exte
 
 You may not install, access, or use the Extension or Company Services if you do not have legal capacity to enter into binding contracts, if you are resident in or accessing the Company Services from an Excluded Jurisdiction, or if you are an Excluded Individual.
 
-Persons under the age of 16 (or the applicable age of digital consent or majority in their jurisdiction if higher) are not permitted to use the Extension or Company Services. Minors who are otherwise eligible under applicable law may use the Company Services only with the express consent, supervision, and agreement of their parent or legal guardian.
+You must be at least 18 years old (or the age of majority in your jurisdiction, if higher) to use the Extension or Company Services.
 
-You accept and agree to be bound by this Agreement by installing, accessing, or using the Extension or Company Services. If you do not agree to abide by this Agreement, or to any future modifications to this Agreement, do not install, access, or continue to use the Extension or Company Services.
+You accept and agree to be bound by this Agreement by ticking the agreement box in the Extension and by installing, accessing, or using the Extension or Company Services. If you do not agree to abide by this Agreement, or to any future modifications to this Agreement, do not install, access, or continue to use the Extension or Company Services.
 
 ---
 
@@ -45,7 +45,7 @@ By installing, accessing, or using the Extension or Company Services, you repres
 
 a. you have full legal capacity and authority to enter into and comply with this Agreement;
 
-b. you are not an Excluded Individual and are not located in, organized in, or accessing the Company Services from an Excluded Jurisdiction, and you are not listed on any U.S., EU, UK, UN, or British Virgin Islands sanctions or restricted-party list;
+b. you are not an Excluded Individual and are not located in, organized in, or accessing the Company Services from an Excluded Jurisdiction, and you are not listed on any U.S. sanctions or restricted-party list, including OFAC’s Specially Designated Nationals and Blocked Persons List and the U.S. Department of Commerce Entity List;
 
 c. you will keep your device, signer password, and backup files secure and confidential, and accept sole responsibility for all activity carried out using your keys and wallets;
 
@@ -127,9 +127,9 @@ Subject to Section 18, notwithstanding anything else in this Agreement, **we acc
 
 ## 10. Intellectual Property Rights
 
-All rights, title, and interest in and to the Extension's compiled distributions, user interface designs, documentation, text, graphics, logos, icons, service names, and trademarks ("**Company Content**" and "**Marks**") are owned by or licensed to the Company and protected under British Virgin Islands and international intellectual property laws. Where specific source code repositories are made publicly available under an open-source license (such as the Apache License, Version 2.0), your use of that source code is governed by such open-source license, which does not grant any right to use the Company's Marks or trade dress.
+All rights, title, and interest in and to the Extension's compiled distributions, user interface designs, documentation, text, graphics, logos, icons, service names, and trademarks ("**Company Content**" and "**Marks**") are owned by or licensed to the Company and protected under United States and international intellectual property laws. Where specific source code repositories are made publicly available under an open-source license (such as the Apache License, Version 2.0), your use of that source code is governed by such open-source license, which does not grant any right to use the Company's Marks or trade dress.
 
-Company Content is provided "AS IS" and the Company reserves all rights not expressly granted to you. If you believe any material in the Extension infringes your intellectual property rights, please submit a written notice with sufficient details and contact information to **support@dorafactory.com**.
+Company Content is provided "AS IS" and the Company reserves all rights not expressly granted to you. If you believe any material in the Extension infringes your intellectual property rights, please submit a written notice with sufficient details and contact information to **vota-validators@dorafactory.org**.
 
 ---
 
@@ -177,17 +177,17 @@ If there is a dispute between you and any other user or third party (including a
 
 ### 15.2 Governing Law and Mandatory Informal Resolution
 
-All questions of law, rights, and remedies relating to the Extension, the Company Services, or this Agreement shall be governed by and construed in accordance with the **laws of the British Virgin Islands**, without regard to choice-of-law principles. Any dispute, controversy, or claim arising out of or in connection with the Extension, the Company Services, or this Agreement, including any question regarding its existence, validity, or termination (a "**Dispute**"), shall be resolved strictly in accordance with this Section 15.
+All questions of law, rights, and remedies relating to the Extension, the Company Services, or this Agreement shall be governed by and construed in accordance with the **laws of the Republic of Singapore**, without regard to choice-of-law principles. Any dispute, controversy, or claim arising out of or in connection with the Extension, the Company Services, or this Agreement, including any question regarding its existence, validity, or termination (a "**Dispute**"), shall be resolved strictly in accordance with this Section 15.
 
-Before initiating formal arbitration, you agree to attempt to resolve the Dispute informally by sending a written "**Notice of Dispute**" to **support@dorafactory.com** containing your name, contact information (and legal counsel's contact information, if represented), and sufficient details to evaluate the basis of the Dispute. If the notified party responds within ten (10) business days that it is willing to engage in good-faith discussions, both parties shall promptly participate in such discussions. If a Dispute is not resolved within thirty (30) days after the Notice of Dispute is sent (or if the notified party fails to respond within ten (10) business days), either party may initiate arbitration as set forth below. If either party purports to initiate arbitration without first complying with this informal resolution procedure, the arbitration shall be paused until the informal resolution procedure has been completed.
+Before initiating formal arbitration, you agree to attempt to resolve the Dispute informally by sending a written "**Notice of Dispute**" to **vota-validators@dorafactory.org** containing your name, contact information (and legal counsel's contact information, if represented), and sufficient details to evaluate the basis of the Dispute. If the notified party responds within ten (10) business days that it is willing to engage in good-faith discussions, both parties shall promptly participate in such discussions. If a Dispute is not resolved within thirty (30) days after the Notice of Dispute is sent (or if the notified party fails to respond within ten (10) business days), either party may initiate arbitration as set forth below. If either party purports to initiate arbitration without first complying with this informal resolution procedure, the arbitration shall be paused until the informal resolution procedure has been completed.
 
 ### 15.3 Binding Individual Arbitration
 
-Any Dispute not resolved informally shall be referred to and finally resolved by binding arbitration administered by the **BVI International Arbitration Centre ("BVI IAC")** in accordance with its Arbitration Rules then in force, which rules are deemed incorporated by reference into this clause; provided, however, that either party may seek injunctive relief in court to protect its intellectual property rights. The seat of arbitration shall be **Tortola, British Virgin Islands**, the tribunal shall consist of **three (3) arbitrators**, and the language of arbitration shall be **English**.
+Any Dispute not resolved informally shall be referred to and finally resolved by binding arbitration administered by the **Singapore International Arbitration Centre ("SIAC")** in accordance with the SIAC Arbitration Rules then in force, which rules are deemed incorporated by reference into this clause; provided, however, that either party may seek injunctive relief in court to protect its intellectual property rights. The seat of arbitration shall be **Singapore**, the tribunal shall consist of **one (1) arbitrator**, and the language of arbitration shall be **English**.
 
 ### 15.4 Class Action and Collective Arbitration Waiver
 
-You and the Company agree that any arbitration shall proceed solely on an **individual basis**. Neither you nor the Company may bring a claim as part of any class, group, collective, coordinated, consolidated, or mass arbitration ("**Collective Arbitration**"). If 25 or more similar claims are filed, they will be administered under the arbitration provider’s mass arbitration rules. To the maximum extent permitted by law, neither party may consolidate, join, or coordinate disputes or arbitrate or litigate in any representative or private attorney general capacity, and all such rights are expressly and unconditionally waived. Any challenge to the validity of this paragraph shall be decided by a court. If this paragraph is found unenforceable, the affected claims shall proceed in court, not in arbitration.
+You and the Company agree that any arbitration shall proceed solely on an **individual basis**. Neither you nor the Company may bring a claim as part of any class, group, collective, coordinated, consolidated, or mass arbitration ("**Collective Arbitration**"). If 25 or more similar claims are filed, they will be administered under the arbitration provider’s mass arbitration rules. To the maximum extent permitted by law, neither party may consolidate, join, or coordinate disputes or arbitrate or litigate in any representative or private attorney general capacity, and all such rights are expressly and unconditionally waived. Any challenge to the validity of this paragraph shall be decided by the courts of Singapore. If this paragraph is found unenforceable, the affected claims shall proceed in the courts of Singapore, not in arbitration.
 
 ### 15.5 Time Limitation and Enforcement Costs
 
@@ -237,7 +237,7 @@ The Extension does **not** upload, store, or back up your private keys, password
 
 ## 21. Notices, Electronic Contracting, and Miscellaneous
 
-- **Notices:** Any legal notices to the Company must be sent by email to **support@dorafactory.com** and shall be deemed delivered twenty-four (24) hours after sending, unless bounce/invalid-address notice is received.
+- **Notices:** Any legal notices to the Company must be sent by email to **vota-validators@dorafactory.org** and shall be deemed delivered twenty-four (24) hours after sending, unless bounce/invalid-address notice is received.
 - **Electronic Contracting:** By installing or using the Extension or electronically approving transactions or terms, you consent to electronic records and contracting and acknowledge your intent to be bound thereby. You waive any defense based on the electronic form of this Agreement or the lack of physical signatures.
 - **Miscellaneous:** This Agreement (together with the Dora PQC Signer Privacy Policy) constitutes the entire agreement between you and the Company regarding the Extension. Failure by the Company to enforce any right or provision is not a waiver. Section headings are for convenience only. You may not assign this Agreement without our prior written consent; the Company may assign its rights and obligations at any time. The Company shall not be liable for any delay, loss, or failure caused by events beyond its reasonable control (force majeure). If any provision is held invalid or unenforceable, it shall be severed and the remaining provisions shall remain in full force and effect. Nothing herein creates any joint venture, partnership, employment, or agency relationship. This Agreement shall not be construed against the Company by virtue of having drafted it.
 
@@ -247,7 +247,7 @@ The Extension does **not** upload, store, or back up your private keys, password
 
 For questions, notices, or complaints regarding the Extension or this Agreement, please contact:
 
-- **Company:** Matsushiba Factory Ltd.
-- **Registered Office:** 4th Floor, Water's Edge Building, Meridian Plaza, Road Town, Tortola, VG1110, British Virgin Islands
-- **Email:** support@dorafactory.com
+- **Company:** Matsushiba Factory, Inc.
+- **Registered Office:** 251 Little Falls Drive, Wilmington, Delaware 19808, United States
+- **Email:** vota-validators@dorafactory.org
 - **Website:** https://dorafactory.org
