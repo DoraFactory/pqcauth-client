@@ -111,7 +111,7 @@ function mountLegal() {
   // Dismissing the notice never prevents unlocking or exporting existing keys.
   document.addEventListener('click',e=>{
     if(current||!e.target.closest('button'))return;
-    if(e.target.closest('#choose-create,#restore,#create-key,#restart-draft,#save-restore,#import-confirm,#convert,#convert-account,#rotation-download,#keyring-host[data-keyring-state="setup"] .keyring-gate button.primary')){
+    if(e.target.closest('#choose-create,#restore,#create-key,#restart-draft,#save-restore,#import-confirm,#convert,#convert-account,#rotation-download')){
       e.preventDefault();e.stopImmediatePropagation();open();
     }
   },true);
@@ -119,13 +119,13 @@ function mountLegal() {
   chrome.storage.onChanged.addListener((changes,area)=>{
     if(area!=='local'||!Object.hasOwn(changes,consentKey))return;
     generation++;update(changes[consentKey].newValue);
-    if(!current)open();
+    if(changed)open();
   });
   const start=generation;
   local.get(consentKey).then(values=>{
     if(start!==generation)return;
     update(values[consentKey]);
-    if(!current)open();
-  }).catch(()=>{if(start===generation)open();});
+    if(changed)open();
+  }).catch(()=>{if(start===generation)update(undefined);});
 }
 mountLegal();
