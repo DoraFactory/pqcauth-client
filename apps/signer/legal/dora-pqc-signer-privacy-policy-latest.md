@@ -1,12 +1,12 @@
 # Dora PQC Signer Privacy Policy
 
-**Last updated December 13, 2026**
+**Last updated: December 13, 2026**
 
 This privacy policy ("Privacy Policy") describes Your privacy rights and explains how **Matsushiba Factory Ltd.** ("the Company", "We", "Us", or "Our") handles, processes, maintains, and discloses information when You install, access, or use the **Dora PQC Signer** browser extension and related signer functionality (the "Extension" or the "Services").
 
 This Privacy Policy does not apply to information collected by (a) Us offline, or (b) any third party, including through third-party wallets (such as Keplr), external websites, browser platforms (such as Google Chrome), or any other application or content that may interact with, link to, or be accessible through the Services.
 
-Please read this Privacy Policy carefully to understand Our policies and practices regarding Your information. By installing, accessing, or using the Services, You agree to this Privacy Policy. If You do not agree with Our policies and practices, do not install, access, or use the Services. This Privacy Policy may change from time to time (see *Changes to This Privacy Policy*).
+Please read this Privacy Policy carefully to understand Our policies and practices regarding Your information. This Privacy Policy explains how We handle information when You use the Services. If You do not agree with Our policies and practices, do not install, access, or use the Services. This Privacy Policy may change from time to time (see *Changes to This Privacy Policy*).
 
 ---
 
@@ -68,7 +68,7 @@ The Extension requests only the minimal Chrome permissions required for its core
 
 ### 4. Sensitive Data Notice and Blockchain Limitations
 
-Dora PQC Signer is **not** designed to collect government-issued identifiers, financial or payment account numbers, biometric data, browsing history, or other sensitive personal characteristics. Users should not submit such information through the Services or in communications; otherwise, doing so is at Your sole risk and the Company assumes no responsibility for how such information is used, disclosed, or otherwise handled.
+Dora PQC Signer is **not** designed to collect government-issued identifiers, financial or payment account numbers, biometric data, browsing history, or other sensitive personal characteristics. Users should not submit such information through the Services or in communications. If You do, We will delete it where practical.
 
 Please also note the following inherent limitations:
 
@@ -89,13 +89,13 @@ b. To respond to and manage Your voluntary support or privacy inquiries.
 
 c. To comply with any court order, law, regulation, investigation, subpoena, or other valid legal process or governmental request, in accordance with applicable law.
 
-d. To enforce or apply Our Terms of Use and other applicable agreements.
+d. To enforce or apply the [Dora PQC Signer Terms of Use](./dora-pqc-signer-terms-of-use-latest.md) and other applicable agreements.
 
 e. To protect the rights, property, security, or safety of the Company, Our users, or others.
 
 f. For business transfers: to evaluate or conduct a merger, divestiture, restructuring, reorganization, dissolution, or other sale or transfer of some or all of Our assets.
 
-We do not sell, rent, or use user data from the Extension for targeted advertising, profiling, creditworthiness, or lending purposes, in accordance with the Chrome Web Store User Data Policy.
+Our use of information received through the Extension adheres to the Chrome Web Store User Data Policy, including the Limited Use requirements. We do not sell user data or use or transfer it for personalized advertising, creditworthiness, or lending purposes.
 
 ---
 
@@ -111,7 +111,7 @@ c. **For Business Transfers:** In connection with, or during negotiations of, an
 
 d. **With Affiliates:** With Our parent company, subsidiaries, or entities under common control with Us, in which case such affiliates will be required to honor this Privacy Policy.
 
-e. **For Compliance and Legal Purposes:** To comply with any court order, law, or legal process (including governmental or regulatory requests); to enforce Our Terms of Use; to exercise or defend legal claims; to prevent or investigate possible wrongdoing; or to protect the rights, property, or safety of the Company or others. Because the Company does not possess or store Your private keys, signer passwords, recovery backup files, or local Extension vaults, We cannot access, recover, or produce them.
+e. **For Compliance and Legal Purposes:** To comply with any court order, law, or legal process (including governmental or regulatory requests); to enforce the [Dora PQC Signer Terms of Use](./dora-pqc-signer-terms-of-use-latest.md); to exercise or defend legal claims; to prevent or investigate possible wrongdoing; or to protect the rights, property, or safety of the Company or others. Because the Company does not possess or store Your private keys, signer passwords, recovery backup files, or local Extension vaults, We cannot access, recover, or produce them.
 
 f. **With Your Consent:** For any other purpose disclosed to You with Your consent.
 
@@ -119,7 +119,7 @@ f. **With Your Consent:** For any other purpose disclosed to You with Your conse
 
 ## Transfer of Your Personal Data
 
-The Services and public Dora Vota infrastructure operate globally. Any information processed by Us or Our infrastructure Service Providers (such as voluntary support emails or transient Technical Network Data) may be transferred to, processed, and maintained on servers located outside of Your state, province, country, or other governmental jurisdiction where data protection laws may differ from those in Your jurisdiction. By using the Services or submitting communications to Us, You acknowledge and consent to such transfers where legal and permissible.
+The Services and public Dora Vota infrastructure operate globally. Any information processed by Us or Our infrastructure Service Providers (such as voluntary support emails or transient Technical Network Data) may be transferred to, processed, and maintained on servers located outside of Your state, province, country, or other governmental jurisdiction where data protection laws may differ from those in Your jurisdiction. Where required by law, We use appropriate safeguards for such transfers, such as the EU Standard Contractual Clauses.
 
 ---
 
@@ -159,7 +159,7 @@ The Extension operates alongside independent third-party software and services (
 
 ## Changes to This Privacy Policy
 
-We may update this Privacy Policy from time to time to reflect changes to the Extension, newly supported Dora Vota networks, additional post-quantum cryptographic algorithms, or legal requirements. We will post the updated Privacy Policy at this URL and revise the "Last updated" date at the top of this page. Changes are effective when posted. Your continued installation or use of the Services after any changes are posted is deemed acceptance of those changes.
+We may update this Privacy Policy from time to time to reflect changes to the Extension, newly supported Dora Vota networks, additional post-quantum cryptographic algorithms, or legal requirements. We will post the updated Privacy Policy at this URL and revise the "Last updated" date at the top of this page. We will notify You of material changes within the Extension. Changes are effective when posted. Your continued installation or use of the Services after any changes are posted is deemed acceptance of those changes.
 
 ---
 
@@ -187,6 +187,7 @@ Where We process Personal Data subject to the GDPR or UK GDPR (such as voluntary
 
 | Processing Purpose | Legal Basis |
 | :--- | :--- |
+| To provide the Services You request and respond to Your support inquiries | Performance of a contract with You |
 | To provide and maintain the Services and public node endpoints; to respond to Your inquiries; for security, abuse/DDoS prevention, and legal compliance | Legitimate interests of the Company and users in operating secure, reliable infrastructure and responding to user requests (where not overridden by Your fundamental rights), or compliance with legal obligations |
 | Where processing is based on Your consent | Your consent, which You may withdraw at any time by contacting **support@dorafactory.com** |
 
