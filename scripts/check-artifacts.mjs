@@ -35,6 +35,15 @@ for (const dist of ['dist', 'dist-local', 'dist-store']) {
       assert.match(html, /Password used at export/);
     }
   }
+  for (const page of ['terms', 'privacy']) {
+    const html = await read('apps/signer/' + dist + '/' + page + '.html');
+    assert.match(html, /<h1>Dora PQC Signer/);
+    assert.match(html, /href="terms.html"/);
+    assert.match(html, /href="privacy.html"/);
+    assert.doesNotMatch(html, /<script|<iframe|href="https?:|src="https?:|\.md\)/i);
+    assert.equal(html, await read('apps/signer/dist-store/' + page + '.html'));
+  }
+  assert((await read('apps/signer/' + dist + '/legal.css')).length > 0);
   let expected;
   for (const suffix of ['', '-zh']) {
     const html = await read('apps/signer/' + dist + '/offline-signing-key-recovery' + suffix + '.html');
@@ -60,6 +69,9 @@ assert.deepEqual(publicManifest.host_permissions.toSorted(), [
   explorer + '/*', 'https://vota-testnet-rest.dorafactory.org/*', 'https://vota-testnet-rpc.dorafactory.org/*',
 ].toSorted());
 assert.deepEqual(signerManifest, publicManifest);
+assert.deepEqual(publicManifest.permissions, ['storage']);
+assert.equal(publicManifest.optional_permissions, undefined);
+assert.equal(publicManifest.optional_host_permissions, undefined);
 const signerId = createHash('sha256').update(Buffer.from(publicManifest.key, 'base64')).digest('hex')
   .slice(0, 32).replace(/[0-9a-f]/g, digit => String.fromCharCode(97 + parseInt(digit, 16)));
 assert.equal(signerId, UNPACKED_SIGNER_ID, 'Unpacked identity must match the manifest key');
@@ -92,6 +104,7 @@ assert.deepEqual(JSON.parse(await read('apps/signer/dist-store/manifest.json')),
 for(const entry of ['worker','approve','manager','popup']){
   const storeBundle=await read('apps/signer/dist-store/'+entry+'.js');
   assert.equal(storeBundle,await read('apps/signer/dist/'+entry+'.js'));
+  assert.doesNotMatch(storeBundle, /clipboard\.read|sendBeacon\(|sentry\.io|google-analytics\.com/i);
   assert(!storeBundle.includes('127.0.0.1'),entry+' contains a loopback address in the public release');
 }
 // Every signer surface must ship the shared design and offline font assets.

@@ -1,3 +1,4 @@
+import {buildLegalPages} from './legal-pages.mjs';
 import { build } from 'esbuild';
 import { copyFile, cp, mkdir, chmod, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +14,7 @@ const outdir = store ? 'dist-store' : publicTestnet ? 'dist' : 'dist-local';
 const conditions = publicTestnet ? [] : ['local-development'];
 await rm(outdir, { recursive: true, force: true });
 await mkdir(outdir, { recursive: true });
+await buildLegalPages(outdir);
 
 const manifest = JSON.parse(await readFile('manifest.json', 'utf8'));
 // Chrome host patterns cover the host; the worker also checks the exact origin and port.

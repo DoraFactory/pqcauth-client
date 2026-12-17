@@ -711,3 +711,31 @@ html.signer-manager-document{min-width:320px;background:#060609}
 .password-field>input[type=text]+.password-eye{color:var(--orange-text)}
 .password-field>button.password-eye:hover:not(:disabled){background:var(--ghost-bg);color:var(--ink)}
 .password-field>button.password-eye:focus-visible{outline:2px solid var(--orange);outline-offset:-2px}
+
+dialog.legal-review{
+  box-sizing:border-box;width:min(380px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);
+  margin:auto;padding:21px;border-radius:20px;border:1px solid var(--line-strong);
+  background:#15151c;color:var(--ink);box-shadow:0 20px 70px #0008;text-align:left;
+}
+.legal-review::backdrop{background:#07070ac9;backdrop-filter:blur(7px)}
+.legal-brand{display:flex;align-items:center;gap:9px;font:700 15px/1.3 var(--font-copy)}
+.legal-brand img{width:28px;height:28px}
+.legal-review h2{margin:19px 0 7px;font:700 21px/1.25 var(--font-copy);letter-spacing:-.03em}
+.legal-review p,.legal-settings p{font:400 13px/1.5 var(--font-copy);color:var(--ink-2);margin:0}
+.legal-docs{display:grid;grid-template-columns:1fr auto;align-items:center;margin:16px 0;border:1px solid var(--line);border-radius:13px;background:var(--ghost-bg)}
+.legal-docs a{color:var(--ink);font:600 14px/20px var(--font-copy);padding:13px;text-decoration:none}
+.legal-docs a::after{content:' ↗';color:var(--orange-text)}
+.legal-docs a:hover{text-decoration:underline}
+.legal-docs small{color:var(--ink-2);padding-right:13px;font-size:12px}
+.legal-docs a:nth-of-type(2),.legal-docs small:last-child{border-top:1px solid var(--line)}
+.legal-docs small{align-self:stretch;display:flex;align-items:center}
+.legal-review h2:focus{outline:none}
+.legal-review .legal-check{display:flex;align-items:flex-start;gap:10px;font:500 14px/1.5 var(--font-copy);color:var(--ink);cursor:pointer}
+.legal-check input[type=checkbox]{width:18px;height:18px;min-height:0;margin:2px 0 0;flex:none;accent-color:var(--orange)}
+.legal-review p.legal-note{font-size:12px;margin:9px 0 18px 28px}
+.legal-review button{width:100%;margin:0}
+.legal-review button.legal-later,.legal-settings .legal-review-link{border:0;background:transparent;box-shadow:none;color:var(--ink-2);min-height:36px;padding:8px;margin:6px 0 -7px}
+.legal-settings{margin:18px 0}
+.legal-settings h2{font-size:14px}
+.legal-settings .legal-docs{margin:8px 0}
+.legal-review :focus-visible,.legal-settings a:focus-visible{outline:2px solid var(--orange);outline-offset:2px}

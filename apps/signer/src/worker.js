@@ -1,3 +1,4 @@
+import { acceptConsent, isCurrent, readConsent } from './legal.js';
 import { ACTIONS, SIGNER_IDLE_MS, SIGNER_SETUP_MAX_MS } from '@dorafactory/pqcauth-sdk/signer-config';
 import { SignerChain, assertOperationAllowed } from '@dorafactory/pqcauth-sdk/signer-chain';
 import { validateExternal,isApprovalSender,PendingApproval,grantKey } from './gateway.js';
@@ -59,6 +60,13 @@ async function handleKeyring(message,sender,receivedEpoch,receivedReview,reviewe
   await trustedPage(sender);
   const {action,args={}}=message;
   if(action==='status')return signerStatus();
+  if(action==='acceptLegal'){
+    if(new URL(sender.url).pathname==='/approve.html')await approvalContext(message,sender);
+    return acceptConsent(chrome.storage.local,args);
+  }
+  if(['setup','create','restartDraft','verifyRestore','saveRestore','import','migrate','rotationBackup'].includes(action)){
+    if(!isCurrent(await readConsent(chrome.storage.local)))throw Error('Review and accept the current terms first.');
+  }
   if(action==='focusRequest'){
     const p=approvals.current;if(!p||Date.now()>=p.expires)return false;
     if(args.owner&&p.request.args.owner!==args.owner)throw Error('Another account has an open request. Complete or cancel it first.');
@@ -357,6 +365,23 @@ function connectionStatus(id,sender) {
   if (!completed || !sameRequester(completed.sender,sender)) throw Error('Connection interrupted. Reconnect in Explorer.');
   return completed.response;
 }
+async function approvalBounds(windowId) {
+  const size = {width:420, height:680};
+  if (!Number.isInteger(windowId) || windowId < 0) return size;
+  try {
+    const {left, top, width, height, state} = await chrome.windows.get(windowId);
+    if (state === 'minimized' || ![left, top, width, height].every(Number.isInteger)) return size;
+    // Keep global coordinates signed for displays left of or above the primary one.
+    return {
+      ...size,
+      left: left + Math.max(0, width - size.width - 16),
+      top: top + Math.min(48, Math.max(0, height - size.height)),
+    };
+  } catch {
+    return size;
+  }
+}
+
 chrome.runtime.onMessageExternal.addListener((message,sender,reply)=>{
   (async()=>{
     validateExternal(message,sender);
@@ -407,7 +432,9 @@ chrome.runtime.onMessageExternal.addListener((message,sender,reply)=>{
     try {
       let win;
       try {
-        win = await chrome.windows.create({url,type:'popup',width:420,height:680,focused:true});
+        const bounds = await approvalBounds(sender.tab.windowId);
+        if (approvals.current !== p) return;
+        win = await chrome.windows.create({url,type:'popup',...bounds,focused:true});
       } catch {
         if (approvals.current !== p) return;
         const tab = await chrome.tabs.create({url,active:true,windowId:sender.tab.windowId});

@@ -1,3 +1,5 @@
+import {consentKey,revision,isCurrent} from '../src/legal.js';
+const consent=()=>({agreed:true,checkedAt:Date.now(),revision});
 import {secp256k1} from '@noble/curves/secp256k1.js';
 import {sha256} from '@noble/hashes/sha2.js';
 import {ripemd160} from '@noble/hashes/legacy.js';
@@ -27,6 +29,15 @@ test('actual worker grants only after popup completion; getAccount returns publi
   assert.equal(saved[grantKey(N.origin,wallet.owner)],undefined);
   const invoke=(action,args={})=>internal('keyring',win,{action,args});
   const password='synthetic-master-R8mQ2vK9xT4pN7zF6bW3jH5c';
+  assert.equal((await invoke('setup',{password,confirm:password})).ok,false);
+  for(const action of ['create','restartDraft','verifyRestore','saveRestore','import','migrate','rotationBackup'])
+    assert.match((await invoke(action)).error,/accept the current terms/);
+  for(const args of [{...consent(),agreed:false},{...consent(),revision:'old'},{...consent(),checkedAt:0}])
+    assert.equal((await invoke('acceptLegal',args)).ok,false);
+  assert.equal(saved[consentKey],undefined);
+  const agreed=await invoke('acceptLegal',consent());
+  assert.equal(isCurrent(agreed.result),true);
+  assert.deepEqual(saved[consentKey],agreed.result);
   assert.equal((await invoke('setup',{password,confirm:password})).ok,true);
   assert.equal((await invoke('create',{name:'   '})).ok,false);
   assert.equal(saved[vaultKey(wallet.owner)],undefined);
@@ -175,8 +186,10 @@ test('actual worker verifies registered backup before setup and saves only after
     SignerChain.prototype.snapshot=async()=>fakeChain(legacy,true).snapshot();
     SignerChain.prototype.query=async()=>({key:{owner:wallet.owner,key_id:'2',role:'KEY_ROLE_RECOVERY',status:'KEY_STATUS_LIVE',algorithm:'ALGORITHM_ML_DSA_65',public_key:legacy.recoveryPublicKey}});
     assert.equal((await invoke('status')).result.exists,false);
-    const wrong=await invoke('verifyRestore',{record:legacy.records.signing,password:'wrong'});assert.equal(wrong.ok,false);assert.deepEqual(saved,{});
-    const checked=await invoke('verifyRestore',{record:legacy.records.signing,password:'old-password'});assert.deepEqual(checked,{ok:true,result:true});assert.deepEqual(saved,{});
+    assert.equal((await invoke('acceptLegal',consent())).ok,true);
+    const beforeVerify=structuredClone(saved);
+    const wrong=await invoke('verifyRestore',{record:legacy.records.signing,password:'wrong'});assert.equal(wrong.ok,false);assert.deepEqual(saved,beforeVerify);
+    const checked=await invoke('verifyRestore',{record:legacy.records.signing,password:'old-password'});assert.deepEqual(checked,{ok:true,result:true});assert.deepEqual(saved,beforeVerify);
     assert.equal((await invoke('saveRestore')).ok,false,'cannot save without an unlocked root');
     const password='q7!Rm2@Vx9#Lp4z';assert.equal((await invoke('setup',{password,confirm:password})).ok,true);
     const imported=await invoke('saveRestore',{name:'Cold account'});assert.equal(saved[nameKey(wallet.owner)],'Cold account');assert.equal(imported.ok,true);assert.equal(imported.result.signingPublicKey,legacy.signingPublicKey);
@@ -381,6 +394,7 @@ test('trusted worker selects algorithms at a pinned height and withholds invalid
       assert.match((await external('connect',{...wallet,[field]:2})).error,/fields/);
     }
     await begin('connect',wallet);await must('lock');await pending;reset();await begin('connect',wallet);
+    await must('acceptLegal',consent());
     await must('setup',{password,confirm:password});
     let state=fakeChain(null).state;
     SignerChain.prototype.snapshot=async()=>structuredClone(state);
@@ -522,6 +536,7 @@ test('worker migration returns the same redacted recovery metadata as accountVie
   try{
     for(const k of Object.keys(saved))delete saved[k];
     const password='q7!Rm2@Vx9#Lp4z';
+    assert.equal((await invoke('acceptLegal',consent())).ok,true);
     assert.equal((await invoke('setup',{password,confirm:password})).ok,true);
     const legacy=await oldPasswordVault();
     legacy.verified.recovery=false;
@@ -538,4 +553,27 @@ test('worker migration returns the same redacted recovery metadata as accountVie
     await internal('reject',win);await q.done;
     for(const k of Object.keys(saved))delete saved[k];Object.assign(saved,original);
   }
+});
+
+test('approval popup follows the requesting browser window across displays',async()=>{
+  const get=chrome.windows.get;
+  try {
+    for(const [bounds,left,top] of [
+      [{left:100,top:50,width:1280,height:900},944,98],
+      [{left:-1920,top:-900,width:1600,height:700},-756,-880],
+      [{left:30,top:40,width:400,height:600},30,40],
+      [null,undefined,undefined],
+    ]){
+      let queried;
+      chrome.windows.get=async id=>{queried=id;if(!bounds)throw Error('Unavailable');return bounds;};
+      const sender={...from,tab:{...from.tab,windowId:75}};
+      const done=new Promise(resolve=>listeners.external({channel:SIGNER_CHANNEL,method:'connect',args:wallet},sender,resolve));
+      await flush();
+      const win=windows.at(-1);
+      assert.equal(queried,75);
+      assert.deepEqual([win.left,win.top,win.width,win.height],[left,top,420,680]);
+      listeners.windowRemoved(win.id);
+      assert.equal((await done).ok,false);
+    }
+  } finally {chrome.windows.get=get;}
 });

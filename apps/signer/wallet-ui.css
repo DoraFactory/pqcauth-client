@@ -1,7 +1,7 @@
 /* Wallet popup and full-page manager layout in Quantum Obsidian. */
-html.signer-toolbar-document{width:376px;min-width:376px;height:600px;overflow:hidden;background:var(--paper)}
-.signer-toolbar-document .signer-wallet{width:376px;min-width:376px;max-width:none;height:600px;max-height:600px}
-.signer-wallet{width:376px;height:600px;max-height:600px;background-color:var(--paper);background-image:radial-gradient(420px 220px at 96% -40px,rgba(255,130,0,.09),transparent 72%)}
+html.signer-toolbar-document{width:384px;height:520px;overflow:hidden;background:var(--paper)}
+.signer-toolbar-document .signer-wallet{width:100%;height:100%;max-width:none}
+.signer-wallet{background-color:var(--paper);background-image:radial-gradient(420px 220px at 96% -40px,rgba(255,130,0,.09),transparent 72%)}
 .signer-wallet .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .signer-wallet svg{width:20px;height:20px;flex:none}
 .signer-wallet>header.wallet-brandbar{flex-shrink:0;justify-content:space-between;height:54px;padding:0 16px;background:rgba(10,10,13,.92);border-bottom:1px solid var(--line)}

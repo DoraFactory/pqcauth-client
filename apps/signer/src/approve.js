@@ -1,3 +1,4 @@
+import './legal-ui.js';
 import {algorithmName, supportsSlh, readAlgorithm, readCreateAlgorithms, syncCreateRecovery, renderAlgorithmChoices, assertChainAlgorithm} from './algorithm-ui.js';
 import { downloadBackup } from './download.js';
 import {exportOptions,needsRecoveryPassword,resetExport} from './backup-form.js';
