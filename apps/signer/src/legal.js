@@ -1,7 +1,7 @@
 // A document change must be reviewed and versioned before it can ship.
 export const documents = {
   terms: { version: '2026-12-13.r3', hash: '0fa446b4bb51cfefffa67ddf2cd6e3faab6405827aa9c23682ae426ac81eb9bd' },
-  privacy: { version: '2026-12-13.r3', hash: '740552b4b5f95a48a1ed030fbf4125f6a99a250d691bc49b471f2af9503fdfce' },
+  privacy: { version: '2026-12-13.r6', hash: 'a261c7c3a0e93c5f20df073298837f078ca9dc28df28c46dada4d8f1bb257de5' },
 };
 export const consentKey = 'legal:acceptance';
 export const revision = documents.terms.hash + ':' + documents.privacy.hash;

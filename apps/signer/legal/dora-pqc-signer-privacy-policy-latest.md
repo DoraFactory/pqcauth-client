@@ -47,7 +47,8 @@ The Extension uses Chrome's local storage (`chrome.storage.local` and extension-
 - **Encrypted Signing Key Vaults:** Your post-quantum signing private keys (across supported PQC algorithms, including ML-DSA and future supported PQC schemes), encrypted locally with Your chosen signer password.
 - **Signer Password:** Used solely for local encryption and unlocking (with automatic locking after 5 minutes of inactivity). It is never stored in plaintext and never leaves Your browser.
 - **Backup Files:** Local signing and recovery backup files are generated, parsed, and verified locally on Your Device. Recovery private keys are intended for offline storage by You and are not retained in the Extension's storage after setup verification.
-- **Local Account Metadata & Preferences:** Public wallet addresses (`dora1...`), network identifiers (Mainnet / Testnet), algorithm metadata, optional local account aliases, backup verification state, authorized Explorer connection grants, and interface preferences (display language and dark/light theme, including local reading of browser language settings for initial display).
+- **Local Account Metadata & Preferences:** Public wallet addresses (`dora1...`), network identifiers (Mainnet / Testnet), algorithm metadata, optional local account aliases, backup verification state, authorized Explorer connection grants, and interface preferences (display language, including local reading of browser language settings for initial display).
+- **Legal Agreement Records:** We store the version numbers and cryptographic hashes of the Terms of Use and Privacy Policy, along with the dates and times when You checked the agreement box and confirmed Your acceptance. These records, including those for previously accepted versions, are stored locally on Your Device and are not transmitted to Our servers.
 - **Clipboard Copy Actions:** Only when You explicitly click to copy a public address or key fingerprint does the Extension write that text to Your clipboard. The Extension does not read Your clipboard.
 
 ### 2. Information Transmitted When Using the Extension
@@ -137,9 +138,9 @@ Additional jurisdiction-specific notices for EU/UK residents, California residen
 
 ## Retention of Your Information
 
-a. **Local Extension Data:** Stored solely on Your Device until You remove accounts or uninstall the Extension.
+a. **Local Extension Data:** Account-specific data is stored solely on Your Device until You remove the corresponding account, clear the Extension's local storage, or uninstall the Extension. Removing an account does not delete Your legal agreement acceptance records. These records, including those for previously accepted versions, remain on Your Device until You clear the Extension's local storage or uninstall the Extension.
 
-b. **Company-Held Records:** To the extent We receive any Personal Data (such as voluntary support communications) or transient Technical Network Data on public infrastructure, We retain it only for as long as reasonably necessary for operational, security, legal compliance, dispute resolution, or enforcement purposes, and may retain records longer if required by law or in connection with a complaint or potential legal claim.
+b. **Company-Held Records:** To the extent We receive any Personal Data (such as voluntary support communications) or transient Technical Network Data on public infrastructure, We retain it only for as long as reasonably necessary for operational, security, legal compliance, dispute resolution, or enforcement purposes, and may retain records longer if required by law or in connection with a complaint or potential legal claim. Node, reverse-proxy, CDN, and hosting access logs are kept for up to 30 days, unless needed longer to investigate a security incident or meet a legal obligation.
 
 ---
 
