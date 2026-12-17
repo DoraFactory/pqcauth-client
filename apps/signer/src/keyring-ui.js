@@ -1,3 +1,4 @@
+import { revision, isCurrent } from './legal.js';
 import { keyringCall, trackSignerActivity } from './keyring-client.js';
 import { translate } from '../../playground/i18n.js';
 import { assessPassword, generateStrongPassword } from '@dorafactory/pqcauth-core/password';
@@ -54,7 +55,27 @@ export function mountKeyring(host,onChange=()=>{},options={}){
   strength.setAttribute('aria-live','polite');match.setAttribute('aria-live','polite');
   password.setAttribute('aria-describedby',requirements.id+' '+strength.id);confirm.setAttribute('aria-describedby',match.id);
   feedback.className='keyring-feedback';feedback.setAttribute('role','status');strength.className='keyring-strength';
-  panel.append(title,help,restoreSteps,oldPasswordHelp,label,passwordField(password),requirements,strength,tools,confirmLabel,passwordField(confirm),match,feedback,submit,retry);host.append(bar,panel);
+  const agreement=node('label'),check=node('input'),sentence=node('span');
+  const lead=node('span'),terms=node('a'),join=node('span'),privacy=node('a'),end=node('span');
+  agreement.className='setup-agreement';
+  check.id='setup-consent';check.type='checkbox';check.autocomplete='off';
+  terms.href='terms.html';privacy.href='privacy.html';
+  for(const a of [terms,privacy]){a.target='_blank';a.rel='noopener noreferrer';}
+  sentence.append(lead,terms,join,privacy,end);
+  agreement.append(check,sentence);
+  let checkedAt=0;
+  check.onchange=()=>{checkedAt=check.checked?Date.now():0;render();};
+  function renderAgreement(){
+    agreement.hidden=blocked()||state.exists;
+    check.disabled=busy||agreement.hidden;
+    const zh=document.documentElement.lang==='zh-CN';
+    lead.textContent=zh?'我已阅读并同意《':'I have read and agree to the ';
+    terms.textContent=tr('Terms of Use');
+    join.textContent=zh?'》和《':' and ';
+    privacy.textContent=tr('Privacy Policy');
+    end.textContent=zh?'》。':'.';
+  }
+  panel.append(title,help,restoreSteps,oldPasswordHelp,label,passwordField(password),requirements,strength,tools,confirmLabel,passwordField(confirm),match,feedback,agreement,submit,retry);host.append(bar,panel);
   // Export and verification forms reset independently of the unlock panel.
   const observer=new MutationObserver(changes=>{
     for(const {target} of changes)fields.get(target)();
@@ -69,7 +90,7 @@ export function mountKeyring(host,onChange=()=>{},options={}){
   lockWarning.className='request-feedback keyring-lock-warning';lockWarning.hidden=true;lockWarning.append(lockText,lockConfirm,lockBack);host.append(lockWarning);
   lockBack.onclick=()=>{lockWarning.hidden=true;};
   function setFeedback(source){feedbackSource=source;feedback.textContent=tr(source);}
-  function clear(){password.value='';confirm.value='';password.type=confirm.type='password';attempted=false;}
+  function clear(){check.checked=false;checkedAt=0;password.value='';confirm.value='';password.type=confirm.type='password';attempted=false;}
   function blocked(){return state.loading||loadError||state.recoveryRequired||accountState==='loading'||accountState==='error';}
   function render(){
     const waiting=state.loading||accountState==='loading',failed=loadError||accountState==='error',restore=state.recoveryRequired;
@@ -79,7 +100,7 @@ export function mountKeyring(host,onChange=()=>{},options={}){
     bar.hidden=state.loading||!state.exists;panel.hidden=!!state.unlocked;
     badge.textContent=tr(state.unlocked?'Signer unlocked':state.exists?'Signer locked':'First-time setup');lock.hidden=!state.unlocked;
     title.textContent=tr(waiting?'Checking existing keys…':failed?'Unable to check saved keys':restore?'Local keyring unavailable':state.exists?'Unlock your signer':existing?'Keep your existing PQC keys':accountState==='registered'?'Restore your registered key':'Create signer password');
-    help.textContent=tr(waiting?'Checking this account before offering any setup options.':failed?'Saved-key status is unavailable. No new keys will be created.':restore?'The local keyring is missing. Use your original working profile or import your backup in a separate browser profile.':state.exists?'One password unlocks all accounts in this signer.':existing?'Your PQC keys are already saved. Set one signer unlock password, then enter the old key password once to update their encryption. The keys and registered account stay the same.':accountState==='registered'?'This account already has registered PQC keys. Set a local unlock password, then import the matching signing backup. No new PQC key will be created.':'One password protects the keys stored in this signer.');
+    help.textContent=tr(waiting?'Checking this account before offering any setup options.':failed?'Saved-key status is unavailable. No new keys will be created.':restore?'The local keyring is missing. Use your original working profile or import your backup in a separate browser profile.':state.exists?'One password unlocks all accounts in this signer.':existing?'Your PQC keys are already saved. Set one signer unlock password, then enter the old key password once to update their encryption. The keys and registered account stay the same.':accountState==='registered'?'This account already has registered PQC keys. Set a local unlock password, then import the matching signing backup. No new PQC key will be created.':'One password protects your signer keys.');
     if(restoring){title.textContent=tr('Set up this device');help.textContent=tr('Your account is already registered, but its signing key is not saved in this extension. First create a password to protect imported keys on this device. No new PQC key will be created.');}
     restoreSteps.hidden=oldPasswordHelp.hidden=!restoring;
     deviceStep.textContent=tr('Set a new password for this device');backupStep.textContent=tr('Import your backup file');
@@ -119,7 +140,8 @@ export function mountKeyring(host,onChange=()=>{},options={}){
     match.textContent=mismatch?tr('Passwords do not match. Enter the same password again.'):'';
     match.className='keyring-strength validation-error';
     password.setAttribute('aria-invalid',String(invalid));confirm.setAttribute('aria-invalid',String(mismatch));
-    submit.disabled=busy||blocked();
+    renderAgreement();
+    submit.disabled=busy||blocked()||(!state.exists&&(!check.checked||!checkedAt));
     password.disabled=confirm.disabled=generate.disabled=lock.disabled=busy;
     for(const sync of fields.values())sync();
   }
@@ -134,9 +156,19 @@ export function mountKeyring(host,onChange=()=>{},options={}){
     if(!password.value){setFeedback('Enter your signer password to continue.');password.focus();return;}
     if(!state.exists&&!assessPassword(password.value).ok){password.focus();return;}
     if(!state.exists&&password.value!==confirm.value){setFeedback('Confirm the same password to continue.');confirm.focus();return;}
+    const setup=!state.exists;
+    if(setup&&(!check.checked||!checkedAt)){check.focus();return;}
     busy=true;render();
     let value=password.value,confirmation=confirm.value;
-    try{await keyringCall(state.exists?'unlock':'setup',{password:value,confirm:confirmation},options.requestId);clear();await refresh();}
+    try{
+      if(setup){
+        const record=await keyringCall('acceptLegal',{agreed:true,checkedAt,revision},options.requestId);
+        if(!isCurrent(record))throw Error('Could not save your agreement. Check the box and try again.');
+        if(closed||blocked()||state.exists||!check.checked)return;
+      }
+      await keyringCall(setup?'setup':'unlock',{password:value,confirm:confirmation},options.requestId);
+      clear();await refresh();
+    }
     catch(e){clear();setFeedback(e.message);}finally{value='';confirmation='';busy=false;render();}
   };
   lockConfirm.onclick=async()=>{try{await keyringCall('lock',{},options.requestId);lockWarning.hidden=true;await refresh();}catch(e){setFeedback(e.message);}};

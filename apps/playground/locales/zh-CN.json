@@ -72,7 +72,7 @@
   "Your signing key was verified. Set a device password to save it here.": "签名密钥已验证。请设置设备密码以加密保存在此设备上。",
   "The local keyring is missing. Use your original working profile or import your backup in a separate browser profile.": "本机密钥库缺失。请使用原来可用的浏览器配置，或在另一个浏览器配置中导入备份。",
   "Signer keyring is missing. Restore from your backups.": "签名器密钥库缺失，请从备份恢复。",
-  "One password protects the keys stored in this signer.": "一个密码保护此签名器内保存的密钥。",
+  "One password protects your signer keys.": "一个密码保护此签名器内保存的密钥。",
   "Select the file you just downloaded to verify its key.": "选择刚下载的文件以核对密钥。",
   "This file contains an unencrypted private key. Anyone with the file can use the key.": "此文件包含明文私钥。持有文件的人即可使用这把密钥。",
   "Download private key file": "下载密钥文件",

@@ -739,3 +739,14 @@ dialog.legal-review{
 .legal-settings h2{font-size:14px}
 .legal-settings .legal-docs{margin:8px 0}
 .legal-review :focus-visible,.legal-settings a:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+
+.keyring-gate label.setup-agreement:not([hidden]){
+  display:flex;align-items:flex-start;gap:9px;margin:14px 0 0;
+  font:400 13px/19px var(--font-copy);color:var(--ink-2);cursor:pointer
+}
+.keyring-gate .setup-agreement input[type=checkbox]{
+  flex:none;width:16px;height:16px;min-height:0;margin:2px 0 0;padding:0;accent-color:var(--orange);cursor:pointer
+}
+.setup-agreement a{color:var(--orange);font-weight:600;white-space:nowrap;text-underline-offset:3px}
+.setup-agreement a:hover,.setup-agreement a:focus-visible{text-decoration:underline}
+.setup-agreement>span{text-wrap:balance}
