@@ -13,7 +13,7 @@ function fixture(exists=false,extra={},options={}){
 }
 test('signer setup requires strong matching password; generated value clears after setup',async()=>{
   const f=fixture();await f.flush();agree(f);const p=f.get('signer-password'),c=f.get('signer-password-confirm');p.value=c.value='MissingSymbol123456';p.oninput();assert.equal(f.button('Create password').disabled,false);await f.button('Create password').onclick();assert.equal(f.calls.some(x=>x.action==='setup'),false);assert.equal(p.attributes['aria-invalid'],'true');
-  f.button('Generate strong password').onclick();const generated=p.value;assert.match(generated,/^[A-Za-z0-9_-]{43}A1!$/);assert.equal(c.value,'');
+  f.button('Generate').onclick();const generated=p.value;assert.match(generated,/^[A-Za-z0-9_-]{43}A1!$/);assert.equal(c.value,'');
   c.value=generated;c.oninput();assert.equal(f.button('Create password').disabled,false);await f.button('Create password').onclick();assert.equal(f.panel().hidden,true);assert.equal(p.value,'');assert.equal(c.value,'');assert.equal(f.calls.filter(x=>x.action==='setup').length,1);
 });
 test('unlock failure clears input; successful session exposes lock and expiry returns to unlock',async()=>{
@@ -28,7 +28,10 @@ test('matching short passwords explain exact shortfall and never call setup; mis
   const f=fixture();await f.flush();agree(f);const p=f.get('signer-password'),c=f.get('signer-password-confirm');
   p.value=c.value='test-only-12';p.oninput();assert.match(f.get('signer-password-strength').textContent,/12\/15/);
   await f.button('Create password').onclick();assert.equal(f.calls.some(x=>x.action==='setup'),false);assert.equal(p.focused,true);assert.equal(p.value,'test-only-12');
-  f.button('Generate strong password').onclick();c.value='different';c.oninput();assert.match(f.get('signer-password-match').textContent,/do not match/);
+  f.button('Generate').onclick();
+  c.value=p.value.slice(0,3);c.oninput();assert.equal(f.get('signer-password-match').textContent,'');
+  c.onblur();assert.match(f.get('signer-password-match').textContent,/don't match/);
+  c.value='different';c.oninput();assert.match(f.get('signer-password-match').textContent,/don't match/);
   await f.button('Create password').onclick();assert.equal(f.calls.some(x=>x.action==='setup'),false);assert.equal(c.focused,true);
 });
 test('show and hide controls operate independently; empty submission explains required input',async()=>{

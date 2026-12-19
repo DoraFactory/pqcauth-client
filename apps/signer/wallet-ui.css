@@ -237,8 +237,34 @@ html.signer-toolbar-document{width:360px;height:520px;overflow:hidden;background
 .signer-wallet .keyring-gate h2{text-align:center;font-size:22px!important;line-height:28px!important;font-weight:700;letter-spacing:var(--display-tracking);margin:0 0 8px}
 .signer-wallet .keyring-gate>p:first-of-type{text-align:center;margin:0 auto 18px;font-size:13px;line-height:20px;color:var(--ink-2)}
 .signer-wallet .keyring-gate .primary{width:100%;min-height:46px;margin-top:14px;font-size:14px}
-.signer-wallet #keyring-host[data-keyring-state=setup] .keyring-gate{padding-top:6px!important}
-.signer-wallet #keyring-host[data-keyring-state=setup] .keyring-gate>p:first-of-type{margin-bottom:14px}
+.signer-wallet main:has(#keyring-host[data-keyring-state=setup]){
+  display:flex;flex-direction:column;padding:12px 20px 14px;
+  background-image:radial-gradient(280px 170px at 50% -10px,rgba(255,138,0,.11),transparent 72%);
+}
+.signer-wallet #keyring-host[data-keyring-state=setup]{
+  flex:1;display:flex;flex-direction:column;
+}
+.signer-wallet #keyring-host[data-keyring-state=setup] .keyring-gate{
+  flex:1;display:flex;flex-direction:column;padding:4px 0 0!important;
+}
+.signer-wallet #keyring-host[data-keyring-state=setup] .keyring-gate h2{
+  font-size:21px!important;line-height:26px!important;margin:0 0 4px;
+}
+.signer-wallet #keyring-host[data-keyring-state=setup] .keyring-gate>p:first-of-type{
+  margin:0 auto 14px;font-size:12.5px;line-height:18px;color:var(--ink-2);
+}
+.signer-wallet #keyring-host[data-keyring-state=setup] .keyring-gate .password-label-row:first-of-type{
+  margin-top:0;
+}
+.signer-wallet #keyring-host[data-keyring-state=setup] .keyring-gate input{
+  min-height:44px;border-radius:12px;
+}
+.signer-wallet #keyring-host[data-keyring-state=setup] .keyring-gate .setup-agreement{
+  margin-top:auto;padding-top:14px;
+}
+.signer-wallet #keyring-host[data-keyring-state=setup] .keyring-gate .primary{
+  margin-top:12px;min-height:46px;
+}
 
 .signer-wallet .wallet-load-state{margin:16px 0;padding:18px;border:1px solid var(--line);border-radius:16px;background:var(--surface);font-size:13px;line-height:21px}
 .signer-wallet .wallet-load-state h1{font-size:20px;line-height:26px;margin-bottom:10px}
