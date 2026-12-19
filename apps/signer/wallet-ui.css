@@ -256,7 +256,7 @@ html.signer-toolbar-document{width:360px;height:520px;overflow:hidden;background
 .signer-wallet #keyring-host[data-keyring-state=setup] .keyring-gate .password-label-row:first-of-type{
   margin-top:0;
 }
-.signer-wallet #keyring-host[data-keyring-state=setup] .keyring-gate input{
+.signer-wallet #keyring-host[data-keyring-state=setup] .keyring-gate input:not([type=checkbox]){
   min-height:44px;border-radius:12px;
 }
 .signer-wallet #keyring-host[data-keyring-state=setup] .keyring-gate .setup-agreement{

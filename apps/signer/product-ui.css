@@ -782,8 +782,8 @@ dialog.legal-review{
   font:400 12px/18px var(--font-copy);color:var(--ink-2);cursor:pointer
 }
 .keyring-gate .setup-agreement input[type=checkbox]{
-  flex:none;width:16px;height:16px;min-height:0;margin:1px 0 0;padding:0;accent-color:var(--orange);cursor:pointer
+  flex:none;width:16px;height:16px;min-height:16px;margin:1px 0 0;padding:0;border-radius:4px;accent-color:var(--orange);cursor:pointer
 }
 .setup-agreement a{color:var(--orange-text);font-weight:600;white-space:nowrap;text-decoration:none;text-underline-offset:3px}
 .setup-agreement a:hover,.setup-agreement a:focus-visible{text-decoration:underline}
-.setup-agreement>span{text-wrap:balance}
+.setup-agreement>span{flex:1;min-width:0;text-wrap:wrap}
