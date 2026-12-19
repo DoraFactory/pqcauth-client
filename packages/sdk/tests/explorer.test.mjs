@@ -433,3 +433,53 @@ test('classic account zero can be omitted and is checked and persisted as zero',
   await c.reconcile(owner,chain.state);
   assert.equal(c.pending(owner),null);
 });
+
+test('confirmed classic broadcast clears and continues for a different tx while still guarding identical, pending, failed and unknown broadcasts',async()=>{
+  const hash1='1'.repeat(64),hash2='2'.repeat(64);
+  const {c,chain}=setup();
+  const baseQuery=chain.query.bind(chain);
+  await c.execute({transaction:tx(),wallet:'Keplr'},async guard=>{
+    const timeoutHeight=await guard('sign');
+    await guard('broadcast',{timeoutHeight,sequence:'0',hash:hash1});
+    return {tx_response:{code:0,txhash:hash1}};
+  });
+  assert.equal(c.pending(owner).broadcastAccepted,true);
+  // Confirmed prior classic Send still blocks an identical Send retry when unsettled.
+  chain.query=async(path,body,...rest)=>path==='/cosmos/tx/v1beta1/txs/'+hash1?{tx_response:{txhash:hash1,code:0,height:'42'}}:baseQuery(path,body,...rest);
+  await assert.rejects(c.execute({transaction:tx(),wallet:'Keplr'},()=>assert.fail('duplicate send')),
+    e=>e.code==='PREVIOUS_TRANSACTION'&&e.previousState==='confirmed'&&e.previousTxhash===hash1);
+  assert.equal(c.pending(owner),null);
+  // Confirmed prior classic Send allows a different follow-up tx (Delegate) to proceed cleanly.
+  await c.execute({transaction:tx(),wallet:'Keplr'},async guard=>{
+    const timeoutHeight=await guard('sign');
+    await guard('broadcast',{timeoutHeight,sequence:'0',hash:hash1});
+    return {tx_response:{code:0,txhash:hash1}};
+  });
+  let delegated=0;
+  const delRes=await c.execute({transaction:delegation(),wallet:'Keplr'},async guard=>{
+    delegated++;
+    const timeoutHeight=await guard('sign');
+    await guard('broadcast',{timeoutHeight,sequence:'0',hash:hash2});
+    return {tx_response:{code:0,txhash:hash2}};
+  });
+  assert.equal(delegated,1);
+  assert.equal(delRes.tx_response.txhash,hash2);
+  assert.equal(c.pending(owner).txhash,hash2);
+  // Failed prior classic tx still blocks a different follow-up tx.
+  chain.query=async(path,body,...rest)=>path==='/cosmos/tx/v1beta1/txs/'+hash2?{tx_response:{txhash:hash2,code:11,height:'43'}}:baseQuery(path,body,...rest);
+  await assert.rejects(c.execute({transaction:tx(),wallet:'Keplr'},()=>assert.fail('after failed')),
+    e=>e.code==='PREVIOUS_TRANSACTION'&&e.previousState==='failed'&&e.previousTxhash===hash2);
+  assert.equal(c.pending(owner),null);
+  // Unknown broadcast outcome still blocks a different follow-up tx even after confirmation.
+  const unknown=await c.execute({transaction:tx(),wallet:'Keplr'},async guard=>{
+    const timeoutHeight=await guard('sign');
+    await guard('broadcast',{timeoutHeight,sequence:'0',hash:hash1});
+    throw Error('gateway 502');
+  });
+  assert.equal(unknown.broadcastUnknown,true);
+  assert.equal(c.pending(owner).broadcastAccepted,undefined);
+  chain.query=async(path,body,...rest)=>path==='/cosmos/tx/v1beta1/txs/'+hash1?{tx_response:{txhash:hash1,code:0,height:'44'}}:baseQuery(path,body,...rest);
+  await assert.rejects(c.execute({transaction:delegation(),wallet:'Keplr'},()=>assert.fail('after unknown')),
+    e=>e.code==='PREVIOUS_TRANSACTION'&&e.previousState==='confirmed'&&e.previousTxhash===hash1);
+  assert.equal(c.pending(owner),null);
+});

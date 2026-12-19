@@ -68,12 +68,22 @@ export function mountKeyring(host,onChange=()=>{},options={}){
   function renderAgreement(){
     agreement.hidden=blocked()||state.exists;
     check.disabled=busy||agreement.hidden;
-    const zh=document.documentElement.lang==='zh-CN';
-    lead.textContent=zh?'我已阅读并同意《':'I have read and agree to the ';
-    terms.textContent=tr('Terms of Use');
-    join.textContent=zh?'》和《':' and ';
-    privacy.textContent=tr('Privacy Policy');
-    end.textContent=zh?'》。':'.';
+    const termsLabel=tr('Terms of Use'),privacyLabel=tr('Privacy Policy');
+    const full=tr('I have read and agree to the Terms of Use and Privacy Policy.');
+    const tIdx=full.indexOf(termsLabel),pIdx=tIdx>=0?full.indexOf(privacyLabel,tIdx+termsLabel.length):-1;
+    if(tIdx>=0&&pIdx>=0){
+      lead.textContent=full.slice(0,tIdx);
+      terms.textContent=termsLabel;
+      join.textContent=full.slice(tIdx+termsLabel.length,pIdx);
+      privacy.textContent=privacyLabel;
+      end.textContent=full.slice(pIdx+privacyLabel.length);
+    } else {
+      lead.textContent='I have read and agree to the ';
+      terms.textContent=termsLabel;
+      join.textContent=' and ';
+      privacy.textContent=privacyLabel;
+      end.textContent='.';
+    }
   }
   panel.append(title,help,restoreSteps,oldPasswordHelp,label,passwordField(password),requirements,strength,tools,confirmLabel,passwordField(confirm),match,feedback,agreement,submit,retry);host.append(bar,panel);
   // Export and verification forms reset independently of the unlock panel.
